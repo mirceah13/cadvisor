@@ -18,6 +18,7 @@ const navigation = [
   { name: 'Submissions', href: '/submissions' },
   { name: 'Knowledge Base', href: '/knowledge-base' },
   { name: 'Reports', href: '/reports' },
+  { name: 'Team', href: '/settings/team' },
   { name: 'Billing', href: '/billing' },
 ]
 

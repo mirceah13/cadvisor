@@ -163,3 +163,39 @@ def test_unanswered_questions_produce_no_facts():
     assert declared_facts(None) == [] and declared_facts({}) == []
     assert declared_facts({"building_use": "  ", "occupants_floor": None, "escape_doors": ""}) == []
     assert build_evidence([], declared=None) == []
+
+
+def _f(kind, text, **extra):
+    return {"id": "E1", "kind": kind, "text": text, "file": "plan.dxf", **extra}
+
+
+def test_sizing_rules_are_searched_for_when_there_is_something_to_size():
+    from app.grounding.evidence import SIZING_QUERIES as Q, retrieval_queries, sizing_queries
+    plain = [_f("evacuation", "Lungime de evacuare = 21 m"), _f("fire_rating", "EI 60")]
+    assert sizing_queries("fire_safety", plain) == []
+    assert len(retrieval_queries("fire_safety", plain)) == 2
+
+    door = plain + [_f("door", "Door Ui4: width 1.00 m", measure="door_width")]
+    assert sizing_queries("fire_safety", door) == [Q["widths"]]
+
+    stair = plain + [_f("stairs", "Stair flight width 1.20 m", measure="stair_flight_width")]
+    assert sizing_queries("fire_safety", stair) == [Q["widths"], Q["stairs"]]
+
+    declared = plain + [_f("evacuation", "Declared: 60 people use this floor", source="declared")]
+    assert sizing_queries("fire_safety", declared) == [
+        Q["widths"], Q["users_civil"], Q["users_production"], Q["routes"]]
+
+
+def test_sizing_searches_come_on_top_of_the_usual_ones_and_only_where_they_apply():
+    from app.grounding.evidence import SIZING_QUERIES, retrieval_queries, sizing_queries
+    facts = [
+        _f("evacuation", "Declared: 60 people use this floor", source="declared"),
+        _f("fire_rating", "EI 60"), _f("room", "Room 'Hol'"),
+        _f("stairs", "Stair flight width 1.20 m", measure="stair_flight_width"),
+        _f("door", "Door Ui4: width 1.00 m", measure="door_width"),
+    ]
+    queries = retrieval_queries("fire_safety", facts, max_queries=4)
+    assert len(queries) == 4 + 5 and queries[-5:] == list(SIZING_QUERIES.values())
+    assert sizing_queries("electrical_code", facts) == []
+    # a declared building use alone gives nothing to size
+    assert sizing_queries("fire_safety", [_f("building", "Declared: building use: offices", source="declared")]) == []

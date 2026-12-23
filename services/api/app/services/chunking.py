@@ -221,6 +221,23 @@ class ChunkingService:
 # Predefined chunking strategies
 class ChunkingStrategy:
     """Predefined chunking strategies for different document types"""
+
+    @staticmethod
+    def name_for_category(category: Optional[str]) -> str:
+        """The strategy used for a knowledge source of this category."""
+        if category in ("building_code", "fire_safety", "accessibility"):
+            return "code_standards"
+        if category in ("technical_spec", "engineering"):
+            return "technical_specs"
+        return "general"
+
+    @staticmethod
+    def by_name(name: str) -> "ChunkingService":
+        if name == "code_standards":
+            return ChunkingStrategy.code_standards()
+        if name == "technical_specs":
+            return ChunkingStrategy.technical_specs()
+        return ChunkingStrategy.general_documents()
     
     @staticmethod
     def code_standards() -> ChunkingService:

@@ -90,13 +90,44 @@ become facts through `declared_facts`:
   depends on one;
 - an unanswered question produces no fact. Nothing is assumed.
 
+## Finding the sizing rules
+
+A search built from the words on a plan finds the rules about what is drawn.
+It does not find the rules that size an escape route, because no plan quotes
+them: on P 118 they ranked 30th to 60th for such a search. So when the facts
+give something to size, `sizing_queries` adds searches worded like the clauses
+and table captions themselves:
+
+| Asked when | Looks for |
+|---|---|
+| a door or stair width was read, or occupancy was declared | the clear width per flow unit and how the number of flow units is determined |
+| occupancy was declared | the people-per-flow tables (civil, and production or storage) and the rule on when one escape route is enough |
+| a stair width was read, or occupancy was declared and the plan has stairs | how stair flights are sized |
+
+These come on top of the one search per kind of fact.
+
+## Tables in the knowledge base
+
+A regulation states many of its numbers in tables. `app/grounding/docx_text.py`
+reads a Word document in order, so each table stays under its caption; a long
+table is cut between rows, with the caption and the header row repeated in
+every part; lines of a table of contents are left out. Before this, all tables
+were appended after the last paragraph, away from their captions, and could
+neither be found nor understood.
+
+Documents indexed before this change must be read again:
+`docker compose exec api python scripts/rechunk_kb.py`. It rebuilds the chunks
+of every document source, all or nothing per source, and leaves extracted
+images alone. PDF sources are read as before; their tables are not treated
+specially.
+
 ## The model
 
 `LLM_PROVIDER` chooses it:
 
 | value | what runs | what leaves the server |
 |---|---|---|
-| `openai` (default) | `OPENAI_MODEL` (default `gpt-6.2-sol`) at `OPENAI_EFFORT` (default `medium`). A check sees up to 150 facts and 12 excerpts | The facts read from the drawings (annotation texts, room names, dimensions; no file or layer names) and the regulation excerpts go to OpenAI's API. The drawing files themselves are not sent. Annotation text can include names from a title block. Needs `OPENAI_API_KEY` in the environment of the API and the worker |
+| `openai` (default) | `OPENAI_MODEL` (default `gpt-6.2-sol`) at `OPENAI_EFFORT` (default `medium`). A check sees up to 150 facts and 20 excerpts | The facts read from the drawings (annotation texts, room names, dimensions; no file or layer names) and the regulation excerpts go to OpenAI's API. The drawing files themselves are not sent. Annotation text can include names from a title block. Needs `OPENAI_API_KEY` in the environment of the API and the worker |
 | `anthropic` | `ANTHROPIC_MODEL` (default `claude-opus-5-6`) at `ANTHROPIC_EFFORT`. Same reach | The same data goes to Anthropic's API instead. Needs `ANTHROPIC_API_KEY`. Claude Opus 5.6 requires 30-day data retention; under zero data retention set `ANTHROPIC_MODEL=claude-opus-5-5` |
 | `ollama` | `DEFAULT_LLM_MODEL` locally. A check sees about 20 facts and 2 to 3 excerpts in a 4096-token window, and little survives validation | Nothing |
 

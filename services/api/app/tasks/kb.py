@@ -103,11 +103,8 @@ def ingest_knowledge_source(self, source_id: str) -> Dict[str, Any]:
         db.refresh(source)
         
         # Determine chunking strategy
-        chunking_strategy = "general"
-        if source.category in ["building_code", "fire_safety", "accessibility"]:
-            chunking_strategy = "code_standards"
-        elif source.category in ["technical_spec", "engineering"]:
-            chunking_strategy = "technical_specs"
+        from app.services.chunking import ChunkingStrategy
+        chunking_strategy = ChunkingStrategy.name_for_category(source.category)
         
         # Ingest document (chunk and embed).
         # NOTE: ingest_document deletes existing KBChunk + KBImage rows first,

@@ -372,6 +372,7 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         submission_profile: Dict[str, Any],
         regulations: List[Dict[str, Any]],
         facts: List[Dict[str, Any]],
+        already_reported: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Compare facts read from the drawings with regulation excerpts.
@@ -385,7 +386,7 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         from app.grounding.findings import SYSTEM_PROMPT, build_prompt, parse_response, schema_for
 
         result = await self.generate_json(
-            prompt=build_prompt(check_type, submission_profile, regulations, facts),
+            prompt=build_prompt(check_type, submission_profile, regulations, facts, already_reported),
             # A hosted model takes plain JSON Schema only; the local grammar also takes length caps
             schema=schema_for(regulations, facts, strict=self.hosted),
             system_prompt=SYSTEM_PROMPT,

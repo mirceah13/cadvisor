@@ -7,7 +7,10 @@ import { Badge } from '@/components/ui/badge'
 
 export interface CheckCoverage {
   status: 'assessed' | 'not_assessed' | 'failed'
-  method?: 'rules' | 'model_grounded'
+  method?: 'rules' | 'model_grounded' | 'rules_and_model'
+  rule_findings?: number
+  model_findings?: number
+  model_pass?: { status?: string; reason?: string; action?: 'add_regulation' }
   reason?: string
   action?: 'add_regulation'
   provider?: 'openai' | 'anthropic' | 'ollama'
@@ -84,7 +87,11 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                   </Badge>
                   {c.method && (
                     <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                      {c.method === 'rules' ? 'Rule checks' : 'Model, citations verified'}
+                      {c.method === 'rules'
+                        ? 'Rule checks'
+                        : c.method === 'rules_and_model'
+                          ? 'Rules + model, citations verified'
+                          : 'Model, citations verified'}
                     </Badge>
                   )}
                   <div className="flex-1" />
@@ -117,10 +124,27 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                       c.regulations_used != null && `${plural(c.regulations_used, 'regulation excerpt')}`,
                       c.sources?.length && `from ${c.sources.join('; ')}`,
                       c.model && `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : ''}`,
+                      c.method === 'rules_and_model' &&
+                        `${c.rule_findings ?? 0} from rules, ${c.model_findings ?? 0} from the model`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
                     {c.truncated && ' · The answer was cut short, so some items may be missing.'}
+                  </p>
+                )}
+
+                {c.status === 'assessed' && c.model_pass?.reason && (
+                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground">Model review did not run.</span>{' '}
+                    {c.model_pass.reason}
+                    {c.model_pass.action === 'add_regulation' && (
+                      <>
+                        {' '}
+                        <Link href="/knowledge-base" className="font-semibold text-primary underline underline-offset-2">
+                          Open the knowledge base
+                        </Link>
+                      </>
+                    )}
                   </p>
                 )}
 

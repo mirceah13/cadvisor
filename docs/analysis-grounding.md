@@ -30,8 +30,13 @@ from the drawings, and words in a regulation from the knowledge base.
    `verified: "citation"` (fact and quote confirmed; the reasoning is the
    model's and needs review).
 
-Fire safety does not use the model: it runs the rule checks in
-`fire_safety_analyzer.py`.
+Fire safety runs both ways. The rule checks in `fire_safety_analyzer.py` run
+first; then the model pass above runs against the fire regulations and is told
+what the rules already reported, so it only adds what they do not cover. The
+coverage record is `method: "rules_and_model"` with `rule_findings` and
+`model_findings`. If the model pass cannot run (no regulations, no credit), the
+check still counts as assessed by the rules and the reason is kept under
+`model_pass`.
 
 ## What the run records
 

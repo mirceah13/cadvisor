@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Bricolage_Grotesque, DM_Sans } from 'next/font/google'
+import localFont from 'next/font/local'
 import './globals.css'
 import './brick3d.css'
 import { Toaster } from '@/components/ui/toaster'
@@ -9,16 +9,21 @@ import { LoadingBar } from '@/components/loading-bar'
 import { GlobalLoadingSpinner } from '@/components/global-loading-spinner'
 import { IdleWarningDialog } from '@/components/idle-warning-dialog'
 
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// The fonts are bundled in ./fonts, not fetched from Google at build time: a
+// build must not fail because a font server answered differently. Both files
+// are variable fonts (Latin subset), so one file covers every weight used.
+const dmSans = localFont({
+  src: './fonts/dm-sans-latin.woff2',
+  weight: '400 700',
+  display: 'swap',
   variable: '--font-sans',
 })
 
 // Display face for headings: chunky and slightly quirky, like moulded lettering
-const bricolage = Bricolage_Grotesque({
-  subsets: ['latin'],
-  weight: ['600', '700', '800'],
+const bricolage = localFont({
+  src: './fonts/bricolage-grotesque-latin.woff2',
+  weight: '600 800',
+  display: 'swap',
   variable: '--font-display',
 })
 

@@ -43,6 +43,8 @@ class AnalysisRunResponse(BaseModel):
     status: str
     findings_count: Optional[int] = None
     checks_completed: List[str] = []
+    # Per check: whether it was assessed, how, against what, and what was left out
+    coverage: Dict[str, Any] = {}
     error_message: Optional[str] = None
     created_at: str
     
@@ -184,6 +186,7 @@ def get_analysis_runs(
                 if run.config and isinstance(run.config.get("checks_completed"), list)
                 else []
             ),
+            coverage=(run.config or {}).get("coverage") or {},
             error_message=run.error_message,
             created_at=run.created_at.isoformat()
         )
@@ -233,6 +236,7 @@ def get_analysis_run_detail(
         status=analysis_run.status,
         findings_count=analysis_run.total_findings,
         checks_completed=analysis_run.config.get("checks_completed", []) if analysis_run.config else [],
+        coverage=(analysis_run.config or {}).get("coverage") or {},
         error_message=analysis_run.error_message,
         created_at=analysis_run.created_at.isoformat()
     )

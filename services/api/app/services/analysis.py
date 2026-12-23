@@ -12,6 +12,11 @@ from app.models import Submission, AnalysisRun, Finding, Ruleset, File
 from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm import LLMService
 from app.services.submission_profile import SubmissionProfileGenerator
+from app.grounding.evidence import build_evidence, select_for_check
+from app.grounding.findings import (
+    clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
+)
+from app.core.config import settings
 from app.services.fire_safety_analyzer import FireSafetyAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -24,6 +29,7 @@ class AnalysisEngine:
         self.db = db
         self.kb_service = KnowledgeBaseService(db)
         self.llm_service = LLMService()
+        self._coverage: Dict[str, Dict[str, Any]] = {}
         self.profile_generator = SubmissionProfileGenerator(db)
         self.fire_safety_analyzer = FireSafetyAnalyzer()
     
@@ -116,6 +122,7 @@ class AnalysisEngine:
             
             # Run each check
             all_findings = []
+            self._coverage = {}
             
             for idx, check_type in enumerate(check_types):
                 # Calculate progress range for this check
@@ -149,8 +156,15 @@ class AnalysisEngine:
                 completed_checks = config.get("checks_completed", [])
                 if isinstance(completed_checks, int):  # Backwards compatibility
                     completed_checks = []
-                completed_checks.append(check_type)
-                config["checks_completed"] = completed_checks
+                # A new list each time: appending in place leaves the JSON column
+                # looking unchanged, and the first check was never recorded.
+                config["checks_completed"] = list(completed_checks) + [check_type]
+                config["coverage"] = {
+                    **(config.get("coverage") or {}),
+                    check_type: self._coverage.get(check_type) or {
+                        "status": "assessed", "findings": len(findings),
+                    },
+                }
                 config["progress"] = check_end_progress
                 analysis_run.config = config
                 self.db.commit()
@@ -230,86 +244,98 @@ class AnalysisEngine:
                 progress_callback=progress_callback
             )
         
-        # Build search query based on check type
-        query = self._build_check_query(check_type, profile)
-        
-        # Retrieve relevant context from knowledge base
+        category = self._get_category_for_check(check_type)
+
+        def not_assessed(reason: str, status: str = "not_assessed", **extra) -> List[Finding]:
+            """Record why this check produced nothing, so it never looks like a clean pass."""
+            self._coverage[check_type] = {"status": status, "reason": reason, "findings": 0, **extra}
+            logger.warning(f"Check {check_type} {status}: {reason}")
+            if progress_callback:
+                progress_callback(100)
+            return []
+
+        # 1. What was read from the drawings
+        all_facts = build_evidence(self._drawing_files(submission_id))
+        facts = select_for_check(all_facts, check_type)
+        if not facts:
+            return not_assessed(
+                "Nothing relevant to this check could be read from the uploaded drawings.",
+                facts_read=len(all_facts),
+            )
+
+        # 2. The regulations to hold them against
         context_chunks = await self.kb_service.semantic_search(
-            query=query,
-            org_id=org_id,
-            limit=5,
-            category=self._get_category_for_check(check_type),
-            min_similarity=0.5
-        )
-
-        logger.info(f"Retrieved {len(context_chunks)} context chunks for {check_type}")
-
-        # Retrieve relevant diagrams / figures from the knowledge base images
-        image_context = await self.kb_service.semantic_search_images(
-            query=query,
+            query=self._build_check_query(check_type, profile),
             org_id=org_id,
             limit=4,
-            category=self._get_category_for_check(check_type),
-            min_similarity=0.4,
+            category=category,
+            min_similarity=0.5
         )
+        regulations = regulation_ids(context_chunks)
+        if regulations:
+            regulations, facts = fit_to_budget(
+                regulations, facts,
+                context_window=settings.LLM_CONTEXT_WINDOW,
+                answer_tokens=self.llm_service.answer_tokens,
+            )
+        logger.info(f"{check_type}: {len(facts)} facts, {len(regulations)} regulation excerpts")
 
-        logger.info(f"Retrieved {len(image_context)} relevant images for {check_type}")
+        if not regulations:
+            return not_assessed(
+                f"The knowledge base has no regulations for this topic"
+                f"{f' (category: {category})' if category else ''}. "
+                "Add the relevant regulation to the knowledge base and run the analysis again.",
+                facts_read=len(facts),
+            )
 
-        # Update progress: KB retrieval complete (30% of this check)
         if progress_callback:
             progress_callback(30)
 
-        # Run LLM analysis
+        # 3. Ask the model, then check every citation it gives
         analysis_result = await self.llm_service.analyze_compliance(
-            submission_profile=profile,
             check_type=check_type,
-            context_chunks=context_chunks,
-            image_context=image_context,
+            submission_profile=profile,
+            regulations=regulations,
+            facts=facts,
         )
 
         if not analysis_result.get("success"):
-            logger.error(f"Check {check_type} failed: {analysis_result.get('error')}")
-            return []
+            return not_assessed(
+                analysis_result.get("error") or "The analysis did not complete.",
+                status="failed",
+                facts_read=len(facts),
+                regulations_used=len(regulations),
+            )
 
-        # Update progress: LLM analysis complete (80% of this check)
+        kept, discarded = validate_findings(analysis_result.get("findings") or [], regulations, facts)
+        open_items = clean_not_assessed(analysis_result.get("not_assessed"))
+
         if progress_callback:
             progress_callback(80)
 
-        # Create finding records
         findings = []
-
-        for finding_data in analysis_result.get("findings", []):
+        for item in kept:
+            citation = item["citation"]
             finding = Finding(
                 analysis_run_id=analysis_run_id,
-                severity=finding_data.get("severity", "info"),
+                severity=item["severity"],
                 category=check_type,
-                statement=finding_data.get("title", "") + ": " + finding_data.get("description", ""),
-                confidence=finding_data.get("confidence", 0.8),
+                statement=item["title"] + ": " + item["description"],
+                confidence=item["confidence"],
                 evidence={
-                    "title": finding_data.get("title", ""),
-                    "description": finding_data.get("description", ""),
-                    "location": finding_data.get("location"),
-                    "recommendation": finding_data.get("recommendation"),
-                    "references": finding_data.get("references", []),
-                    "context_sources": [
-                        c.get("source", {}).get("title", "Unknown")
-                        for c in context_chunks
-                    ],
-                    "image_references": [
-                        {
-                            "image_index": img.get("image_index"),
-                            "source": img.get("source", {}).get("title", "Unknown"),
-                            "similarity": round(img.get("similarity", 0), 3),
-                            "ocr_excerpt": (img.get("ocr_text") or "")[:200],
-                            "url": img.get("presigned_url"),
-                        }
-                        for img in image_context
-                    ],
-                    "raw_analysis": analysis_result.get("raw_response", "")[:1000],
+                    "title": item["title"],
+                    "description": item["description"],
+                    "location": location_of(item["facts"]),
+                    "recommendation": item["recommendation"],
+                    "method": "model_grounded",
+                    "citation": citation,
+                    "facts": item["facts"],
+                    # Older screens and the PDF report read these two
+                    "references": [f"{citation['source']}: \"{citation['quote']}\""],
+                    "context_sources": [citation["source"]],
                 },
                 status="pending",
             )
-
             self.db.add(finding)
             findings.append(finding)
 
@@ -320,9 +346,39 @@ class AnalysisEngine:
             logger.error(f"Failed to save findings for {check_type}: {e}")
             raise
 
-        logger.info(f"Created {len(findings)} findings for {check_type}")
+        self._coverage[check_type] = {
+            "status": "assessed",
+            "method": "model_grounded",
+            "model": analysis_result.get("model"),
+            "facts_read": len(facts),
+            "regulations_used": len(regulations),
+            "sources": sorted({r["title"] for r in regulations}),
+            "findings": len(findings),
+            "discarded": discarded,
+            "not_assessed": open_items,
+            "truncated": bool(analysis_result.get("truncated")),
+        }
+
+        logger.info(
+            f"{check_type}: kept {len(findings)} findings, discarded {len(discarded)}, "
+            f"{len(open_items)} items not assessed"
+        )
         return findings
-    
+
+    def _drawing_files(self, submission_id: UUID) -> List[Dict[str, Any]]:
+        """Parsed metadata of the submission's drawings, in the shape the analyzers take."""
+        files = self.db.query(File).filter(File.submission_id == submission_id).all()
+        out = []
+        for file in files:
+            ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else ''
+            if ext in ("dwg", "dxf", "ifc", "pdf"):
+                out.append({
+                    "file_name": file.filename,
+                    "file_type": ext,
+                    "data": file.parsed_metadata or {},
+                })
+        return out
+
     async def _run_fire_safety_check(
         self,
         submission_id: UUID,
@@ -335,22 +391,8 @@ class AnalysisEngine:
         
         logger.info(f"Running specialized fire safety check for submission {submission_id}")
         
-        # Get CAD files metadata
-        files = self.db.query(File).filter(
-            File.submission_id == submission_id
-        ).all()
-        
-        cad_files_metadata = []
-        for file in files:
-            # Check if it's a CAD file or PDF
-            file_ext = file.filename.split('.')[-1].lower() if '.' in file.filename else ''
-            if file_ext in ["dwg", "dxf", "ifc", "pdf"]:
-                cad_files_metadata.append({
-                    "file_name": file.filename,
-                    "file_type": file_ext,
-                    "data": file.parsed_metadata or {}
-                })
-        
+        cad_files_metadata = self._drawing_files(submission_id)
+
         if progress_callback:
             progress_callback(20)
         
@@ -471,6 +513,16 @@ class AnalysisEngine:
 
         if progress_callback:
             progress_callback(100)
+
+        self._coverage["fire_safety"] = {
+            "status": "assessed",
+            "method": "rules",
+            "files_read": len(cad_files_metadata),
+            "regulations_used": len(all_context),
+            "sources": sorted({(c.get("source") or {}).get("title") or "Unknown" for c in all_context}),
+            "checks_performed": fire_analysis.get("checks_performed", []),
+            "findings": len(findings),
+        }
 
         logger.info(f"Fire safety check completed with {len(findings)} findings")
         return findings

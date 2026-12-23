@@ -1,0 +1,210 @@
+"""
+Turn parsed drawing metadata into a flat list of facts the model can point at.
+
+A fact is one thing that was actually read from a file: a room label, a fire
+rating written on the plan, an annotated travel distance. Every fact gets a
+stable id (E1, E2, ...) so a finding can say exactly which ones it rests on.
+"""
+import re
+import unicodedata
+from typing import Any, Dict, Iterable, List, Optional
+
+# Kinds of fact, in the order they are listed for the model.
+KINDS = (
+    "evacuation", "fire_rating", "stairs", "door", "room",
+    "dimension", "structure", "annotation",
+)
+
+# Which kinds matter for which check. A check never sees unrelated facts.
+CHECK_KINDS: Dict[str, tuple] = {
+    "fire_safety": ("evacuation", "fire_rating", "stairs", "door", "room", "structure"),
+    "accessibility": ("door", "stairs", "room", "dimension", "evacuation"),
+    "general_compliance": ("room", "dimension", "stairs", "door", "structure"),
+    "residential_code": ("room", "dimension", "stairs", "door"),
+    "commercial_code": ("room", "dimension", "stairs", "door", "evacuation"),
+    "electrical_code": ("annotation", "room"),
+    "plumbing_code": ("annotation", "room"),
+    "mechanical_code": ("annotation", "room"),
+}
+
+_FIRE_RATING = re.compile(r"\b(REI|REW|EI|EW|RE|R|E)\s?-?\s?(15|20|30|45|60|90|120|180|240)\b(\s?-?\s?[CS]\w*)?", re.I)
+_MEASURE = re.compile(r"\b\d+(?:[.,]\d+)?\s?(?:mm|cm|m2|mp|m²|m)\b", re.I)
+_STAIRS = re.compile(r"\b(trepte|treapta|scara|scari|rampa|stair|step|riser)", re.I)
+_DOOR = re.compile(r"\b(usa|usi|door)\b", re.I)
+_EVACUATION = re.compile(r"\b(evacuare|evacuation|iesire|exit|egress)", re.I)
+
+
+def strip_diacritics(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
+def clean_cad_text(text: Any) -> str:
+    """Remove AutoCAD MTEXT formatting codes, leaving what a person reads on the plan."""
+    s = str(text or "")
+    s = re.sub(r"\\S([^;^/#]*)[\^/#]([^;]*);", r"\1\2", s)   # stacked text: \S2^ ; -> 2
+    s = re.sub(r"\\[fFHWQTCApL][^;\\{}]*;", "", s)            # \fArial|b0;  \H0.66x;  \A1;
+    s = re.sub(r"\\p[^;]*;", "", s)                           # paragraph settings
+    s = s.replace("\\P", " ").replace("\\~", " ")
+    s = re.sub(r"\\[LlOoKk]", "", s)
+    s = re.sub(r"\\[A-Za-z][^;\\{} ]*$", "", s)                # a code cut off by truncation
+    s = s.replace("{", "").replace("}", "")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def classify(text: str) -> str:
+    """Pick the kind for a free-text annotation."""
+    plain = strip_diacritics(text)
+    if _EVACUATION.search(plain):
+        return "evacuation"
+    if _FIRE_RATING.search(plain):
+        return "fire_rating"
+    if _STAIRS.search(plain):
+        return "stairs"
+    if _DOOR.search(plain):
+        return "door"
+    if _MEASURE.search(plain):
+        return "dimension"
+    return "annotation"
+
+
+def _fact(kind: str, text: str, file: str, layer: Optional[str] = None, **extra) -> Dict[str, Any]:
+    fact = {"kind": kind, "text": text, "file": file, "layer": layer or None}
+    fact.update({k: v for k, v in extra.items() if v is not None})
+    return fact
+
+
+def _annotations(data: Dict[str, Any]) -> Iterable[Dict[str, Any]]:
+    """Text annotations come in two shapes, depending on which parser read the file."""
+    block = data.get("text_annotations") or {}
+    if not isinstance(block, dict):
+        return []
+    out = []
+    for item in block.get("items") or []:
+        if isinstance(item, dict):
+            out.append({"text": item.get("text"), "layer": item.get("layer")})
+    for item in block.get("sample_texts") or []:
+        if isinstance(item, dict):
+            out.append({"text": item.get("content") or item.get("text"), "layer": item.get("layer")})
+    return out
+
+
+def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    facts: List[Dict[str, Any]] = []
+
+    for item in data.get("evacuation") or []:
+        if isinstance(item, dict) and item.get("text"):
+            facts.append(_fact(
+                "evacuation", clean_cad_text(item["text"]), file_name, item.get("layer"),
+                value=item.get("value"), unit=item.get("unit"), measure=item.get("type"),
+            ))
+
+    fire = data.get("fire_elements") or {}
+    for item in (fire.get("items") if isinstance(fire, dict) else None) or []:
+        if not isinstance(item, dict):
+            continue
+        label = item.get("text") or item.get("rating") or item.get("class")
+        if label:
+            facts.append(_fact("fire_rating", clean_cad_text(label), file_name, item.get("layer")))
+
+    rooms = data.get("rooms") or {}
+    for room in (rooms.get("rooms") if isinstance(rooms, dict) else None) or []:
+        if not isinstance(room, dict) or not room.get("name"):
+            continue
+        parts = [f"Room '{clean_cad_text(room['name'])}'"]
+        if room.get("height_m") is not None:
+            parts.append(f"clear height {room['height_m']} m")
+        if room.get("area_sqm") is not None:
+            parts.append(f"area {room['area_sqm']} m²")
+        if room.get("floor_covering"):
+            parts.append(f"floor finish: {clean_cad_text(room['floor_covering'])}")
+        facts.append(_fact("room", ", ".join(parts), file_name, room.get("layer"),
+                           value=room.get("height_m"), unit="m" if room.get("height_m") is not None else None))
+
+    for item in _annotations(data):
+        text = clean_cad_text(item.get("text"))
+        # Skip empty labels and unfilled title-block placeholders such as "#LayID"
+        if len(text) < 2 or text.startswith("#") or not re.search(r"[A-Za-z0-9]", text):
+            continue
+        facts.append(_fact(classify(text), text, file_name, item.get("layer")))
+
+    structure = data.get("structural_elements") or {}
+    if isinstance(structure, dict):
+        for name in ("beams", "slabs", "columns", "walls"):
+            block = structure.get(name)
+            count = block.get("count") if isinstance(block, dict) else (len(block) if isinstance(block, list) else block)
+            if isinstance(count, (int, float)) and count:
+                facts.append(_fact("structure", f"{int(count)} {name} modelled", file_name, value=int(count)))
+
+    return facts
+
+
+def _drawing(file_name: str) -> str:
+    """'A.05 PLAN.dwg' and 'A.05 PLAN.dxf' are the same drawing in two formats."""
+    return re.sub(r"\.[A-Za-z0-9]{2,4}$", "", file_name).strip().lower()
+
+
+def build_evidence(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    files: [{"file_name": ..., "data": <parsed metadata>}]
+
+    Returns facts with ids E1..En. A text repeated on one drawing is kept once
+    with a count. The same drawing uploaded in two formats is not counted twice,
+    and where one parser cut a text short the longer reading wins.
+    """
+    by_drawing: Dict[tuple, List[Dict[str, Any]]] = {}
+    for f in files:
+        data = f.get("data") or {}
+        if not isinstance(data, dict):
+            continue
+        name = f.get("file_name") or "unknown"
+        seen_in_file: Dict[str, Dict[str, Any]] = {}
+        for fact in _facts_for_file(name, data):
+            norm = strip_diacritics(fact["text"]).lower()
+            group = by_drawing.setdefault((_drawing(name), fact["kind"]), [])
+
+            if (fact["kind"], norm) in seen_in_file:          # repeated within this file
+                seen_in_file[(fact["kind"], norm)]["count"] += 1
+                continue
+
+            twin = None                                        # same text from the other format
+            for other in group:
+                if other["file"] == name:
+                    continue
+                other_norm = other["_norm"]
+                shorter, longer = sorted((norm, other_norm), key=len)
+                if shorter == longer or (len(shorter) >= 8 and longer.startswith(shorter)):
+                    twin = other
+                    break
+            if twin:
+                if len(norm) > len(twin["_norm"]):
+                    twin.update({"text": fact["text"], "_norm": norm})
+                seen_in_file[(fact["kind"], norm)] = twin
+                continue
+
+            entry = {**fact, "count": 1, "_norm": norm}
+            group.append(entry)
+            seen_in_file[(fact["kind"], norm)] = entry
+
+    ordered = [fact for group in by_drawing.values() for fact in group]
+    ordered.sort(key=lambda x: KINDS.index(x["kind"]))
+    for i, fact in enumerate(ordered, 1):
+        fact.pop("_norm", None)
+        fact["id"] = f"E{i}"
+    return ordered
+
+
+def select_for_check(facts: List[Dict[str, Any]], check_type: str, limit: int = 60) -> List[Dict[str, Any]]:
+    """The facts a given check gets to see, most specific kinds first."""
+    kinds = CHECK_KINDS.get(check_type, KINDS)
+    chosen = [f for f in facts if f["kind"] in kinds]
+    chosen.sort(key=lambda x: kinds.index(x["kind"]))
+    return chosen[:limit]
+
+
+def format_fact(fact: Dict[str, Any], where: bool = False) -> str:
+    """One line per fact. The model gets the short form; file and layer are for people."""
+    times = f" (x{fact['count']})" if fact.get("count", 1) > 1 else ""
+    line = f"[{fact['id']}] {fact['text']}{times}"
+    if where:
+        line += " — " + fact["file"] + (f", layer {fact['layer']}" if fact.get("layer") else "")
+    return line

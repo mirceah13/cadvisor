@@ -540,6 +540,26 @@ class ReportService:
                 desc_text = f"<b>Description:</b><br/>{_text(_evidence(finding, 'description', finding.statement))}"
                 finding_elements.append(Paragraph(desc_text, template.styles['FindingText']))
                 
+                # What it rests on: the drawing facts and the regulation words
+                evidence_json = finding.evidence or {}
+                facts = evidence_json.get('facts') or []
+                if facts:
+                    fact_lines = "<br/>".join(
+                        f"&bull; {_text(str(f.get('text', '')))}" for f in facts if isinstance(f, dict)
+                    )
+                    finding_elements.append(Spacer(1, 0.05*inch))
+                    finding_elements.append(Paragraph(
+                        f"<b>On the drawing:</b><br/>{fact_lines}", template.styles['FindingText']
+                    ))
+                citation = evidence_json.get('citation') or {}
+                if isinstance(citation, dict) and citation.get('quote'):
+                    finding_elements.append(Spacer(1, 0.05*inch))
+                    finding_elements.append(Paragraph(
+                        f"<b>Regulation:</b><br/><i>&ldquo;{_text(str(citation['quote']))}&rdquo;</i>"
+                        f"<br/>{_text(str(citation.get('source', '')))}",
+                        template.styles['FindingText']
+                    ))
+
                 # Recommendation
                 recommendation = _evidence(finding, 'recommendation')
                 if recommendation:

@@ -1,0 +1,206 @@
+'use client'
+
+import { CheckCircle2, CircleDashed, CircleSlash, XCircle } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+
+export interface CheckCoverage {
+  status: 'assessed' | 'not_assessed' | 'failed'
+  method?: 'rules' | 'model_grounded'
+  reason?: string
+  model?: string
+  findings?: number
+  facts_read?: number
+  files_read?: number
+  regulations_used?: number
+  sources?: string[]
+  discarded?: { title: string; reason: string }[]
+  not_assessed?: { topic: string; reason: string }[]
+  truncated?: boolean
+}
+
+const labels: Record<string, string> = {
+  fire_safety: 'Fire safety',
+  accessibility: 'Accessibility',
+  general_compliance: 'General building code',
+  residential_code: 'Residential code',
+  commercial_code: 'Commercial code',
+  electrical_code: 'Electrical',
+  plumbing_code: 'Plumbing',
+  mechanical_code: 'Heating and ventilation',
+}
+
+export const checkLabel = (key: string) =>
+  labels[key] ?? key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`
+}
+
+/**
+ * What the analysis did and did not check. A check that could not run is shown
+ * as such, so an empty findings list is never mistaken for a clean result.
+ */
+export function AnalysisCoverage({ coverage }: { coverage?: Record<string, CheckCoverage> }) {
+  const entries = Object.entries(coverage ?? {})
+  if (entries.length === 0) return null
+
+  const assessed = entries.filter(([, c]) => c.status === 'assessed').length
+
+  return (
+    <Card className="border-2">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <CircleDashed className="h-4 w-4 text-muted-foreground" />
+          <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            What was checked
+          </CardTitle>
+          <span className="text-xs text-muted-foreground">
+            {assessed} of {entries.length} checks assessed
+          </span>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <ul className="divide-y rounded-md border">
+          {entries.map(([key, c]) => {
+            const discarded = c.discarded ?? []
+            const open = c.not_assessed ?? []
+            return (
+              <li key={key} className="px-4 py-3">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {c.status === 'assessed' ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+                  ) : c.status === 'failed' ? (
+                    <XCircle className="h-4 w-4 shrink-0 text-destructive" />
+                  ) : (
+                    <CircleSlash className="h-4 w-4 shrink-0 text-chart-5" />
+                  )}
+                  <span className="text-sm font-semibold">{checkLabel(key)}</span>
+                  <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                    {c.status === 'assessed' ? 'Assessed' : c.status === 'failed' ? 'Did not complete' : 'Not assessed'}
+                  </Badge>
+                  {c.method && (
+                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                      {c.method === 'rules' ? 'Rule checks' : 'Model, citations verified'}
+                    </Badge>
+                  )}
+                  <div className="flex-1" />
+                  {c.status === 'assessed' && (
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {plural(c.findings ?? 0, 'finding')}
+                    </span>
+                  )}
+                </div>
+
+                {c.status !== 'assessed' && c.reason && (
+                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">{c.reason}</p>
+                )}
+
+                {c.status === 'assessed' && (
+                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">
+                    {[
+                      c.facts_read != null && `${plural(c.facts_read, 'fact')} read from the drawings`,
+                      c.files_read != null && `${plural(c.files_read, 'drawing file')} read`,
+                      c.regulations_used != null && `${plural(c.regulations_used, 'regulation excerpt')}`,
+                      c.sources?.length && `from ${c.sources.join('; ')}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    {c.truncated && ' · The answer was cut short, so some items may be missing.'}
+                  </p>
+                )}
+
+                {(open.length > 0 || discarded.length > 0) && (
+                  <details className="mt-2 pl-6 text-xs">
+                    <summary className="cursor-pointer select-none font-medium text-foreground/80">
+                      {[
+                        open.length > 0 && `${plural(open.length, 'requirement')} could not be judged`,
+                        discarded.length > 0 && `${plural(discarded.length, 'unverified finding')} left out`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </summary>
+                    {open.length > 0 && (
+                      <ul className="mt-2 space-y-1.5">
+                        {open.map((item, i) => (
+                          <li key={i} className="leading-relaxed">
+                            <span className="font-medium">{item.topic}</span>
+                            {item.reason && <span className="text-muted-foreground"> — {item.reason}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {discarded.length > 0 && (
+                      <>
+                        <p className="mt-3 text-muted-foreground">
+                          Left out because the cited regulation text or drawing fact could not be confirmed:
+                        </p>
+                        <ul className="mt-1.5 space-y-1.5">
+                          {discarded.map((item, i) => (
+                            <li key={i} className="leading-relaxed">
+                              <span className="font-medium">{item.title}</span>
+                              <span className="text-muted-foreground"> — {item.reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </details>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  )
+}
+
+interface Citation {
+  source: string
+  quote: string
+  regulation_id?: string
+}
+interface Fact {
+  id: string
+  text: string
+  file: string
+  layer?: string | null
+}
+
+/** Under a finding: the regulation words it relies on and the drawing facts it rests on. */
+export function FindingEvidence({ metadata }: { metadata?: any }) {
+  const citation: Citation | undefined = metadata?.citation
+  const facts: Fact[] = Array.isArray(metadata?.facts) ? metadata.facts : []
+  if (!citation && facts.length === 0) return null
+
+  return (
+    <div className="mt-1 grid gap-2 rounded-md border bg-muted/40 p-3 text-xs sm:grid-cols-2">
+      {facts.length > 0 && (
+        <div>
+          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">On the drawing</p>
+          <ul className="space-y-1">
+            {facts.map(f => (
+              <li key={f.id} className="leading-relaxed">
+                <span className="font-medium">{f.text}</span>
+                <span className="block break-words text-[11px] text-muted-foreground">
+                  {f.file}
+                  {f.layer ? ` · layer ${f.layer}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {citation && (
+        <div>
+          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">Regulation</p>
+          <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">
+            “{citation.quote}”
+          </blockquote>
+          <p className="mt-1 break-words text-[11px] text-muted-foreground">{citation.source}</p>
+        </div>
+      )}
+    </div>
+  )
+}

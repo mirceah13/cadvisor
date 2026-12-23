@@ -4,6 +4,7 @@ Handles LLM interactions via Ollama
 """
 
 import logging
+import asyncio
 import httpx
 from typing import List, Dict, Any, Optional
 from app.core.config import settings
@@ -18,6 +19,7 @@ class LLMService:
         self.base_url = settings.OLLAMA_BASE_URL
         self.model = settings.DEFAULT_LLM_MODEL  # must be pulled in Ollama (make ollama-pull)
         self.timeout = 300.0  # 5 minutes for complex queries
+        self.answer_tokens = 1000  # room kept for the findings JSON
     
     async def generate(
         self,
@@ -141,138 +143,103 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             max_tokens=2000,
         )
     
-    async def analyze_compliance(
+    async def generate_json(
         self,
-        submission_profile: Dict[str, Any],
-        check_type: str,
-        context_chunks: List[Dict[str, Any]],
-        image_context: Optional[List[Dict[str, Any]]] = None,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str] = None,
+        model: Optional[str] = None,
+        max_tokens: int = 1000,
     ) -> Dict[str, Any]:
         """
-        Analyze submission for compliance using text + visual RAG context.
+        Ask the model for JSON in a fixed shape.
+
+        Returns {"text": <raw JSON text>} or {"error": <why there is no answer>}.
+        The error is kept so a check that did not run can say so, instead of
+        looking like a check that found nothing.
         """
-        system_prompt = (
-            "You are a senior building code compliance engineer specialising in Romanian and European "
-            "construction regulations. Analyse building submissions against the provided regulatory "
-            "excerpts and technical diagrams.\n\n"
-            "Be precise and cite specific articles, sections, or figures from the context. "
-            "Classify each finding by severity:\n"
-            "- CRITICAL: Life safety violations or mandatory code requirements not met\n"
-            "- WARNING: Probable non-compliance or items requiring confirmation\n"
-            "- INFO: Best-practice recommendations and observations\n\n"
-            "When relevant diagrams are provided, reference them (e.g. 'as shown in Figure 2'). "
-            "Format your response as a numbered list of findings, each starting with its severity."
+        model = model or self.model
+        payload = {
+            "model": model,
+            "prompt": prompt,
+            "stream": False,
+            "format": schema,
+            "options": {
+                "temperature": 0,
+                "num_predict": max_tokens,
+                "num_ctx": settings.LLM_CONTEXT_WINDOW,
+            },
+        }
+        if system_prompt:
+            payload["system"] = system_prompt
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(f"{self.base_url}/api/generate", json=payload)
+                if response.status_code >= 500:
+                    # The model server restarts its worker when it runs short of memory;
+                    # one more try after it has reloaded usually goes through.
+                    logger.warning(f"Model server answered {response.status_code}; retrying once")
+                    await asyncio.sleep(3)
+                    response = await client.post(f"{self.base_url}/api/generate", json=payload)
+                response.raise_for_status()
+                data = response.json()
+        except httpx.TimeoutException:
+            logger.error(f"Timeout generating JSON (model={model})")
+            return {"error": f"The model did not answer within {int(self.timeout)} seconds"}
+        except httpx.HTTPError as e:
+            logger.error(f"HTTP error during JSON generation: {e}")
+            return {"error": "The model service failed to answer (it may be short of memory)"}
+        except Exception as e:
+            logger.error(f"Unexpected error during JSON generation: {e}", exc_info=True)
+            return {"error": "The model service returned an unreadable answer"}
+
+        text = data.get("response", "")
+        logger.info(
+            f"Generated {len(text)} chars of JSON from {model} "
+            f"(prompt {data.get('prompt_eval_count')} tokens, answer {data.get('eval_count')} tokens)"
         )
+        return {"text": text, "model": model, "cut_off": data.get("done_reason") == "length"}
 
-        # Extract key metrics from profile
-        building = submission_profile.get("building", {})
-        elements = submission_profile.get("elements", {})
-        systems = submission_profile.get("systems", {})
+    async def analyze_compliance(
+        self,
+        check_type: str,
+        submission_profile: Dict[str, Any],
+        regulations: List[Dict[str, Any]],
+        facts: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Compare facts read from the drawings with regulation excerpts.
 
-        query = (
-            f"Perform a detailed {check_type} compliance review for this building submission:\n\n"
-            f"Building Type: {building.get('type', 'Unknown')}\n"
-            f"Number of Floors: {building.get('floors', 'N/A')}\n"
-            f"Total Area: {building.get('total_area_sqm', 'N/A')} m²\n"
-            f"Fire Compartments: {building.get('fire_compartments', 'N/A')}\n"
-            f"Exits / Egress points: {building.get('exits', 'N/A')}\n\n"
-            f"Structural Elements:\n"
-            f"  - Walls: {elements.get('walls', 0)}\n"
-            f"  - Doors: {elements.get('doors', 0)}\n"
-            f"  - Windows: {elements.get('windows', 0)}\n"
-            f"  - Stairs / Staircases: {elements.get('stairs', 0)}\n\n"
-            f"Building Systems:\n"
-            f"  - Electrical: {systems.get('electrical', False)}\n"
-            f"  - Plumbing: {systems.get('plumbing', False)}\n"
-            f"  - HVAC: {systems.get('hvac', False)}\n"
-            f"  - Fire Protection (sprinklers/detection): {systems.get('fire_protection', False)}\n\n"
-            f"List every compliance issue found, with severity, specific regulation reference, "
-            f"affected element, and recommended corrective action."
+        Returns the model's findings unvalidated; the caller checks every
+        citation before anything is stored. See app.grounding.findings.
+
+        `regulations` and `facts` must already fit the context window
+        (app.grounding.findings.fit_to_budget).
+        """
+        from app.grounding.findings import SYSTEM_PROMPT, build_prompt, parse_response, schema_for
+
+        result = await self.generate_json(
+            prompt=build_prompt(check_type, submission_profile, regulations, facts),
+            schema=schema_for(regulations, facts),
+            system_prompt=SYSTEM_PROMPT,
+            max_tokens=self.answer_tokens,
         )
+        if result.get("error"):
+            return {"success": False, "error": result["error"]}
 
-        response = await self.generate_with_context(
-            query=query,
-            context_chunks=context_chunks,
-            system_prompt=system_prompt,
-            temperature=0.1,
-            image_context=image_context,
-        )
-
-        if not response:
-            return {"success": False, "error": "Failed to generate analysis"}
-
-        findings = self._parse_findings(response, check_type)
+        parsed = parse_response(result["text"])
+        if parsed is None:
+            return {"success": False, "error": "The model's answer was not in the expected format"}
 
         return {
             "success": True,
-            "check_type": check_type,
-            "findings": findings,
-            "raw_response": response,
-            "context_sources": [c.get("source", {}) for c in context_chunks],
-            "image_sources": [
-                {"source": img.get("source", {}), "image_index": img.get("image_index")}
-                for img in (image_context or [])
-            ],
+            "model": result.get("model"),
+            "findings": parsed["findings"],
+            "not_assessed": parsed["not_assessed"],
+            "truncated": bool(parsed.get("truncated") or result.get("cut_off")),
         }
-    
-    def _parse_findings(self, response: str, check_type: str) -> List[Dict[str, Any]]:
-        """Parse LLM response into structured findings"""
-        findings = []
-        
-        # Simple parsing - look for severity keywords
-        lines = response.split('\n')
-        current_finding = None
-        
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-            
-            # Detect severity markers
-            severity = None
-            if 'CRITICAL' in line.upper():
-                severity = 'critical'
-            elif 'WARNING' in line.upper():
-                severity = 'warning'
-            elif 'INFO' in line.upper() or 'RECOMMENDATION' in line.upper():
-                severity = 'info'
-            
-            if severity:
-                # Start new finding
-                if current_finding:
-                    findings.append(current_finding)
-                
-                current_finding = {
-                    "severity": severity,
-                    "check_type": check_type,
-                    "title": line,
-                    "description": "",
-                    "references": []
-                }
-            elif current_finding:
-                # Add to description
-                current_finding["description"] += line + " "
-                
-                # Extract references (e.g., "IBC 1011.1")
-                if any(code in line for code in ['IBC', 'IRC', 'NFPA', 'ADA', 'Section']):
-                    current_finding["references"].append(line)
-        
-        # Add last finding
-        if current_finding:
-            findings.append(current_finding)
-        
-        # If no structured findings found, create generic one
-        if not findings:
-            findings.append({
-                "severity": "info",
-                "check_type": check_type,
-                "title": f"{check_type} Analysis Complete",
-                "description": response[:500],
-                "references": []
-            })
-        
-        return findings
-    
+
     async def chat(
         self,
         messages: List[Dict[str, str]],

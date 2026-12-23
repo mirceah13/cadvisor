@@ -1,0 +1,112 @@
+from app.grounding.evidence import (
+    build_evidence, classify, clean_cad_text, format_fact, select_for_check,
+)
+
+
+def test_mtext_codes_are_removed():
+    assert clean_cad_text(r"\A1;{\pqr;\fArial|b0|i0|c0|p34;EI 90-C}") == "EI 90-C"
+    assert clean_cad_text(r"\A1;{\W0.900000x;\pqr;\fArial|b0|i0|c0|p34;Usa\fArial|b0|i0|c0|p34; \fArial|b0|i0|c0|p34;C}") == "Usa C"
+    assert clean_cad_text(r"{\fArial|b0|i0|c0|p34;1.85 m{\H0.66x;\S2^  ;}}") == "1.85 m2"
+
+
+def test_code_cut_off_by_truncation_is_dropped():
+    assert clean_cad_text(r"usa cu deschidere automata\fArial|b0|i0|c0|p") == "usa cu deschidere automata"
+
+
+def test_plain_text_is_left_alone():
+    assert clean_cad_text("Lungime de evacuare = 21 m") == "Lungime de evacuare = 21 m"
+    assert clean_cad_text(None) == ""
+
+
+def test_classify():
+    assert classify("Lungime de evacuare = 21 m") == "evacuation"
+    assert classify("EI 90-C") == "fire_rating"
+    assert classify("perete REI 120") == "fire_rating"
+    assert classify("22 trepte 17.27x12...32 cm") == "stairs"
+    assert classify("Ușă C") == "door"            # diacritics do not matter
+    assert classify("Balustrada h= 100 cm") == "dimension"
+    assert classify("corp iluminat exterior") == "annotation"
+
+
+DWG = {
+    "file_name": "A.05 PLAN.dwg",
+    "data": {
+        "evacuation": [{"text": "Lungime de evacuare = 21 m", "type": "travel_distance",
+                        "unit": "m", "value": 21.0, "layer": "text.arh"}],
+        "rooms": {"count": 1, "rooms": [{"name": "Hol", "height_m": 3.5, "layer": "zone.arh",
+                                          "floor_covering": "rasina epoxidica"}]},
+        "text_annotations": {"items": [
+            {"text": "EI 90-C", "layer": "text.arh"},
+            {"text": "EI 90-C", "layer": "text.arh"},
+            {"text": "usa cu deschidere automata din CI pentru desfumare hol", "layer": "text.arh"},
+            {"text": "#LayID", "layer": "0"},
+            {"text": "--", "layer": "0"},
+        ]},
+        "structural_elements": {"beams": {"count": 450}, "slabs": []},
+    },
+}
+DXF = {
+    "file_name": "A.05 PLAN.dxf",
+    "data": {"text_annotations": {"sample_texts": [
+        {"content": r"\A1;{\pqr;\fArial|b0|i0|c0|p34;EI 90-C}", "layer": "text.arh"},
+        {"content": r"usa cu deschidere automata din CI\fArial|b0", "layer": "text.arh"},
+    ]}},
+}
+
+
+def by_text(facts):
+    return {f["text"]: f for f in facts}
+
+
+def test_facts_from_each_section():
+    facts = by_text(build_evidence([DWG]))
+    assert facts["Lungime de evacuare = 21 m"]["kind"] == "evacuation"
+    assert facts["Lungime de evacuare = 21 m"]["value"] == 21.0
+    assert facts["Room 'Hol', clear height 3.5 m, floor finish: rasina epoxidica"]["kind"] == "room"
+    assert facts["450 beams modelled"]["kind"] == "structure"
+
+
+def test_repeats_are_counted_and_placeholders_skipped():
+    facts = by_text(build_evidence([DWG]))
+    assert facts["EI 90-C"]["count"] == 2
+    assert "#LayID" not in facts and "--" not in facts
+
+
+def test_same_drawing_in_two_formats_is_not_doubled():
+    facts = build_evidence([DXF, DWG])
+    ratings = [f for f in facts if f["text"] == "EI 90-C"]
+    assert len(ratings) == 1
+    doors = [f for f in facts if f["kind"] == "door"]
+    assert len(doors) == 1
+    # the reading that was cut short gives way to the full one
+    assert doors[0]["text"] == "usa cu deschidere automata din CI pentru desfumare hol"
+
+
+def test_different_drawings_keep_their_own_facts():
+    other = {"file_name": "A.06 PLAN.dwg", "data": {"text_annotations": {"items": [{"text": "EI 90-C"}]}}}
+    assert len([f for f in build_evidence([DWG, other]) if f["text"] == "EI 90-C"]) == 2
+
+
+def test_ids_are_unique_and_sequential():
+    facts = build_evidence([DWG, DXF])
+    assert [f["id"] for f in facts] == [f"E{i}" for i in range(1, len(facts) + 1)]
+
+
+def test_unreadable_metadata_gives_no_facts():
+    assert build_evidence([{"file_name": "x.dwg", "data": None}, {"file_name": "y.dwg", "data": "oops"}]) == []
+    assert build_evidence([{"file_name": "z.dwg", "data": {"rooms": "bad", "text_annotations": []}}]) == []
+
+
+def test_select_for_check_filters_and_orders():
+    facts = build_evidence([DWG])
+    chosen = select_for_check(facts, "accessibility")
+    kinds = [f["kind"] for f in chosen]
+    assert "fire_rating" not in kinds and "structure" not in kinds
+    assert kinds[0] == "door"                      # most specific kind for this check first
+    assert len(select_for_check(facts, "accessibility", limit=1)) == 1
+
+
+def test_format_fact():
+    fact = build_evidence([DWG])[0]
+    assert format_fact(fact) == "[E1] Lungime de evacuare = 21 m"
+    assert format_fact(fact, where=True) == "[E1] Lungime de evacuare = 21 m — A.05 PLAN.dwg, layer text.arh"

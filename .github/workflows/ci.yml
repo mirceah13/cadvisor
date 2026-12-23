@@ -40,3 +40,8 @@ jobs:
           python-version: "3.11"
       - name: Byte-compile API and AI service
         run: python -m compileall -q services/api/app services/ai/app
+      - name: Unit tests
+        working-directory: services/api
+        run: |
+          pip install --quiet pytest==7.4.4
+          python -m pytest -q

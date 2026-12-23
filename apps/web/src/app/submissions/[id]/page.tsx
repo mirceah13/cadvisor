@@ -26,6 +26,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { FileDetailsTab } from '@/components/file-details-tab'
 import { AnalysisProgress } from '@/components/analysis-progress'
+import { AnalysisCoverage, FindingEvidence, checkLabel, type CheckCoverage } from '@/components/analysis-coverage'
 import { Progress } from '@/components/ui/progress'
 import { PageHeader } from '@/components/page-header'
 import { 
@@ -66,6 +67,7 @@ interface AnalysisRun {
   status: string
   findings_count?: number
   checks_completed: string[]
+  coverage?: Record<string, CheckCoverage>
   error_message?: string
   created_at: string
 }
@@ -1325,7 +1327,7 @@ export default function SubmissionDetailPage() {
                               <div className="flex items-center gap-2 mt-2 flex-wrap">
                                 {run.checks_completed.slice(0, 3).map((check, i) => (
                                   <Badge key={i} variant="outline" className="text-xs">
-                                    {check}
+                                    {checkLabel(check)}
                                   </Badge>
                                 ))}
                                 {run.checks_completed.length > 3 && (
@@ -1383,6 +1385,11 @@ export default function SubmissionDetailPage() {
               </Card>
             )}
 
+            {/* What the latest run did and did not check */}
+            {!analyzing && analysisRuns[0]?.status === 'completed' && (
+              <AnalysisCoverage coverage={analysisRuns[0].coverage} />
+            )}
+
             {/* Findings List */}
             {findings.length > 0 ? (
               <Card className="border-2">
@@ -1418,7 +1425,7 @@ export default function SubmissionDetailPage() {
                             {finding.severity}
                           </Badge>
                           <Badge variant="outline" className="text-[10px] px-1.5 h-4">
-                            {finding.category}
+                            {checkLabel(finding.category)}
                           </Badge>
                           {finding.location && (
                             <Badge variant="secondary" className="text-[10px] px-1.5 h-4">
@@ -1445,6 +1452,7 @@ export default function SubmissionDetailPage() {
                               <p className="text-xs text-foreground/80">{finding.recommendation}</p>
                             </div>
                           )}
+                          <FindingEvidence metadata={finding.metadata} />
                         </div>
                       </div>
                     ))}

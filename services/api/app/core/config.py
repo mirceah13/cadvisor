@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # Ollama (legacy local dev only)
     OLLAMA_BASE_URL: str = Field(default="http://ollama:11434", env="OLLAMA_BASE_URL")
     DEFAULT_LLM_MODEL: str = Field(default="mistral:7b-instruct", env="DEFAULT_LLM_MODEL")
+    # Tokens the model can hold at once. Raise it only if the model server has the memory:
+    # a 7B model at 8192 needs more than the default Docker setup gives it.
+    LLM_CONTEXT_WINDOW: int = Field(default=4096, env="LLM_CONTEXT_WINDOW")
 
     # Jina AI embeddings (free tier — https://jina.ai)
     JINA_API_KEY: Optional[str] = Field(default=None, env="JINA_API_KEY")

@@ -123,6 +123,9 @@
     scroll-behavior: smooth;
   }
   body {
+    /* Latin file first, extended Latin (ă, ș, ț) behind it; see layout.tsx. */
+    --font-sans: var(--font-sans-latin), var(--font-sans-ext);
+    --font-display: var(--font-display-latin), var(--font-display-ext);
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
     /* Baseplate: faint embossed studs on a 24px grid */

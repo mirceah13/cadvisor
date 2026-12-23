@@ -243,10 +243,12 @@ async def get_submission(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Get a specific submission"""
-    submission = db.query(Submission).filter(
+    """Get a specific submission (only within the caller's organizations)"""
+    org_ids = [m.org_id for m in current_user.org_memberships]
+    submission = db.query(Submission).join(Project).filter(
         Submission.id == submission_id,
-        Submission.is_deleted == False
+        Submission.is_deleted == False,
+        Project.org_id.in_(org_ids)
     ).first()
     
     if not submission:

@@ -3,8 +3,10 @@ Report Generation Service - Generates PDF compliance reports
 """
 import io
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
+from uuid import UUID
+from xml.sax.saxutils import escape
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
@@ -25,12 +27,61 @@ from app.models import (
 )
 
 
+
+def _register_fonts():
+    """
+    Use DejaVu Sans when the image has it: the built-in Helvetica cannot draw
+    Romanian diacritics (s/t with comma below), which would print as boxes.
+    """
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    base = '/usr/share/fonts/truetype/dejavu'
+    try:
+        pdfmetrics.registerFont(TTFont('DejaVuSans', f'{base}/DejaVuSans.ttf'))
+        pdfmetrics.registerFont(TTFont('DejaVuSans-Bold', f'{base}/DejaVuSans-Bold.ttf'))
+        pdfmetrics.registerFontFamily(
+            'DejaVuSans', normal='DejaVuSans', bold='DejaVuSans-Bold',
+            italic='DejaVuSans', boldItalic='DejaVuSans-Bold',
+        )
+        return 'DejaVuSans', 'DejaVuSans-Bold'
+    except Exception:
+        return 'Helvetica', 'Helvetica-Bold'
+
+
+FONT, FONT_BOLD = _register_fonts()
+
+SEVERITY_ORDER = ['critical', 'high', 'medium', 'warning', 'low', 'info']
+
+
+def _value(enum_or_str) -> str:
+    """Enum columns come back as enum members; reports want the plain value."""
+    return getattr(enum_or_str, 'value', enum_or_str) or ''
+
+
+def _text(value) -> str:
+    """Escape free text for reportlab Paragraph markup (it parses XML-like tags)."""
+    return escape(str(value)) if value is not None else ''
+
+
+def _evidence(finding: Finding, key: str, default: str = '') -> str:
+    """Title, description, location and recommendation live in the evidence JSON."""
+    value = (finding.evidence or {}).get(key)
+    return value if value else default
+
+
+def _title(finding: Finding) -> str:
+    return _evidence(finding, 'title') or (finding.statement or '')[:120]
+
+
 class ReportTemplate:
     """Base template for PDF reports"""
     
     def __init__(self, page_size=letter):
         self.page_size = page_size
         self.styles = getSampleStyleSheet()
+        for style in self.styles.byName.values():
+            if hasattr(style, 'fontName'):
+                style.fontName = FONT_BOLD if 'Bold' in style.fontName else FONT
         self._setup_custom_styles()
     
     def _setup_custom_styles(self):
@@ -94,8 +145,8 @@ class ReportService:
     
     def generate_compliance_report(
         self,
-        analysis_run_id: int,
-        organization_id: int,
+        analysis_run_id: UUID,
+        org_id: UUID,
         options: Optional[Dict[str, Any]] = None
     ) -> bytes:
         """
@@ -103,7 +154,7 @@ class ReportService:
         
         Args:
             analysis_run_id: ID of analysis run to report on
-            organization_id: Organization ID for access control
+            org_id: Organization ID for access control
             options: Report customization options
                 - include_summary: Include executive summary (default: True)
                 - include_findings: Include detailed findings (default: True)
@@ -120,7 +171,7 @@ class ReportService:
         options = options or {}
         
         # Validate access and get data
-        analysis_run = self._get_analysis_run(analysis_run_id, organization_id)
+        analysis_run = self._get_analysis_run(analysis_run_id, org_id)
         submission = analysis_run.submission
         project = submission.project
         organization = project.organization
@@ -193,7 +244,7 @@ class ReportService:
         
         return buffer.getvalue()
     
-    def _get_analysis_run(self, analysis_run_id: int, organization_id: int) -> AnalysisRun:
+    def _get_analysis_run(self, analysis_run_id: UUID, org_id: UUID) -> AnalysisRun:
         """Get analysis run with access validation"""
         analysis_run = self.db.query(AnalysisRun).filter(
             AnalysisRun.id == analysis_run_id
@@ -210,14 +261,14 @@ class ReportService:
             Project.id == submission.project_id
         ).first()
         
-        if project.organization_id != organization_id:
+        if not submission or not project or project.org_id != org_id:
             raise ValueError("Access denied")
         
         return analysis_run
     
     def _get_filtered_findings(
         self,
-        analysis_run_id: int,
+        analysis_run_id: UUID,
         statuses: Optional[List[str]] = None,
         severities: Optional[List[str]] = None
     ) -> List[Finding]:
@@ -261,17 +312,17 @@ class ReportService:
         
         # Submission info
         info_data = [
-            ["Organization:", organization.name],
-            ["Project:", project.name],
-            ["Submission:", submission.name],
+            ["Organization:", Paragraph(_text(organization.name), template.styles['Normal'])],
+            ["Project:", Paragraph(_text(project.name), template.styles['Normal'])],
+            ["Submission:", Paragraph(_text(submission.name), template.styles['Normal'])],
             ["Analysis Date:", analysis_run.created_at.strftime("%B %d, %Y")],
-            ["Report Generated:", datetime.utcnow().strftime("%B %d, %Y at %H:%M UTC")]
+            ["Report Generated:", datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC")]
         ]
         
         info_table = Table(info_data, colWidths=[2*inch, 4*inch])
         info_table.setStyle(TableStyle([
-            ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-            ('FONTNAME', (1, 0), (1, -1), 'Helvetica'),
+            ('FONTNAME', (0, 0), (0, -1), FONT_BOLD),
+            ('FONTNAME', (1, 0), (1, -1), FONT),
             ('FONTSIZE', (0, 0), (-1, -1), 12),
             ('TEXTCOLOR', (0, 0), (0, -1), colors.HexColor('#374151')),
             ('TEXTCOLOR', (1, 0), (1, -1), colors.black),
@@ -299,16 +350,10 @@ class ReportService:
         story.append(Spacer(1, 0.2*inch))
         
         # Count findings by severity
-        severity_counts = {
-            'critical': 0,
-            'high': 0,
-            'medium': 0,
-            'low': 0,
-            'info': 0
-        }
+        severity_counts = {severity: 0 for severity in SEVERITY_ORDER}
         
         for finding in findings:
-            severity = finding.severity.lower()
+            severity = _value(finding.severity).lower()
             if severity in severity_counts:
                 severity_counts[severity] += 1
         
@@ -326,26 +371,18 @@ class ReportService:
         story.append(Spacer(1, 0.2*inch))
         
         # Severity breakdown table
-        severity_data = [
-            ['Severity', 'Count', 'Percentage'],
-            ['Critical', str(severity_counts['critical']), 
-             f"{severity_counts['critical']/total_findings*100:.1f}%" if total_findings > 0 else "0%"],
-            ['High', str(severity_counts['high']), 
-             f"{severity_counts['high']/total_findings*100:.1f}%" if total_findings > 0 else "0%"],
-            ['Medium', str(severity_counts['medium']), 
-             f"{severity_counts['medium']/total_findings*100:.1f}%" if total_findings > 0 else "0%"],
-            ['Low', str(severity_counts['low']), 
-             f"{severity_counts['low']/total_findings*100:.1f}%" if total_findings > 0 else "0%"],
-            ['Info', str(severity_counts['info']), 
-             f"{severity_counts['info']/total_findings*100:.1f}%" if total_findings > 0 else "0%"]
-        ]
-        
+        severity_data = [['Severity', 'Count', 'Percentage']]
+        for severity in SEVERITY_ORDER:
+            count = severity_counts[severity]
+            percentage = f"{count / total_findings * 100:.1f}%" if total_findings > 0 else "0%"
+            severity_data.append([severity.title(), str(count), percentage])
+
         severity_table = Table(severity_data, colWidths=[2*inch, 1.5*inch, 1.5*inch])
         severity_table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 0), (-1, 0), FONT_BOLD),
             ('FONTSIZE', (0, 0), (-1, 0), 12),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
             ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
@@ -371,7 +408,7 @@ class ReportService:
         # Count by check type
         check_type_counts = {}
         for finding in findings:
-            check_type = finding.check_type
+            check_type = finding.category or 'general'
             check_type_counts[check_type] = check_type_counts.get(check_type, 0) + 1
         
         # Create table
@@ -385,7 +422,7 @@ class ReportService:
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
             ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTNAME', (0, 0), (-1, 0), FONT_BOLD),
             ('FONTSIZE', (0, 0), (-1, 0), 12),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
             ('GRID', (0, 0), (-1, -1), 1, colors.black),
@@ -409,7 +446,8 @@ class ReportService:
         
         # Get files
         files = self.db.query(File).filter(
-            File.submission_id == submission.id
+            File.submission_id == submission.id,
+            File.is_deleted == False  # noqa: E712
         ).all()
         
         # File list
@@ -418,10 +456,11 @@ class ReportService:
             
             file_data = [['File Name', 'Type', 'Size']]
             for file in files:
-                size_mb = file.size / (1024 * 1024)
+                size_mb = (file.size_bytes or 0) / (1024 * 1024)
+                extension = os.path.splitext(file.filename or '')[1].lstrip('.')
                 file_data.append([
-                    file.original_filename,
-                    file.file_type.upper(),
+                    Paragraph(_text(file.filename), template.styles['Normal']),
+                    (extension or 'file').upper(),
                     f"{size_mb:.2f} MB"
                 ])
             
@@ -431,7 +470,7 @@ class ReportService:
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
                 ('ALIGN', (0, 0), (0, -1), 'LEFT'),
                 ('ALIGN', (1, 0), (-1, -1), 'CENTER'),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTNAME', (0, 0), (-1, 0), FONT_BOLD),
                 ('FONTSIZE', (0, 0), (-1, -1), 10),
                 ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
                 ('GRID', (0, 0), (-1, -1), 1, colors.black),
@@ -454,11 +493,11 @@ class ReportService:
         story.append(Spacer(1, 0.2*inch))
         
         # Group by severity
-        severity_order = ['critical', 'high', 'medium', 'low', 'info']
+        severity_order = SEVERITY_ORDER
         findings_by_severity = {s: [] for s in severity_order}
         
         for finding in findings:
-            severity = finding.severity.lower()
+            severity = _value(finding.severity).lower()
             if severity in findings_by_severity:
                 findings_by_severity[severity].append(finding)
         
@@ -480,15 +519,16 @@ class ReportService:
                 finding_elements = []
                 
                 # Title
-                title_text = f"<b>Finding {i}: {finding.title}</b>"
+                title_text = f"<b>Finding {i}: {_text(_title(finding))}</b>"
                 finding_elements.append(Paragraph(title_text, template.styles['FindingText']))
                 finding_elements.append(Spacer(1, 0.05*inch))
                 
                 # Details
                 details = [
-                    f"<b>Check Type:</b> {finding.check_type.replace('_', ' ').title()}",
-                    f"<b>Status:</b> {finding.status.replace('_', ' ').title()}",
-                    f"<b>Location:</b> {finding.location or 'General'}"
+                    f"<b>Category:</b> {_text((finding.category or 'general').replace('_', ' ').title())}",
+                    f"<b>Status:</b> {_value(finding.status).replace('_', ' ').title()}",
+                    f"<b>Confidence:</b> {round((finding.confidence or 0) * 100)}%",
+                    f"<b>Location:</b> {_text(_evidence(finding, 'location', 'General'))}"
                 ]
                 
                 for detail in details:
@@ -497,13 +537,14 @@ class ReportService:
                 finding_elements.append(Spacer(1, 0.05*inch))
                 
                 # Description
-                desc_text = f"<b>Description:</b><br/>{finding.description}"
+                desc_text = f"<b>Description:</b><br/>{_text(_evidence(finding, 'description', finding.statement))}"
                 finding_elements.append(Paragraph(desc_text, template.styles['FindingText']))
                 
                 # Recommendation
-                if finding.recommendation:
+                recommendation = _evidence(finding, 'recommendation')
+                if recommendation:
                     finding_elements.append(Spacer(1, 0.05*inch))
-                    rec_text = f"<b>Recommendation:</b><br/>{finding.recommendation}"
+                    rec_text = f"<b>Recommendation:</b><br/>{_text(recommendation)}"
                     finding_elements.append(Paragraph(rec_text, template.styles['FindingText']))
                 
                 # Keep finding together on same page
@@ -526,7 +567,7 @@ class ReportService:
         # Get critical and high findings with recommendations
         priority_findings = [
             f for f in findings 
-            if f.severity.lower() in ['critical', 'high'] and f.recommendation
+            if _value(f.severity).lower() in ['critical', 'high'] and _evidence(f, 'recommendation')
         ]
         
         if priority_findings:
@@ -538,7 +579,7 @@ class ReportService:
             story.append(Spacer(1, 0.2*inch))
             
             for i, finding in enumerate(priority_findings, 1):
-                rec_text = f"<b>{i}. [{finding.severity.upper()}]</b> {finding.recommendation}"
+                rec_text = f"<b>{i}. [{_value(finding.severity).upper()}]</b> {_text(_evidence(finding, 'recommendation'))}"
                 story.append(Paragraph(rec_text, template.styles['FindingText']))
                 story.append(Spacer(1, 0.1*inch))
         else:
@@ -554,8 +595,8 @@ class ReportService:
         canvas.saveState()
         
         # Footer text
-        footer_text = f"{organization.name} | Generated on {datetime.utcnow().strftime('%B %d, %Y')}"
-        canvas.setFont('Helvetica', 8)
+        footer_text = f"{organization.name} | Decision support only, not a certified review | Generated on {datetime.now(timezone.utc).strftime('%B %d, %Y')}"
+        canvas.setFont(FONT, 8)
         canvas.setFillColor(colors.grey)
         
         # Center footer

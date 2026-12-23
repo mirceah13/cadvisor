@@ -1,7 +1,8 @@
 """
-BuildGuard Advisor API - Main Application Module
+CADVisor API - Main Application Module
 """
 from contextlib import asynccontextmanager
+from fastapi.encoders import jsonable_encoder
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan events"""
     # Startup
-    logger.info("Starting BuildGuard Advisor API...")
+    logger.info("Starting CADVisor API...")
     logger.info(f"Environment: {settings.ENVIRONMENT}")
     logger.info(f"Debug mode: {settings.DEBUG}")
     
@@ -38,12 +39,12 @@ async def lifespan(app: FastAPI):
     yield
     
     # Shutdown
-    logger.info("Shutting down BuildGuard Advisor API...")
+    logger.info("Shutting down CADVisor API...")
 
 
 # Create FastAPI application
 app = FastAPI(
-    title="BuildGuard Advisor API",
+    title="CADVisor API",
     description="API for building submission validation and compliance checking",
     version="1.0.0",
     docs_url="/docs" if settings.DEBUG else None,
@@ -110,7 +111,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
-            "detail": exc.errors(),
+            # jsonable_encoder: errors raised by custom validators carry the
+            # exception object in "ctx", which json.dumps cannot serialize
+            "detail": jsonable_encoder(exc.errors(), custom_encoder={Exception: str}),
             "message": "Validation error",
         },
     )
@@ -150,7 +153,7 @@ app.include_router(api_router, prefix="/api/v1")
 async def root():
     """Root endpoint"""
     return {
-        "message": "BuildGuard Advisor API",
+        "message": "CADVisor API",
         "version": "1.0.0",
         "docs": "/docs" if settings.DEBUG else None,
     }

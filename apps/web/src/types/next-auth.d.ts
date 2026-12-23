@@ -7,7 +7,7 @@ declare module 'next-auth' {
       id: string
       accessToken: string
       role: string
-      organizationId: number
+      organizationId: string
     } & DefaultSession['user']
   }
 
@@ -15,7 +15,7 @@ declare module 'next-auth' {
     id: string
     accessToken?: string
     role?: string
-    organizationId?: number
+    organizationId?: string
   }
 }
 
@@ -24,6 +24,6 @@ declare module 'next-auth/jwt' {
     id: string
     accessToken: string
     role: string
-    organizationId: number
+    organizationId: string
   }
 }

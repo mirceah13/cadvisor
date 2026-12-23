@@ -99,3 +99,9 @@ docker-compose.override.yml
 desktop.ini
 ehthumbs.db
 $RECYCLE.BIN/
+
+# Salesforce tooling cache (not part of this project)
+.sfdx/
+
+# TypeScript incremental build info
+*.tsbuildinfo

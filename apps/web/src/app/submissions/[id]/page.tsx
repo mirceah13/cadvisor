@@ -591,7 +591,7 @@ export default function SubmissionDetailPage() {
         console.log('[Upload] Uploading file', i + 1, '/', selectedFiles.length, ':', file.name)
         
         // Add file to uploaded list with uploading status
-        const fileEntry = {
+        const fileEntry: (typeof uploadedFilesState)[number] = {
           id: `temp-${i}`,
           name: file.name,
           status: 'uploading',

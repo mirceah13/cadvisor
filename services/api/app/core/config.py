@@ -20,7 +20,9 @@ class Settings(BaseSettings):
     # Application
     APP_NAME: str = "CADVisor"
     ENVIRONMENT: str = Field(default="development", env="ENVIRONMENT")
-    DEBUG: bool = Field(default=True, env="DEBUG")
+    DEBUG: bool = Field(default=False, env="DEBUG")
+    # Logs every SQL statement with its parameters (password hashes, tokens): opt-in only
+    SQL_ECHO: bool = Field(default=False, env="SQL_ECHO")
     LOG_LEVEL: str = Field(default="info", env="LOG_LEVEL")
     
     # API
@@ -91,6 +93,7 @@ class Settings(BaseSettings):
     
     # Ollama (legacy local dev only)
     OLLAMA_BASE_URL: str = Field(default="http://ollama:11434", env="OLLAMA_BASE_URL")
+    DEFAULT_LLM_MODEL: str = Field(default="mistral:7b-instruct", env="DEFAULT_LLM_MODEL")
 
     # Jina AI embeddings (free tier — https://jina.ai)
     JINA_API_KEY: Optional[str] = Field(default=None, env="JINA_API_KEY")
@@ -152,6 +155,22 @@ class Settings(BaseSettings):
     SOFT_DELETE_RETENTION_DAYS: int = Field(default=90, env="SOFT_DELETE_RETENTION_DAYS")
     AUDIT_LOG_RETENTION_DAYS: int = Field(default=365, env="AUDIT_LOG_RETENTION_DAYS")
     
+    @model_validator(mode="after")
+    def refuse_insecure_production(self):
+        """Fail fast instead of starting a production API with development settings."""
+        if self.ENVIRONMENT.lower() != "production":
+            return self
+        problems = []
+        if self.DEBUG:
+            problems.append("DEBUG must be false")
+        if self.SQL_ECHO:
+            problems.append("SQL_ECHO must be false")
+        if len(self.JWT_SECRET) < 32 or self.JWT_SECRET.startswith("generate_"):
+            problems.append("JWT_SECRET must be a random value of at least 32 characters")
+        if problems:
+            raise ValueError("Insecure production configuration: " + "; ".join(problems))
+        return self
+
     @validator("ALLOWED_MIME_TYPES", pre=True)
     def parse_mime_types(cls, v):
         if isinstance(v, str):

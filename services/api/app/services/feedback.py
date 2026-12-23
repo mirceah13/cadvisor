@@ -1,342 +1,170 @@
 """
 Feedback Service
-Manages finding feedback and review workflow
+Human-in-the-loop review of analysis findings.
+
+A reviewer takes one action on a finding (accept, reject, modify, needs_info);
+each action is stored as a FindingFeedback row (the audit trail) and moves the
+finding to the matching status. Callers are responsible for checking that the
+finding belongs to the reviewer's organization (see app.core.org).
 """
 
 import logging
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional
 from uuid import UUID
-from sqlalchemy.orm import Session
-from datetime import datetime
 
-from app.models import Finding, FindingFeedback, User
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app.models import (
+    AnalysisRun, FeedbackAction, Finding, FindingFeedback, FindingSeverity,
+    FindingStatus, Project, Submission,
+)
 
 logger = logging.getLogger(__name__)
+
+ACTION_TO_STATUS = {
+    FeedbackAction.ACCEPT: FindingStatus.ACCEPTED,
+    FeedbackAction.REJECT: FindingStatus.REJECTED,
+    FeedbackAction.MODIFY: FindingStatus.MODIFIED,
+    FeedbackAction.NEEDS_INFO: FindingStatus.NEEDS_INFO,
+}
+STATUS_TO_ACTION = {status: action for action, status in ACTION_TO_STATUS.items()}
+
+# Findings a reviewer still has to look at
+OPEN_STATUSES = (FindingStatus.PENDING, FindingStatus.NEEDS_INFO)
 
 
 class FeedbackService:
     """Service for managing finding feedback and reviews"""
-    
+
     def __init__(self, db: Session):
         self.db = db
-    
+
     def create_feedback(
         self,
-        finding_id: UUID,
-        user_id: UUID,
-        feedback_type: str,
-        comment: Optional[str] = None,
-        is_correct: Optional[bool] = None,
-        suggested_severity: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None
+        finding: Finding,
+        reviewer_id: UUID,
+        action: FeedbackAction,
+        final_statement: Optional[str] = None,
+        reason_code: Optional[str] = None,
+        notes: Optional[str] = None,
+        commit: bool = True,
     ) -> FindingFeedback:
-        """
-        Create feedback on a finding
-        
-        Args:
-            finding_id: Finding ID
-            user_id: User providing feedback
-            feedback_type: "review", "comment", "correction", "approval"
-            comment: Optional text comment
-            is_correct: Whether finding is accurate
-            suggested_severity: Suggested severity change
-            metadata: Additional metadata
-            
-        Returns:
-            Created FindingFeedback
-        """
-        # Verify finding exists
-        finding = self.db.query(Finding).filter(Finding.id == finding_id).first()
-        
-        if not finding:
-            raise ValueError(f"Finding {finding_id} not found")
-        
-        # Create feedback
+        """Record a review action and move the finding to the matching status."""
+        if action == FeedbackAction.MODIFY and not (final_statement or "").strip():
+            raise ValueError("final_statement is required when modifying a finding")
+
         feedback = FindingFeedback(
-            finding_id=finding_id,
-            user_id=user_id,
-            feedback_type=feedback_type,
-            comment=comment,
-            is_correct=is_correct,
-            suggested_severity=suggested_severity,
-            metadata=metadata or {}
+            finding_id=finding.id,
+            reviewer_id=reviewer_id,
+            action=action,
+            final_statement=final_statement,
+            reason_code=reason_code,
+            notes=notes,
         )
-        
         self.db.add(feedback)
-        
-        # Update finding based on feedback
-        if feedback_type == "approval" and is_correct:
-            finding.status = "verified"
-        elif feedback_type == "correction":
-            finding.status = "needs_review"
-            if suggested_severity:
-                finding.metadata = finding.metadata or {}
-                finding.metadata["suggested_severity"] = suggested_severity
-        
-        self.db.commit()
-        self.db.refresh(feedback)
-        
-        logger.info(f"Created {feedback_type} feedback for finding {finding_id} by user {user_id}")
-        
+        finding.status = ACTION_TO_STATUS[action]
+
+        if commit:
+            self.db.commit()
+            self.db.refresh(feedback)
+        logger.info(f"Feedback {action.value} on finding {finding.id} by user {reviewer_id}")
         return feedback
-    
-    def get_feedback(
-        self,
-        finding_id: UUID,
-        feedback_type: Optional[str] = None
-    ) -> List[FindingFeedback]:
-        """Get all feedback for a finding"""
-        
-        query = self.db.query(FindingFeedback).filter(
-            FindingFeedback.finding_id == finding_id
-        )
-        
-        if feedback_type:
-            query = query.filter(FindingFeedback.feedback_type == feedback_type)
-        
-        return query.order_by(FindingFeedback.created_at.desc()).all()
-    
-    def get_user_feedback(
-        self,
-        user_id: UUID,
-        limit: int = 50
-    ) -> List[FindingFeedback]:
-        """Get all feedback by a user"""
-        
+
+    def get_feedback(self, finding_id: UUID) -> List[FindingFeedback]:
+        """All feedback for a finding, newest first"""
         return self.db.query(FindingFeedback).filter(
-            FindingFeedback.user_id == user_id
-        ).order_by(
-            FindingFeedback.created_at.desc()
-        ).limit(limit).all()
-    
-    def update_finding_status(
+            FindingFeedback.finding_id == finding_id
+        ).order_by(FindingFeedback.created_at.desc()).all()
+
+    def get_user_feedback(self, reviewer_id: UUID, org_id: UUID, limit: int = 50) -> List[FindingFeedback]:
+        """A reviewer's own feedback within one organization, newest first"""
+        return self._org_scoped(self.db.query(FindingFeedback).join(
+            Finding, FindingFeedback.finding_id == Finding.id
+        ), org_id).filter(
+            FindingFeedback.reviewer_id == reviewer_id
+        ).order_by(FindingFeedback.created_at.desc()).limit(limit).all()
+
+    def set_finding_status(
         self,
-        finding_id: UUID,
-        status: str,
-        user_id: UUID,
-        comment: Optional[str] = None
+        finding: Finding,
+        status: FindingStatus,
+        reviewer_id: UUID,
+        notes: Optional[str] = None,
+        final_statement: Optional[str] = None,
+        commit: bool = True,
     ) -> Finding:
         """
-        Update finding status with audit trail
-        
-        Args:
-            finding_id: Finding ID
-            status: New status (open, verified, resolved, dismissed)
-            user_id: User making the change
-            comment: Optional comment
-            
-        Returns:
-            Updated Finding
+        Set a finding's status. Every status except "pending" is a review action
+        and is recorded as feedback; "pending" just reopens the finding.
         """
-        finding = self.db.query(Finding).filter(Finding.id == finding_id).first()
-        
-        if not finding:
-            raise ValueError(f"Finding {finding_id} not found")
-        
-        old_status = finding.status
-        finding.status = status
-        
-        # Create audit trail feedback
-        self.create_feedback(
-            finding_id=finding_id,
-            user_id=user_id,
-            feedback_type="status_change",
-            comment=comment,
-            metadata={
-                "old_status": old_status,
-                "new_status": status
-            }
-        )
-        
-        logger.info(f"Updated finding {finding_id} status: {old_status} → {status}")
-        
+        if status == FindingStatus.PENDING:
+            finding.status = FindingStatus.PENDING
+            if commit:
+                self.db.commit()
+        else:
+            self.create_feedback(
+                finding, reviewer_id, STATUS_TO_ACTION[status],
+                final_statement=final_statement, notes=notes, commit=commit,
+            )
         return finding
-    
-    def assign_finding(
-        self,
-        finding_id: UUID,
-        assignee_id: UUID,
-        assigned_by: UUID
-    ) -> Finding:
-        """
-        Assign finding to a reviewer
-        
-        Args:
-            finding_id: Finding ID
-            assignee_id: User to assign to
-            assigned_by: User making assignment
-            
-        Returns:
-            Updated Finding
-        """
-        finding = self.db.query(Finding).filter(Finding.id == finding_id).first()
-        
-        if not finding:
-            raise ValueError(f"Finding {finding_id} not found")
-        
-        old_assignee = finding.assignee_id
-        finding.assignee_id = assignee_id
-        
-        # Create feedback for assignment
-        self.create_feedback(
-            finding_id=finding_id,
-            user_id=assigned_by,
-            feedback_type="assignment",
-            metadata={
-                "old_assignee_id": str(old_assignee) if old_assignee else None,
-                "new_assignee_id": str(assignee_id)
-            }
-        )
-        
-        self.db.commit()
-        self.db.refresh(finding)
-        
-        logger.info(f"Assigned finding {finding_id} to user {assignee_id}")
-        
-        return finding
-    
+
     def bulk_update_findings(
         self,
-        finding_ids: List[UUID],
-        updates: Dict[str, Any],
-        user_id: UUID
+        findings: List[Finding],
+        reviewer_id: UUID,
+        status: Optional[FindingStatus] = None,
+        severity: Optional[FindingSeverity] = None,
+        notes: Optional[str] = None,
     ) -> int:
-        """
-        Bulk update multiple findings
-        
-        Args:
-            finding_ids: List of finding IDs
-            updates: Dict with fields to update (status, assignee_id, severity)
-            user_id: User making changes
-            
-        Returns:
-            Number of findings updated
-        """
-        updated_count = 0
-        
-        for finding_id in finding_ids:
-            finding = self.db.query(Finding).filter(Finding.id == finding_id).first()
-            
-            if not finding:
-                continue
-            
-            # Track changes for audit
-            changes = {}
-            
-            if "status" in updates:
-                old_status = finding.status
-                finding.status = updates["status"]
-                changes["status"] = {"old": old_status, "new": updates["status"]}
-            
-            if "assignee_id" in updates:
-                old_assignee = finding.assignee_id
-                finding.assignee_id = updates["assignee_id"]
-                changes["assignee_id"] = {"old": str(old_assignee) if old_assignee else None, "new": str(updates["assignee_id"])}
-            
-            if "severity" in updates:
-                old_severity = finding.severity
-                finding.severity = updates["severity"]
-                changes["severity"] = {"old": old_severity, "new": updates["severity"]}
-            
-            # Create audit feedback
-            self.create_feedback(
-                finding_id=finding_id,
-                user_id=user_id,
-                feedback_type="bulk_update",
-                metadata={"changes": changes}
-            )
-            
-            updated_count += 1
-        
+        """Apply the same status and/or severity to several findings in one transaction."""
+        for finding in findings:
+            if severity is not None:
+                finding.severity = severity
+            if status is not None:
+                self.set_finding_status(finding, status, reviewer_id, notes=notes, commit=False)
         self.db.commit()
-        
-        logger.info(f"Bulk updated {updated_count} findings")
-        
-        return updated_count
-    
-    def get_findings_needing_review(
-        self,
-        org_id: UUID,
-        assignee_id: Optional[UUID] = None,
-        limit: int = 50
-    ) -> List[Finding]:
-        """
-        Get findings that need review
-        
-        Args:
-            org_id: Organization ID
-            assignee_id: Optional filter by assignee
-            limit: Maximum results
-            
-        Returns:
-            List of findings
-        """
-        from app.models import Submission
-        
-        query = self.db.query(Finding).join(
-            Submission, Finding.submission_id == Submission.id
-        ).filter(
-            Submission.org_id == org_id,
-            Finding.status.in_(["open", "needs_review"])
-        )
-        
-        if assignee_id:
-            query = query.filter(Finding.assignee_id == assignee_id)
-        
-        return query.order_by(
-            Finding.severity.desc(),
-            Finding.created_at.desc()
-        ).limit(limit).all()
-    
+        logger.info(f"Bulk updated {len(findings)} findings")
+        return len(findings)
+
+    def _org_scoped(self, query, org_id: UUID):
+        """Join a Finding-based query through run -> submission -> project to one organization."""
+        return query.join(
+            AnalysisRun, Finding.analysis_run_id == AnalysisRun.id
+        ).join(
+            Submission, AnalysisRun.submission_id == Submission.id
+        ).join(
+            Project, Submission.project_id == Project.id
+        ).filter(Project.org_id == org_id)
+
+    def get_findings_needing_review(self, org_id: UUID, limit: int = 50) -> List[Finding]:
+        """Findings still waiting for a reviewer, most severe first"""
+        return self._org_scoped(self.db.query(Finding), org_id).filter(
+            Finding.status.in_(OPEN_STATUSES)
+        ).order_by(Finding.severity.desc(), Finding.created_at.desc()).limit(limit).all()
+
     def get_review_statistics(self, org_id: UUID) -> Dict[str, Any]:
-        """
-        Get review statistics for organization
-        
-        Args:
-            org_id: Organization ID
-            
-        Returns:
-            Dict with statistics
-        """
-        from app.models import Submission
-        from sqlalchemy import func
-        
-        # Total findings by status
-        status_counts = self.db.query(
-            Finding.status,
-            func.count(Finding.id).label('count')
-        ).join(
-            Submission, Finding.submission_id == Submission.id
-        ).filter(
-            Submission.org_id == org_id
+        """Counts of findings by status and severity, and of feedback by action."""
+        status_counts = self._org_scoped(
+            self.db.query(Finding.status, func.count(Finding.id)), org_id
         ).group_by(Finding.status).all()
-        
-        # Findings by severity
-        severity_counts = self.db.query(
-            Finding.severity,
-            func.count(Finding.id).label('count')
-        ).join(
-            Submission, Finding.submission_id == Submission.id
-        ).filter(
-            Submission.org_id == org_id
+
+        severity_counts = self._org_scoped(
+            self.db.query(Finding.severity, func.count(Finding.id)), org_id
         ).group_by(Finding.severity).all()
-        
-        # Feedback statistics
-        feedback_counts = self.db.query(
-            FindingFeedback.feedback_type,
-            func.count(FindingFeedback.id).label('count')
-        ).join(
-            Finding, FindingFeedback.finding_id == Finding.id
-        ).join(
-            Submission, Finding.submission_id == Submission.id
-        ).filter(
-            Submission.org_id == org_id
-        ).group_by(FindingFeedback.feedback_type).all()
-        
+
+        action_counts = self._org_scoped(
+            self.db.query(FindingFeedback.action, func.count(FindingFeedback.id)).join(
+                Finding, FindingFeedback.finding_id == Finding.id
+            ), org_id
+        ).group_by(FindingFeedback.action).all()
+
+        by_status = {status.value: count for status, count in status_counts}
         return {
-            "by_status": {s.status: s.count for s in status_counts},
-            "by_severity": {s.severity: s.count for s in severity_counts},
-            "by_feedback_type": {f.feedback_type: f.count for f in feedback_counts},
-            "total_findings": sum(s.count for s in status_counts),
-            "needs_review": sum(s.count for s in status_counts if s.status in ["open", "needs_review"])
+            "by_status": by_status,
+            "by_severity": {severity.value: count for severity, count in severity_counts},
+            "by_action": {action.value: count for action, count in action_counts},
+            "total_findings": sum(by_status.values()),
+            "total_feedback": sum(count for _, count in action_counts),
+            "needs_review_count": sum(by_status.get(s.value, 0) for s in OPEN_STATUSES),
         }

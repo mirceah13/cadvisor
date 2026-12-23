@@ -47,14 +47,14 @@ class UsageLimitMiddleware(BaseHTTPMiddleware):
                 # If no user, let the auth middleware handle it
                 return await call_next(request)
             
-            organization_id = user.organization_id
+            org_id = user.org_memberships[0].org_id
             
             # Check limit
             db = SessionLocal()
             try:
                 service = SubscriptionService(db)
                 allowed, error_message = service.check_limit(
-                    organization_id=organization_id,
+                    org_id=org_id,
                     limit_type=limit_config["limit_type"],
                     requested_amount=1
                 )

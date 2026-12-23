@@ -18,7 +18,7 @@ engine = create_engine(
     pool_pre_ping=True,
     pool_size=settings.DB_POOL_SIZE,
     max_overflow=settings.DB_MAX_OVERFLOW,
-    echo=settings.DEBUG,
+    echo=settings.SQL_ECHO,
 )
 
 # Create session factory

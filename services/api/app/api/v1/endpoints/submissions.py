@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.org import get_current_org_id, get_submission_for_org
 from app.models import User, Submission
 from app.tasks.cad import generate_submission_profile, reprocess_all_files
 
@@ -39,6 +40,7 @@ class RegenerateProfileResponse(BaseModel):
 def get_submission_profile(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -47,30 +49,11 @@ def get_submission_profile(
     - Returns comprehensive profile generated from all CAD files
     - Includes building info, systems, elements, documents, completeness
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
+    # 404 unless the submission belongs to the caller's organization
+    submission = get_submission_for_org(db, submission_id, org_id)
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
-    
-    # Get submission and verify access
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
-    
-    # Get profile from metadata
-    metadata = submission.metadata or {}
-    profile = metadata.get("profile")
+    # The profile is stored on the submission by the generate_submission_profile task
+    profile = submission.profile
     
     if not profile:
         # Generate profile if not exists
@@ -94,8 +77,8 @@ def get_submission_profile(
         submission_id=submission_id,
         submission_name=submission.name,
         profile=profile,
-        status=metadata.get("profile_status", "unknown"),
-        generated_at=metadata.get("profile_generated_at")
+        status="ready",
+        generated_at=profile.get("generated_at") if isinstance(profile, dict) else None
     )
 
 
@@ -103,6 +86,7 @@ def get_submission_profile(
 def regenerate_submission_profile(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -111,26 +95,8 @@ def regenerate_submission_profile(
     - Queues background tasks to reparse all CAD files
     - Useful after uploading additional files or fixing parsing issues
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
-    
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
-    
-    # Verify submission access
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
+    # 404 unless the submission belongs to the caller's organization
+    submission = get_submission_for_org(db, submission_id, org_id)
     
     # Queue reprocessing
     try:
@@ -149,6 +115,8 @@ def regenerate_submission_profile(
             task_ids=result.get("task_ids", [])
         )
     
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -160,6 +128,7 @@ def regenerate_submission_profile(
 def get_processing_status(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -168,26 +137,8 @@ def get_processing_status(
     - Shows which files have been parsed
     - Returns any processing errors
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
-    
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
-    
-    # Verify submission access
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
+    # 404 unless the submission belongs to the caller's organization
+    submission = get_submission_for_org(db, submission_id, org_id)
     
     # Get file processing status
     from app.models import File

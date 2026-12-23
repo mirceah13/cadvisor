@@ -1,12 +1,14 @@
 from typing import Optional
 from datetime import datetime
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models import User
+from app.core.org import get_current_org_id
+from app.models import User, Subscription
 from app.services.subscription import SubscriptionService, SUBSCRIPTION_TIERS
 
 router = APIRouter()
@@ -14,19 +16,46 @@ router = APIRouter()
 
 # Request/Response Models
 class SubscriptionResponse(BaseModel):
-    tier: str
+    id: UUID
+    plan: str
+    tier: str  # same as plan; kept for older clients
     status: str
-    trial_end: Optional[str] = None
+    trial_ends_at: Optional[str] = None
+    current_period_start: Optional[str] = None
     current_period_end: Optional[str] = None
     cancel_at_period_end: bool
-    stripe_customer_id: Optional[str] = None
-    stripe_subscription_id: Optional[str] = None
+    # Limits without the "max_" prefix: projects, submissions_per_month, storage_gb, ...
+    limits: dict
+    provider: Optional[str] = None
+
+
+def _iso(value: Optional[datetime]) -> Optional[str]:
+    return value.isoformat() if value else None
+
+
+def _subscription_response(service: SubscriptionService, subscription: Subscription) -> SubscriptionResponse:
+    limits = {k[4:]: v for k, v in service.get_limits(subscription).items()}
+    return SubscriptionResponse(
+        id=subscription.id,
+        plan=subscription.plan,
+        tier=subscription.plan,
+        status=subscription.status.value,
+        trial_ends_at=_iso(subscription.trial_ends_at),
+        current_period_start=_iso(subscription.current_period_start),
+        current_period_end=_iso(subscription.current_period_end),
+        cancel_at_period_end=subscription.cancel_at_period_end,
+        limits=limits,
+        provider=subscription.provider,
+    )
 
 
 class UsageStatsResponse(BaseModel):
     subscription: dict
     usage: dict
     limits: dict
+    projects_used: int
+    submissions_this_month: int
+    storage_used_gb: float
 
 
 class UpgradeRequest(BaseModel):
@@ -50,6 +79,7 @@ class TierInfo(BaseModel):
 @router.get("/subscription", response_model=SubscriptionResponse)
 def get_subscription(
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -58,22 +88,15 @@ def get_subscription(
     Automatically creates trial subscription if none exists.
     """
     service = SubscriptionService(db)
-    subscription = service.get_subscription(current_user.organization_id)
+    subscription = service.get_subscription(org_id)
     
-    return SubscriptionResponse(
-        tier=subscription.tier,
-        status=subscription.status,
-        trial_end=subscription.trial_end.isoformat() if subscription.trial_end else None,
-        current_period_end=subscription.current_period_end.isoformat() if subscription.current_period_end else None,
-        cancel_at_period_end=subscription.cancel_at_period_end,
-        stripe_customer_id=subscription.stripe_customer_id,
-        stripe_subscription_id=subscription.stripe_subscription_id
-    )
+    return _subscription_response(service, subscription)
 
 
 @router.get("/usage", response_model=UsageStatsResponse)
 def get_usage_stats(
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -88,7 +111,7 @@ def get_usage_stats(
     - Knowledge base sources
     """
     service = SubscriptionService(db)
-    stats = service.get_usage_stats(current_user.organization_id)
+    stats = service.get_usage_stats(org_id)
     
     return UsageStatsResponse(**stats)
 
@@ -97,6 +120,7 @@ def get_usage_stats(
 def upgrade_subscription(
     request: UpgradeRequest,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -114,11 +138,11 @@ def upgrade_subscription(
     
     # Get current subscription
     service = SubscriptionService(db)
-    current_sub = service.get_subscription(current_user.organization_id)
+    current_sub = service.get_subscription(org_id)
     
     # Prevent downgrade (would need special handling)
     tier_order = ["trial", "pro", "enterprise"]
-    current_idx = tier_order.index(current_sub.tier)
+    current_idx = tier_order.index(current_sub.plan) if current_sub.plan in tier_order else 0
     new_idx = tier_order.index(request.tier)
     
     if new_idx < current_idx:
@@ -128,42 +152,36 @@ def upgrade_subscription(
         )
     
     # Check if already on this tier
-    if current_sub.tier == request.tier and current_sub.status == "active":
+    if current_sub.plan == request.tier and current_sub.status.value == "active":
         raise HTTPException(
             status_code=400,
             detail=f"Already subscribed to {request.tier} tier"
         )
     
+    previous_plan = current_sub.plan
+
     # Perform upgrade
     try:
         subscription = service.upgrade_subscription(
-            organization_id=current_user.organization_id,
+            org_id=org_id,
             new_tier=request.tier,
             payment_method_id=request.payment_method_id
         )
         
         # Track upgrade event
         service.track_usage_event(
-            organization_id=current_user.organization_id,
+            org_id=org_id,
             event_type="subscription_upgraded",
             metadata={
-                "from_tier": current_sub.tier,
+                "from_tier": previous_plan,
                 "to_tier": request.tier,
-                "user_id": current_user.id
-            }
+            },
+            user_id=current_user.id,
         )
         
         return {
             "message": f"Successfully upgraded to {request.tier} tier",
-            "subscription": SubscriptionResponse(
-                tier=subscription.tier,
-                status=subscription.status,
-                trial_end=subscription.trial_end.isoformat() if subscription.trial_end else None,
-                current_period_end=subscription.current_period_end.isoformat() if subscription.current_period_end else None,
-                cancel_at_period_end=subscription.cancel_at_period_end,
-                stripe_customer_id=subscription.stripe_customer_id,
-                stripe_subscription_id=subscription.stripe_subscription_id
-            )
+            "subscription": _subscription_response(service, subscription)
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Upgrade failed: {str(e)}")
@@ -172,6 +190,7 @@ def upgrade_subscription(
 @router.post("/cancel")
 def cancel_subscription(
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -180,26 +199,18 @@ def cancel_subscription(
     Subscription remains active until period end, then reverts to trial.
     """
     service = SubscriptionService(db)
-    subscription = service.cancel_subscription(current_user.organization_id)
+    subscription = service.cancel_subscription(org_id)
     
     # Track cancellation
     service.track_usage_event(
-        organization_id=current_user.organization_id,
+        org_id=org_id,
         event_type="subscription_canceled",
-        metadata={"user_id": current_user.id}
+        user_id=current_user.id,
     )
     
     return {
         "message": "Subscription will be canceled at period end",
-        "subscription": SubscriptionResponse(
-            tier=subscription.tier,
-            status=subscription.status,
-            trial_end=subscription.trial_end.isoformat() if subscription.trial_end else None,
-            current_period_end=subscription.current_period_end.isoformat() if subscription.current_period_end else None,
-            cancel_at_period_end=subscription.cancel_at_period_end,
-            stripe_customer_id=subscription.stripe_customer_id,
-            stripe_subscription_id=subscription.stripe_subscription_id
-        )
+        "subscription": _subscription_response(service, subscription)
     }
 
 
@@ -225,6 +236,7 @@ def list_tiers():
 def track_usage_event(
     event: UsageEventCreate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -239,9 +251,10 @@ def track_usage_event(
     """
     service = SubscriptionService(db)
     usage_event = service.track_usage_event(
-        organization_id=current_user.organization_id,
+        org_id=org_id,
         event_type=event.event_type,
-        metadata=event.metadata
+        metadata=event.metadata,
+        user_id=current_user.id,
     )
     
     return {
@@ -259,6 +272,7 @@ def get_usage_history(
     end_date: Optional[datetime] = Query(None),
     limit: int = Query(default=100, le=500),
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -266,7 +280,7 @@ def get_usage_history(
     """
     service = SubscriptionService(db)
     events = service.get_usage_history(
-        organization_id=current_user.organization_id,
+        org_id=org_id,
         event_type=event_type,
         start_date=start_date,
         end_date=end_date,
@@ -278,7 +292,7 @@ def get_usage_history(
             {
                 "id": e.id,
                 "event_type": e.event_type,
-                "metadata": e.metadata,
+                "metadata": e.event_metadata,
                 "created_at": e.created_at.isoformat()
             }
             for e in events
@@ -292,6 +306,7 @@ def get_usage_summary(
     start_date: Optional[datetime] = Query(None),
     end_date: Optional[datetime] = Query(None),
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -301,7 +316,7 @@ def get_usage_summary(
     """
     service = SubscriptionService(db)
     summary = service.get_usage_summary(
-        organization_id=current_user.organization_id,
+        org_id=org_id,
         start_date=start_date,
         end_date=end_date
     )
@@ -317,6 +332,7 @@ def check_limit(
     limit_type: str,
     amount: int = Query(default=1, ge=1),
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
@@ -332,7 +348,7 @@ def check_limit(
     """
     service = SubscriptionService(db)
     allowed, error_message = service.check_limit(
-        organization_id=current_user.organization_id,
+        org_id=org_id,
         limit_type=limit_type,
         requested_amount=amount
     )

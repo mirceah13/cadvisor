@@ -1,5 +1,5 @@
 """
-Database Models for BuildGuard Advisor
+Database Models for CADVisor
 """
 from sqlalchemy import (
     Column, Integer, String, Text, Boolean, DateTime, Float, 
@@ -478,7 +478,7 @@ class UsageEvent(Base, TimestampMixin):
     
     event_type = Column(String(100), nullable=False, index=True)
     quantity = Column(Integer, default=1, nullable=False)
-    event_metadata = Column(JSONB, nullable=True)
+    event_metadata = Column('metadata', JSONB, nullable=True)  # DB column is named 'metadata'
     
     # Relationships
     organization = relationship("Organization", back_populates="usage_events")
@@ -502,6 +502,7 @@ class Subscription(Base, TimestampMixin):
     trial_ends_at = Column(DateTime(timezone=True), nullable=True)
     current_period_start = Column(DateTime(timezone=True), nullable=True)
     current_period_end = Column(DateTime(timezone=True), nullable=True)
+    cancel_at_period_end = Column(Boolean, default=False, server_default="false", nullable=False)
     
     limits = Column(JSONB, nullable=False)
     

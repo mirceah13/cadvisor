@@ -21,6 +21,36 @@ from app.tasks.cad import process_cad_file
 
 router = APIRouter(redirect_slashes=False)
 
+
+def _safe_filename(filename: Optional[str]) -> str:
+    """Basename only, conservative character set, bounded length."""
+    import os
+    import re
+    name = os.path.basename((filename or "").replace("\\", "/")).strip()
+    name = re.sub(r"[^\w.\- ()]", "_", name, flags=re.UNICODE).lstrip(".")
+    if not name:
+        name = "upload"
+    if len(name) > 200:
+        stem, ext = os.path.splitext(name)
+        name = stem[: 200 - len(ext)] + ext
+    return name
+
+
+def _require_submission_in_org(db: Session, submission_id: Optional[UUID], org_id: UUID) -> None:
+    """404 unless the submission belongs to a project of the caller's organization."""
+    if submission_id is None:
+        return
+    from app.models import Submission, Project
+    found = db.query(Submission.id).join(Project).filter(
+        Submission.id == submission_id,
+        Project.org_id == org_id
+    ).first()
+    if not found:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Submission not found"
+        )
+
 # Request/Response Models
 class PreSignUploadRequest(BaseModel):
     """Request for pre-signed upload URL"""
@@ -140,9 +170,28 @@ async def upload_file(
     org_membership = current_user.org_memberships[0]
     org_id = org_membership.org_id
     
-    # Read file content
-    content = await file.read()
+    # Validate the target submission before storing anything
+    try:
+        submission_uuid = UUID(submission_id) if submission_id else None
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="submission_id must be a UUID"
+        )
+    _require_submission_in_org(db, submission_uuid, org_id)
+
+    safe_name = _safe_filename(file.filename)
+
+    # Read file content, refusing anything over the configured limit
+    from app.core.config import settings
+    max_bytes = settings.MAX_UPLOAD_SIZE_BYTES
+    content = await file.read(max_bytes + 1)
     file_size = len(content)
+    if file_size > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File exceeds the maximum upload size"
+        )
     
     # Calculate SHA256
     sha256_hash = hashlib.sha256(content).hexdigest()
@@ -152,7 +201,7 @@ async def upload_file(
     # Add timestamp to make storage_key unique
     import time
     timestamp = int(time.time() * 1000)
-    storage_key = f"orgs/{org_id}/uploads/{timestamp}_{file.filename}"
+    storage_key = f"orgs/{org_id}/uploads/{timestamp}_{safe_name}"
     
     try:
         from io import BytesIO
@@ -171,12 +220,11 @@ async def upload_file(
     
     # Create file record
     file_service = FileService(db)
-    submission_uuid = UUID(submission_id) if submission_id else None
-    
+
     file_record = file_service.create_file_record(
         org_id=org_id,
         submission_id=submission_uuid,
-        filename=file.filename,
+        filename=safe_name,
         mime_type=file.content_type or "application/octet-stream",
         size=file_size,
         storage_key=storage_key,
@@ -227,7 +275,25 @@ def complete_upload(
     
     org_membership = current_user.org_memberships[0]
     org_id = org_membership.org_id
-    
+
+    # The object must live in this organization's upload area and actually exist;
+    # otherwise a client could register (and then download) another org's object.
+    prefix = f"orgs/{org_id}/uploads/"
+    if not request.storage_key.startswith(prefix) or ".." in request.storage_key:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid storage key"
+        )
+    _require_submission_in_org(db, request.submission_id, org_id)
+    try:
+        storage_service = StorageService()
+        storage_service.client.stat_object(storage_service.bucket_name, request.storage_key)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded object not found"
+        )
+
     # Create file record
     file_service = FileService(db)
     file_record = file_service.create_file_record(

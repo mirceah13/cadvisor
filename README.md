@@ -17,7 +17,7 @@
 
 ## Tech Stack
 
-- **Frontend**: Next.js 14 (App Router), TypeScript, TailwindCSS, shadcn/ui
+- **Frontend**: Next.js 14.2 (App Router), TypeScript, TailwindCSS, shadcn/ui
 - **API**: Python FastAPI
 - **AI Service**: Python FastAPI + Ollama + IfcOpenShell + ezdxf
 - **Database**: PostgreSQL + pgvector
@@ -35,7 +35,7 @@
 
 ### 1. Clone and Setup
 
-```powershell
+```bash
 git clone <repo-url>
 cd CADVisor
 cp .env.example .env
@@ -43,9 +43,9 @@ cp .env.example .env
 
 ### 2. Start All Services
 
-```powershell
+```bash
 # Using Docker Compose (recommended)
-docker-compose up -d
+docker compose up -d
 
 # Or using Make (requires Make for Windows)
 make dev
@@ -61,33 +61,42 @@ This will start:
 
 ### 3. Initialize Database
 
-```powershell
+```bash
 # Run migrations
-docker-compose exec api alembic upgrade head
+docker compose exec api alembic upgrade head
 
 # Seed initial data (demo org + user)
-docker-compose exec api python scripts/seed.py
+docker compose exec api python scripts/seed.py
 ```
 
 **Demo Credentials**:
-- Email: `admin@buildguard.local`
-- Password: `BuildGuard2025!`
+- Email: `admin@cadvisor.local`
+- Password: `CADVisor2025!`
 
 ### 4. Setup Ollama Models
 
-```powershell
+```bash
 # Download LLM (mistral recommended for dev)
-docker-compose exec ollama ollama pull mistral:7b-instruct
+docker compose exec ollama ollama pull mistral:7b-instruct
 
 # Download embedding model
-docker-compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama pull nomic-embed-text
 ```
+
+### Verify the stack
+
+```bash
+make smoke   # end-to-end API + tenant-isolation checks against the running stack
+```
+
+Other local URLs: MinIO S3 API on http://localhost:9002, Mailpit (catches all outgoing email,
+including verification and password-reset links) on http://localhost:8025.
 
 ### 5. Ingest Sample Knowledge Base
 
-```powershell
+```bash
 # Upload sample building codes/standards
-docker-compose exec api python scripts/ingest_sample_kb.py
+docker compose exec api python scripts/ingest_sample_kb.py
 ```
 
 ## Usage Workflow
@@ -219,7 +228,7 @@ CADVISOR/
 
 ### Running Services Individually
 
-```powershell
+```bash
 # Frontend (development mode)
 cd apps/web
 npm install
@@ -242,28 +251,28 @@ celery -A app.worker worker --loglevel=info
 
 ### Database Migrations
 
-```powershell
+```bash
 # Create new migration
-docker-compose exec api alembic revision --autogenerate -m "description"
+docker compose exec api alembic revision --autogenerate -m "description"
 
 # Apply migrations
-docker-compose exec api alembic upgrade head
+docker compose exec api alembic upgrade head
 
 # Rollback
-docker-compose exec api alembic downgrade -1
+docker compose exec api alembic downgrade -1
 ```
 
 ### Running Tests
 
-```powershell
+```bash
 # API tests
-docker-compose exec api pytest
+docker compose exec api pytest
 
 # Frontend tests
-docker-compose exec web npm test
+docker compose exec web npm test
 
 # Integration tests
-docker-compose exec api pytest tests/integration/
+docker compose exec api pytest tests/integration/
 
 # E2E tests (optional)
 cd apps/web
@@ -355,7 +364,7 @@ Enforced per plan:
 
 For development, a `MockBillingProvider` is used. To simulate upgrades:
 
-```powershell
+```bash
 # Upgrade org to Pro plan
 curl -X POST http://localhost:8000/api/billing/mock/upgrade-plan \
   -H "Authorization: Bearer $TOKEN" \
@@ -385,32 +394,32 @@ See [docs/PRODUCTION.md](docs/PRODUCTION.md) for:
 ### Ollama Out of Memory
 
 Reduce model size:
-```powershell
-docker-compose exec ollama ollama pull mistral:7b-instruct-q4_0
+```bash
+docker compose exec ollama ollama pull mistral:7b-instruct-q4_0
 ```
 
 ### Slow Analysis
 
-- Check Celery worker logs: `docker-compose logs -f celery`
+- Check Celery worker logs: `docker compose logs -f celery`
 - Increase worker concurrency: `CELERY_WORKERS=4` in `.env`
 - Use GPU acceleration (requires CUDA-enabled Ollama)
 
 ### Upload Fails
 
-- Check MinIO is running: `docker-compose ps minio`
+- Check MinIO is running: `docker compose ps minio`
 - Verify bucket exists: MinIO console at http://localhost:9001
 - Check file size limits in `.env`
 
 ### Database Connection Issues
 
-```powershell
+```bash
 # Check PostgreSQL logs
-docker-compose logs postgres
+docker compose logs postgres
 
 # Recreate database
-docker-compose down -v
-docker-compose up -d postgres
-docker-compose exec api alembic upgrade head
+docker compose down -v
+docker compose up -d postgres
+docker compose exec api alembic upgrade head
 ```
 
 ## Roadmap

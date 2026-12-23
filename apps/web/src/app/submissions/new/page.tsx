@@ -128,8 +128,8 @@ function NewSubmissionPageInner() {
       
       // Rebuild file list from server response with proper timestamp handling
       let anyUpdated = false
-      const updatedFiles = data.files.map((serverFile: any) => {
-        const existingFile = uploadedFiles.find(uf => uf.id === serverFile.file_id) || {
+      const updatedFiles: UploadedFile[] = data.files.map((serverFile: any) => {
+        const existingFile: UploadedFile = uploadedFiles.find(uf => uf.id === serverFile.file_id) || {
           id: serverFile.file_id,
           name: serverFile.filename,
           status: 'parsing' as const

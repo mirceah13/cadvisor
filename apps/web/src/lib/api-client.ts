@@ -127,7 +127,7 @@ class ApiClient {
       responseType: 'blob',
     })
     const blob = new Blob([response.data], {
-      type: response.headers['content-type'] || 'application/octet-stream',
+      type: String(response.headers['content-type'] || 'application/octet-stream'),
     })
     const objectUrl = window.URL.createObjectURL(blob)
     const tab = window.open(objectUrl, '_blank')

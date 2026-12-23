@@ -600,8 +600,13 @@ class AnalysisEngine:
         
         # Get all analysis runs for this submission if no specific run provided
         if analysis_run_id:
-            query = self.db.query(Finding).filter(
-                Finding.analysis_run_id == analysis_run_id
+            # The run must belong to this submission: the caller's access was
+            # checked against submission_id, not against the run.
+            query = self.db.query(Finding).join(
+                AnalysisRun, Finding.analysis_run_id == AnalysisRun.id
+            ).filter(
+                Finding.analysis_run_id == analysis_run_id,
+                AnalysisRun.submission_id == submission_id
             )
         else:
             # Get findings from all runs for this submission

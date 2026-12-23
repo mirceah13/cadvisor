@@ -3,7 +3,7 @@ Analysis API Endpoints
 Handles compliance analysis and findings
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from uuid import UUID
@@ -12,7 +12,8 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.models import User, Submission, AnalysisRun, Finding
+from app.core.org import get_current_org_id, get_submission_for_org, get_finding_for_org
+from app.models import User, Submission, AnalysisRun, Finding, FindingStatus
 from app.services.analysis import AnalysisEngine
 from app.tasks.analysis import run_compliance_analysis, reanalyze_submission
 
@@ -75,9 +76,8 @@ class FindingSummaryResponse(BaseModel):
 
 class UpdateFindingRequest(BaseModel):
     """Request to update finding"""
-    status: Optional[str] = None
+    status: Optional[FindingStatus] = None
     recommendation: Optional[str] = None
-    assignee_id: Optional[UUID] = None
 
 
 # Endpoints
@@ -306,7 +306,8 @@ def get_findings(
     submission_id: UUID,
     analysis_run_id: Optional[UUID] = None,
     severity: Optional[str] = None,
-    status: Optional[str] = None,
+    # Named status_filter so it does not shadow fastapi.status used below
+    status_filter: Optional[str] = Query(None, alias="status"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -342,7 +343,7 @@ def get_findings(
         submission_id=submission_id,
         analysis_run_id=analysis_run_id,
         severity=severity,
-        status=status
+        status=status_filter
     )
     
     return [
@@ -373,25 +374,9 @@ def get_findings_summary(
     
     - Total count and breakdown by severity/category/status
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
-    
-    org_id = current_user.org_memberships[0].org_id
-    
-    # Verify submission access
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
+    org_id = get_current_org_id(current_user, db)
+    # 404 unless the submission belongs to the caller's organization
+    submission = get_submission_for_org(db, submission_id, org_id)
     
     # Get all findings
     engine = AnalysisEngine(db)
@@ -403,9 +388,10 @@ def get_findings_summary(
     by_status = {}
     
     for f in findings:
-        by_severity[f.severity] = by_severity.get(f.severity, 0) + 1
+        severity, finding_status = f.severity.value, f.status.value
+        by_severity[severity] = by_severity.get(severity, 0) + 1
         by_category[f.category] = by_category.get(f.category, 0) + 1
-        by_status[f.status] = by_status.get(f.status, 0) + 1
+        by_status[finding_status] = by_status.get(finding_status, 0) + 1
     
     return FindingSummaryResponse(
         total=len(findings),
@@ -424,54 +410,35 @@ def update_finding(
 ):
     """
     Update a finding
-    
-    - Change status, add recommendation, assign reviewer
+
+    - Change its status and/or the recommendation text.
+      (Reviewer decisions with an audit trail go through the /feedback endpoints.)
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
-    
-    org_id = current_user.org_memberships[0].org_id
-    
-    # Get finding with submission access check
-    finding = db.query(Finding).join(
-        Submission, Finding.submission_id == Submission.id
-    ).filter(
-        Finding.id == finding_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not finding:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Finding not found"
-        )
-    
-    # Update fields
-    if request.status:
+    org_id = get_current_org_id(current_user, db)
+    finding = get_finding_for_org(db, finding_id, org_id)
+
+    if request.status is not None:
         finding.status = request.status
-    
-    if request.recommendation:
-        finding.recommendation = request.recommendation
-    
-    if request.assignee_id:
-        finding.assignee_id = request.assignee_id
-    
+
+    if request.recommendation is not None:
+        # Title, description, location and recommendation live in the evidence JSON.
+        # Assign a new dict so SQLAlchemy sees the JSONB column as changed.
+        finding.evidence = {**(finding.evidence or {}), "recommendation": request.recommendation}
+
     db.commit()
     db.refresh(finding)
-    
+
+    evidence = finding.evidence or {}
     return FindingResponse(
         id=finding.id,
         severity=finding.severity,
         category=finding.category,
-        title=finding.title,
-        description=finding.description,
-        location=finding.location,
-        recommendation=finding.recommendation,
+        title=evidence.get('title', ''),
+        description=evidence.get('description', finding.statement),
+        location=evidence.get('location'),
+        recommendation=evidence.get('recommendation'),
         status=finding.status,
-        metadata=finding.metadata,
+        metadata=evidence,
         created_at=finding.created_at.isoformat()
     )
 
@@ -487,25 +454,9 @@ def trigger_reanalysis(
     
     - Useful after updating knowledge base or fixing issues
     """
-    if not current_user.org_memberships:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User must belong to an organization"
-        )
-    
-    org_id = current_user.org_memberships[0].org_id
-    
-    # Verify submission access
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.org_id == org_id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
+    org_id = get_current_org_id(current_user, db)
+    # 404 unless the submission belongs to the caller's organization
+    submission = get_submission_for_org(db, submission_id, org_id)
     
     # Queue reanalysis
     try:

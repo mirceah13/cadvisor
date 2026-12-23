@@ -1,0 +1,73 @@
+"""
+Organization resolution shared by endpoints.
+
+Submissions and findings have no org column of their own: they are scoped
+through Project.org_id, so the helpers here do that join in one place.
+"""
+from uuid import UUID
+
+from fastapi import Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.models import (
+    AnalysisRun, Finding, OrgMember, OrgMemberStatus, Project, Submission, User,
+)
+
+
+def get_current_org_id(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UUID:
+    """The caller's organization: their oldest ACTIVE membership."""
+    membership = db.query(OrgMember).filter(
+        OrgMember.user_id == current_user.id,
+        OrgMember.status == OrgMemberStatus.ACTIVE,
+    ).order_by(OrgMember.created_at.asc()).first()
+    if not membership:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User must belong to an organization",
+        )
+    return membership.org_id
+
+
+def get_submission_for_org(db: Session, submission_id: UUID, org_id: UUID) -> Submission:
+    """The submission, or 404 if it is missing, deleted or in another organization."""
+    submission = db.query(Submission).join(Project).filter(
+        Submission.id == submission_id,
+        Submission.is_deleted == False,  # noqa: E712
+        Project.org_id == org_id,
+    ).first()
+    if not submission:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
+    return submission
+
+
+def get_run_for_org(db: Session, analysis_run_id: UUID, org_id: UUID) -> AnalysisRun:
+    """The analysis run, or 404 if it is missing or in another organization."""
+    run = db.query(AnalysisRun).join(
+        Submission, AnalysisRun.submission_id == Submission.id
+    ).join(Project).filter(
+        AnalysisRun.id == analysis_run_id,
+        Project.org_id == org_id,
+    ).first()
+    if not run:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis run not found")
+    return run
+
+
+def get_finding_for_org(db: Session, finding_id: UUID, org_id: UUID) -> Finding:
+    """The finding, or 404 if it is missing or in another organization."""
+    finding = db.query(Finding).join(
+        AnalysisRun, Finding.analysis_run_id == AnalysisRun.id
+    ).join(
+        Submission, AnalysisRun.submission_id == Submission.id
+    ).join(Project).filter(
+        Finding.id == finding_id,
+        Project.org_id == org_id,
+    ).first()
+    if not finding:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found")
+    return finding

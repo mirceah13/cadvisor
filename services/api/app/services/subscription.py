@@ -1,15 +1,20 @@
 """
 Subscription & Billing Service - Manages subscriptions, usage tracking, and limits
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List
+from uuid import UUID
 from sqlalchemy.orm import Session
-from sqlalchemy import func, and_
+from sqlalchemy import func
 
 from app.models import (
-    Organization, Subscription, UsageEvent, User,
-    Project, Submission, AnalysisRun, File
+    Subscription, SubscriptionStatus, UsageEvent, OrgMember, OrgMemberStatus,
+    Project, Submission, AnalysisRun, File, KnowledgeSource,
 )
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 # Subscription tier definitions
@@ -77,330 +82,275 @@ SUBSCRIPTION_TIERS = {
 
 class SubscriptionService:
     """Service for managing subscriptions and usage limits"""
-    
+
     def __init__(self, db: Session):
         self.db = db
-    
-    def get_subscription(self, organization_id: int) -> Subscription:
-        """
-        Get active subscription for organization
-        
-        Creates a trial subscription if none exists
-        """
+
+    # ------------------------------------------------------------------ #
+    # Subscription
+    # ------------------------------------------------------------------ #
+    def get_subscription(self, org_id: UUID) -> Subscription:
+        """The organization's subscription (one row per org); a trial is created if missing."""
         subscription = self.db.query(Subscription).filter(
-            Subscription.organization_id == organization_id,
-            Subscription.status.in_(['active', 'trialing'])
+            Subscription.org_id == org_id
         ).first()
-        
         if not subscription:
-            # Create trial subscription
-            subscription = self._create_trial_subscription(organization_id)
-        
+            subscription = self._create_trial_subscription(org_id)
         return subscription
-    
-    def _create_trial_subscription(self, organization_id: int) -> Subscription:
-        """Create a trial subscription for new organization"""
-        trial_end = datetime.utcnow() + timedelta(days=14)  # 14-day trial
-        
+
+    def _create_trial_subscription(self, org_id: UUID) -> Subscription:
+        trial_end = _now() + timedelta(days=14)
         subscription = Subscription(
-            organization_id=organization_id,
-            tier="trial",
-            status="trialing",
-            trial_end=trial_end,
-            current_period_start=datetime.utcnow(),
-            current_period_end=trial_end
+            org_id=org_id,
+            provider="mock",
+            plan="trial",
+            status=SubscriptionStatus.TRIAL,
+            trial_ends_at=trial_end,
+            current_period_start=_now(),
+            current_period_end=trial_end,
+            limits=dict(SUBSCRIPTION_TIERS["trial"]["limits"]),
         )
-        
         self.db.add(subscription)
         self.db.commit()
         self.db.refresh(subscription)
-        
         return subscription
-    
+
     def upgrade_subscription(
         self,
-        organization_id: int,
+        org_id: UUID,
         new_tier: str,
         payment_method_id: Optional[str] = None
     ) -> Subscription:
-        """
-        Upgrade subscription to new tier
-        
-        In production, this would integrate with Stripe
-        """
+        """Move the organization to a new tier (mock billing: no payment is taken)."""
         if new_tier not in SUBSCRIPTION_TIERS:
             raise ValueError(f"Invalid tier: {new_tier}")
-        
-        subscription = self.get_subscription(organization_id)
-        
-        # Update subscription
-        subscription.tier = new_tier
-        subscription.status = "active"
-        subscription.trial_end = None
-        subscription.current_period_start = datetime.utcnow()
-        subscription.current_period_end = datetime.utcnow() + timedelta(days=30)
-        
-        # In production, would process payment here
+
+        subscription = self.get_subscription(org_id)
+        subscription.plan = new_tier
+        subscription.status = SubscriptionStatus.ACTIVE
+        subscription.trial_ends_at = None
+        subscription.cancel_at_period_end = False
+        subscription.current_period_start = _now()
+        subscription.current_period_end = _now() + timedelta(days=30)
+        subscription.limits = dict(SUBSCRIPTION_TIERS[new_tier]["limits"])
+
         if payment_method_id:
-            subscription.stripe_customer_id = f"mock_cus_{organization_id}"
-            subscription.stripe_subscription_id = f"mock_sub_{organization_id}"
-        
+            subscription.provider_customer_id = f"mock_cus_{org_id}"
+            subscription.provider_subscription_id = f"mock_sub_{org_id}"
+
         self.db.commit()
         self.db.refresh(subscription)
-        
         return subscription
-    
-    def cancel_subscription(self, organization_id: int) -> Subscription:
-        """
-        Cancel subscription at period end
-        """
-        subscription = self.get_subscription(organization_id)
-        
+
+    def cancel_subscription(self, org_id: UUID) -> Subscription:
+        """Flag the subscription to end at the close of the current period."""
+        subscription = self.get_subscription(org_id)
         subscription.cancel_at_period_end = True
-        
         self.db.commit()
         self.db.refresh(subscription)
-        
         return subscription
-    
+
+    # ------------------------------------------------------------------ #
+    # Limits
+    # ------------------------------------------------------------------ #
     def get_tier_limits(self, tier: str) -> Dict[str, Any]:
-        """Get usage limits for a tier"""
-        if tier not in SUBSCRIPTION_TIERS:
-            return SUBSCRIPTION_TIERS["trial"]["limits"]
-        
-        return SUBSCRIPTION_TIERS[tier]["limits"]
-    
+        """Default limits for a tier"""
+        return SUBSCRIPTION_TIERS.get(tier, SUBSCRIPTION_TIERS["trial"])["limits"]
+
     def get_tier_info(self, tier: str) -> Dict[str, Any]:
-        """Get full tier information"""
-        if tier not in SUBSCRIPTION_TIERS:
-            return SUBSCRIPTION_TIERS["trial"]
-        
-        return SUBSCRIPTION_TIERS[tier]
-    
+        """Full tier information"""
+        return SUBSCRIPTION_TIERS.get(tier, SUBSCRIPTION_TIERS["trial"])
+
+    def get_limits(self, subscription: Subscription) -> Dict[str, Any]:
+        """
+        Effective limits: the tier defaults, overridden by whatever is stored
+        on the subscription row (older rows use max_users for team members).
+        """
+        limits = dict(self.get_tier_limits(subscription.plan))
+        stored = dict(subscription.limits or {})
+        if "max_users" in stored and "max_team_members" not in stored:
+            stored["max_team_members"] = stored["max_users"]
+        stored.pop("max_users", None)
+        limits.update({k: v for k, v in stored.items() if k.startswith("max_")})
+        return limits
+
     def check_limit(
         self,
-        organization_id: int,
+        org_id: UUID,
         limit_type: str,
         requested_amount: int = 1
     ) -> tuple[bool, Optional[str]]:
-        """
-        Check if organization is within usage limits
-        
-        Returns (allowed, error_message)
-        """
-        subscription = self.get_subscription(organization_id)
-        limits = self.get_tier_limits(subscription.tier)
-        
-        # Check if trial expired
-        if subscription.status == "trialing" and subscription.trial_end:
-            if datetime.utcnow() > subscription.trial_end:
+        """Whether the organization may use `requested_amount` more of `limit_type`."""
+        subscription = self.get_subscription(org_id)
+        limits = self.get_limits(subscription)
+
+        if subscription.status == SubscriptionStatus.TRIAL and subscription.trial_ends_at:
+            if _now() > subscription.trial_ends_at:
                 return False, "Trial period has expired. Please upgrade to continue."
-        
-        # Check subscription status
-        if subscription.status in ["canceled", "past_due"]:
-            return False, f"Subscription is {subscription.status}. Please update billing."
-        
-        # Get current usage
-        current_usage = self._get_current_usage(organization_id, limit_type)
+
+        if subscription.status in (
+            SubscriptionStatus.CANCELLED, SubscriptionStatus.PAST_DUE, SubscriptionStatus.EXPIRED
+        ):
+            return False, f"Subscription is {subscription.status.value}. Please update billing."
+
         limit_value = limits.get(f"max_{limit_type}")
-        
+        if limit_value is None:
+            return False, f"Unknown limit type: {limit_type}"
         if limit_value == -1:  # unlimited
             return True, None
-        
+
+        current_usage = self._get_current_usage(org_id, limit_type)
         if current_usage + requested_amount > limit_value:
             return False, f"Limit exceeded: {limit_type} (current: {current_usage}, limit: {limit_value})"
-        
         return True, None
-    
-    def _get_current_usage(self, organization_id: int, usage_type: str) -> int:
-        """Get current usage count for a specific type"""
+
+    def _storage_bytes(self, org_id: UUID) -> int:
+        return self.db.query(func.coalesce(func.sum(File.size_bytes), 0)).filter(
+            File.org_id == org_id,
+            File.is_deleted == False,  # noqa: E712
+        ).scalar() or 0
+
+    def _get_current_usage(self, org_id: UUID, usage_type: str) -> int:
+        """Current usage count for one limit type"""
         if usage_type == "projects":
             return self.db.query(func.count(Project.id)).filter(
-                Project.organization_id == organization_id
-            ).scalar()
-        
-        elif usage_type == "submissions_per_month":
-            start_of_month = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+                Project.org_id == org_id,
+                Project.is_deleted == False,  # noqa: E712
+            ).scalar() or 0
+
+        if usage_type == "submissions_per_month":
+            start_of_month = _now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             return self.db.query(func.count(Submission.id)).join(
                 Project, Submission.project_id == Project.id
             ).filter(
-                Project.organization_id == organization_id,
+                Project.org_id == org_id,
                 Submission.created_at >= start_of_month
-            ).scalar()
-        
-        elif usage_type == "analysis_per_day":
-            start_of_day = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-            return self.db.query(func.count(AnalysisRun.id)).join(
-                Submission, AnalysisRun.submission_id == Submission.id
-            ).join(
-                Project, Submission.project_id == Project.id
-            ).filter(
-                Project.organization_id == organization_id,
-                AnalysisRun.created_at >= start_of_day
-            ).scalar()
-        
-        elif usage_type == "storage_gb":
-            total_bytes = self.db.query(func.sum(File.size)).join(
-                Submission, File.submission_id == Submission.id
-            ).join(
-                Project, Submission.project_id == Project.id
-            ).filter(
-                Project.organization_id == organization_id
             ).scalar() or 0
-            
-            return int(total_bytes / (1024 ** 3))  # Convert to GB
-        
-        elif usage_type == "team_members":
-            from app.models import OrganizationMember
-            return self.db.query(func.count(OrganizationMember.id)).filter(
-                OrganizationMember.organization_id == organization_id
-            ).scalar()
-        
-        elif usage_type == "kb_sources":
-            from app.models import KnowledgeSource
+
+        if usage_type == "analysis_per_day":
+            start_of_day = _now().replace(hour=0, minute=0, second=0, microsecond=0)
+            return self.db.query(func.count(AnalysisRun.id)).filter(
+                AnalysisRun.org_id == org_id,
+                AnalysisRun.created_at >= start_of_day
+            ).scalar() or 0
+
+        if usage_type == "storage_gb":
+            return int(self._storage_bytes(org_id) / (1024 ** 3))
+
+        if usage_type == "team_members":
+            return self.db.query(func.count(OrgMember.id)).filter(
+                OrgMember.org_id == org_id,
+                OrgMember.status != OrgMemberStatus.SUSPENDED
+            ).scalar() or 0
+
+        if usage_type == "kb_sources":
             return self.db.query(func.count(KnowledgeSource.id)).filter(
-                KnowledgeSource.organization_id == organization_id
-            ).scalar()
-        
+                KnowledgeSource.org_id == org_id
+            ).scalar() or 0
+
         return 0
-    
-    def get_usage_stats(self, organization_id: int) -> Dict[str, Any]:
-        """
-        Get comprehensive usage statistics for organization
-        """
-        subscription = self.get_subscription(organization_id)
-        limits = self.get_tier_limits(subscription.tier)
-        
-        stats = {
+
+    def get_usage_stats(self, org_id: UUID) -> Dict[str, Any]:
+        """Usage against limits for every metered quantity."""
+        subscription = self.get_subscription(org_id)
+        limits = self.get_limits(subscription)
+
+        usage: Dict[str, Any] = {}
+        for limit_key, limit in limits.items():
+            usage_type = limit_key[4:]  # strip "max_"
+            if usage_type == "file_size_mb":
+                continue  # a per-file cap, not a running total
+            current = self._get_current_usage(org_id, usage_type)
+            usage[usage_type] = {
+                "current": current,
+                "limit": limit,
+                "percentage": round(current / limit * 100, 1) if limit and limit > 0 else 0,
+                "remaining": (limit - current) if limit and limit > 0 else -1,
+            }
+
+        return {
             "subscription": {
-                "tier": subscription.tier,
-                "status": subscription.status,
-                "trial_end": subscription.trial_end.isoformat() if subscription.trial_end else None,
+                "plan": subscription.plan,
+                "status": subscription.status.value,
+                "trial_ends_at": subscription.trial_ends_at.isoformat() if subscription.trial_ends_at else None,
                 "current_period_end": subscription.current_period_end.isoformat() if subscription.current_period_end else None,
-                "cancel_at_period_end": subscription.cancel_at_period_end
+                "cancel_at_period_end": subscription.cancel_at_period_end,
             },
-            "usage": {},
-            "limits": limits
+            "usage": usage,
+            "limits": limits,
+            # Flat figures used by the billing page
+            "projects_used": usage.get("projects", {}).get("current", 0),
+            "submissions_this_month": usage.get("submissions_per_month", {}).get("current", 0),
+            "storage_used_gb": round(self._storage_bytes(org_id) / (1024 ** 3), 2),
         }
-        
-        # Calculate usage for each metric
-        for limit_key in limits.keys():
-            if limit_key.startswith("max_"):
-                usage_type = limit_key[4:]  # Remove "max_" prefix
-                current = self._get_current_usage(organization_id, usage_type)
-                limit = limits[limit_key]
-                
-                stats["usage"][usage_type] = {
-                    "current": current,
-                    "limit": limit,
-                    "percentage": (current / limit * 100) if limit > 0 else 0,
-                    "remaining": (limit - current) if limit > 0 else -1
-                }
-        
-        return stats
-    
+
+    def check_file_size_limit(
+        self,
+        org_id: UUID,
+        file_size_bytes: int
+    ) -> tuple[bool, Optional[str]]:
+        """Whether a file of this size fits the tier's per-file cap."""
+        limits = self.get_limits(self.get_subscription(org_id))
+        max_size_mb = limits.get("max_file_size_mb", 50)
+        file_size_mb = file_size_bytes / (1024 * 1024)
+        if file_size_mb > max_size_mb:
+            return False, f"File size exceeds limit: {file_size_mb:.1f}MB (max: {max_size_mb}MB)"
+        return True, None
+
+    # ------------------------------------------------------------------ #
+    # Usage events
+    # ------------------------------------------------------------------ #
     def track_usage_event(
         self,
-        organization_id: int,
+        org_id: UUID,
         event_type: str,
-        metadata: Optional[Dict[str, Any]] = None
+        metadata: Optional[Dict[str, Any]] = None,
+        user_id: Optional[UUID] = None,
     ) -> UsageEvent:
-        """
-        Track a usage event for analytics and billing
-        
-        Event types: submission_created, analysis_run, file_uploaded, api_call, report_generated
-        """
+        """Record a usage event (submission_created, analysis_run, file_uploaded, ...)."""
         event = UsageEvent(
-            organization_id=organization_id,
+            org_id=org_id,
+            user_id=user_id,
             event_type=event_type,
-            metadata=metadata or {}
+            event_metadata=metadata or {},
         )
-        
         self.db.add(event)
         self.db.commit()
         self.db.refresh(event)
-        
         return event
-    
+
     def get_usage_history(
         self,
-        organization_id: int,
+        org_id: UUID,
         event_type: Optional[str] = None,
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None,
         limit: int = 100
     ) -> List[UsageEvent]:
-        """
-        Get usage event history with filters
-        """
-        query = self.db.query(UsageEvent).filter(
-            UsageEvent.organization_id == organization_id
-        )
-        
+        query = self.db.query(UsageEvent).filter(UsageEvent.org_id == org_id)
         if event_type:
             query = query.filter(UsageEvent.event_type == event_type)
-        
         if start_date:
             query = query.filter(UsageEvent.created_at >= start_date)
-        
         if end_date:
             query = query.filter(UsageEvent.created_at <= end_date)
-        
         return query.order_by(UsageEvent.created_at.desc()).limit(limit).all()
-    
+
     def get_usage_summary(
         self,
-        organization_id: int,
+        org_id: UUID,
         start_date: Optional[datetime] = None,
         end_date: Optional[datetime] = None
     ) -> Dict[str, int]:
-        """
-        Get aggregated usage summary by event type
-        """
         query = self.db.query(
             UsageEvent.event_type,
             func.count(UsageEvent.id).label('count')
-        ).filter(
-            UsageEvent.organization_id == organization_id
-        )
-        
+        ).filter(UsageEvent.org_id == org_id)
         if start_date:
             query = query.filter(UsageEvent.created_at >= start_date)
-        
         if end_date:
             query = query.filter(UsageEvent.created_at <= end_date)
-        
-        results = query.group_by(UsageEvent.event_type).all()
-        
-        return {event_type: count for event_type, count in results}
-    
-    def check_file_size_limit(
-        self,
-        organization_id: int,
-        file_size_bytes: int
-    ) -> tuple[bool, Optional[str]]:
-        """
-        Check if file size is within tier limits
-        """
-        subscription = self.get_subscription(organization_id)
-        limits = self.get_tier_limits(subscription.tier)
-        
-        max_size_mb = limits.get("max_file_size_mb", 50)
-        file_size_mb = file_size_bytes / (1024 * 1024)
-        
-        if file_size_mb > max_size_mb:
-            return False, f"File size exceeds limit: {file_size_mb:.1f}MB (max: {max_size_mb}MB)"
-        
-        return True, None
-    
+        return {event_type: count for event_type, count in query.group_by(UsageEvent.event_type).all()}
+
     def get_available_tiers(self) -> List[Dict[str, Any]]:
-        """
-        Get all available subscription tiers with info
-        """
-        return [
-            {
-                "id": tier_id,
-                **tier_info
-            }
-            for tier_id, tier_info in SUBSCRIPTION_TIERS.items()
-        ]
+        return [{"id": tier_id, **tier_info} for tier_id, tier_info in SUBSCRIPTION_TIERS.items()]

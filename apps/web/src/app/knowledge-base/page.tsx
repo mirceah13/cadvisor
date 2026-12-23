@@ -37,7 +37,7 @@ export default function KnowledgeBasePage() {
       if (!accessToken) return
 
       try {
-        const response = await apiClient.get('/kb/sources', {
+        const response = await apiClient.get<any>('/kb/sources', {
           headers: { Authorization: `Bearer ${accessToken}` },
         })
         // Handle both response.data and direct array response

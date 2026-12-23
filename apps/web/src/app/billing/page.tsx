@@ -12,7 +12,7 @@ import { PageHeader } from '@/components/page-header'
 import { format } from 'date-fns'
 
 interface Subscription {
-  id: number
+  id: string
   plan: string
   status: string
   trial_ends_at: string | null
@@ -43,15 +43,16 @@ export default function BillingPage() {
 
       try {
         const [subRes, usageRes] = await Promise.all([
-          apiClient.get('/billing/subscription', {
+          apiClient.get<Subscription>('/billing/subscription', {
             headers: { Authorization: `Bearer ${accessToken}` },
           }),
-          apiClient.get('/billing/usage', {
+          apiClient.get<Usage>('/billing/usage', {
             headers: { Authorization: `Bearer ${accessToken}` },
           }),
-        ]) as [{ data: Subscription }, { data: Usage }]
-        setSubscription(subRes.data)
-        setUsage(usageRes.data)
+        ])
+        // apiClient.get already returns the response body
+        setSubscription(subRes)
+        setUsage(usageRes)
       } catch (error) {
         console.error('Failed to fetch billing info:', error)
       } finally {

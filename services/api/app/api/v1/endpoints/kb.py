@@ -3,7 +3,7 @@ Knowledge Base API Endpoints
 Manages knowledge sources and semantic search
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from sqlalchemy.orm.attributes import flag_modified
@@ -127,6 +127,31 @@ def create_knowledge_source(
             detail="content required for text source"
         )
     
+    # A document source may only reference a file of the caller's organization
+    if request.source_type == "document":
+        from app.models import File
+        owned = db.query(File.id).filter(
+            File.id == request.file_id,
+            File.org_id == org_id,
+            File.is_deleted == False
+        ).first()
+        if not owned:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="File not found"
+            )
+
+    # A URL source must point to a public http(s) host (no internal services)
+    if request.source_type == "url":
+        from app.core.url_safety import validate_public_url, UnsafeURLError
+        try:
+            validate_public_url(request.url)
+        except UnsafeURLError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+
     # Create source
     kb_service = KnowledgeBaseService(db)
     
@@ -173,7 +198,8 @@ def create_knowledge_source(
 @router.get("/sources", response_model=List[KnowledgeSourceResponse])
 def list_knowledge_sources(
     category: Optional[str] = None,
-    status: Optional[str] = None,
+    # Named status_filter so it does not shadow fastapi.status used below
+    status_filter: Optional[str] = Query(None, alias="status"),
     limit: int = 50,
     offset: int = 0,
     current_user: User = Depends(get_current_user),
@@ -197,7 +223,7 @@ def list_knowledge_sources(
     sources = kb_service.list_sources(
         org_id=org_id,
         category=category,
-        status=status,
+        status=status_filter,
         limit=limit,
         offset=offset
     )

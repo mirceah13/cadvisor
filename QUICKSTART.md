@@ -69,7 +69,7 @@ A **complete production-ready MVP framework** for a SaaS building submission val
 ## Getting Started in 5 Minutes
 
 ### 1. Copy Environment File
-```powershell
+```bash
 cd d:\CADVISOR
 cp .env.example .env
 ```
@@ -77,37 +77,37 @@ cp .env.example .env
 **Optional**: Edit `.env` to customize settings (JWT secrets, etc.)
 
 ### 2. Start Infrastructure Services
-```powershell
-docker-compose up -d postgres redis minio ollama
+```bash
+docker compose up -d postgres redis minio ollama
 ```
 
 Wait 30 seconds for services to be ready.
 
 ### 3. Run Database Migrations
-```powershell
-docker-compose run --rm api alembic upgrade head
+```bash
+docker compose run --rm api alembic upgrade head
 ```
 
 This creates all database tables.
 
 ### 4. Seed Demo Data
-```powershell
-docker-compose run --rm api python scripts/seed.py
+```bash
+docker compose run --rm api python scripts/seed.py
 ```
 
-Creates demo user: `admin@buildguard.local` / `BuildGuard2025!`
+Creates demo user: `admin@cadvisor.local` / `CADVisor2025!`
 
 ### 5. Pull Ollama Models
-```powershell
-docker-compose exec ollama ollama pull mistral:7b-instruct
-docker-compose exec ollama ollama pull nomic-embed-text
+```bash
+docker compose exec ollama ollama pull mistral:7b-instruct
+docker compose exec ollama ollama pull nomic-embed-text
 ```
 
 This downloads AI models (~4GB each). **Takes 10-20 minutes on first run.**
 
 ### 6. Start All Services
-```powershell
-docker-compose up -d
+```bash
+docker compose up -d
 ```
 
 Starts:
@@ -118,13 +118,13 @@ Starts:
 - Celery Beat
 
 ### 7. Verify Everything Works
-```powershell
+```bash
 # Check service health
 curl http://localhost:8000/health
 curl http://localhost:8001/health
 
 # View logs
-docker-compose logs -f api
+docker compose logs -f api
 ```
 
 ### 8. Access the Application
@@ -136,7 +136,7 @@ docker-compose logs -f api
 ## Testing the API
 
 ### 1. Sign Up
-```powershell
+```bash
 curl -X POST http://localhost:8000/api/v1/auth/signup \
   -H "Content-Type: application/json" \
   -d '{
@@ -147,19 +147,19 @@ curl -X POST http://localhost:8000/api/v1/auth/signup \
 ```
 
 ### 2. Login (use demo credentials)
-```powershell
+```bash
 curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{
-    "email": "admin@buildguard.local",
-    "password": "BuildGuard2025!"
+    "email": "admin@cadvisor.local",
+    "password": "CADVisor2025!"
   }'
 ```
 
 Copy the `access_token` from the response.
 
 ### 3. Create Organization
-```powershell
+```bash
 $TOKEN = "your_access_token_here"
 
 curl -X POST http://localhost:8000/api/v1/organizations \
@@ -172,7 +172,7 @@ curl -X POST http://localhost:8000/api/v1/organizations \
 ```
 
 ### 4. List Organizations
-```powershell
+```bash
 curl -X GET http://localhost:8000/api/v1/organizations \
   -H "Authorization: Bearer $TOKEN"
 ```
@@ -217,29 +217,29 @@ curl -X GET http://localhost:8000/api/v1/organizations \
 ## Development Workflow
 
 ### Make Code Changes
-```powershell
+```bash
 # Edit files in services/api/ or apps/web/
 
 # API service auto-reloads on file changes
-docker-compose logs -f api
+docker compose logs -f api
 
 # Frontend auto-reloads on file changes
-docker-compose logs -f web
+docker compose logs -f web
 ```
 
 ### Run Tests
-```powershell
+```bash
 # API tests
-docker-compose exec api pytest
+docker compose exec api pytest
 
 # Frontend tests
-docker-compose exec web npm test
+docker compose exec web npm test
 ```
 
 ### View Database
-```powershell
+```bash
 # PostgreSQL shell
-docker-compose exec postgres psql -U buildguard -d buildguard
+docker compose exec postgres psql -U buildguard -d buildguard
 
 # List tables
 \dt
@@ -249,45 +249,45 @@ SELECT * FROM users;
 ```
 
 ### Reset Database
-```powershell
-docker-compose down -v
-docker-compose up -d postgres
-docker-compose exec api alembic upgrade head
-docker-compose exec api python scripts/seed.py
+```bash
+docker compose down -v
+docker compose up -d postgres
+docker compose exec api alembic upgrade head
+docker compose exec api python scripts/seed.py
 ```
 
 ## Troubleshooting
 
 ### "Connection refused" errors
-```powershell
+```bash
 # Check services are running
-docker-compose ps
+docker compose ps
 
 # Restart services
-docker-compose restart api ai web
+docker compose restart api ai web
 ```
 
 ### Ollama out of memory
-```powershell
+```bash
 # Use smaller quantized models
-docker-compose exec ollama ollama pull mistral:7b-instruct-q4_0
+docker compose exec ollama ollama pull mistral:7b-instruct-q4_0
 ```
 
 ### Database migration errors
-```powershell
+```bash
 # Drop and recreate database
-docker-compose down postgres -v
-docker-compose up -d postgres
+docker compose down postgres -v
+docker compose up -d postgres
 Start-Sleep -Seconds 10
-docker-compose exec api alembic upgrade head
+docker compose exec api alembic upgrade head
 ```
 
 ### Frontend build errors
-```powershell
+```bash
 # Rebuild node_modules
-docker-compose exec web rm -rf node_modules .next
-docker-compose exec web npm install
-docker-compose restart web
+docker compose exec web rm -rf node_modules .next
+docker compose exec web npm install
+docker compose restart web
 ```
 
 ## Production Deployment
@@ -302,7 +302,7 @@ See `docs/PRODUCTION.md` for:
 
 ## Getting Help
 
-1. **Check Logs**: `docker-compose logs -f <service>`
+1. **Check Logs**: `docker compose logs -f <service>`
 2. **Review Code Comments**: All modules have detailed docstrings
 3. **Read Implementation Guide**: Step-by-step instructions
 4. **API Documentation**: http://localhost:8000/docs
@@ -329,7 +329,7 @@ See `docs/PRODUCTION.md` for:
 - OpenAPI documentation
 
 ✅ **Developer Experience**
-- One command to start (`docker-compose up`)
+- One command to start (`docker compose up`)
 - Hot reload for API and frontend
 - Comprehensive logging
 - Clear error messages

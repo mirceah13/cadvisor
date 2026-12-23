@@ -1,11 +1,23 @@
+"""
+Finding review endpoints (human-in-the-loop).
+
+Reviewers accept, reject, modify or ask for more information on findings.
+Every route is scoped to the caller's organization.
+"""
 from typing import List, Optional
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.org import get_current_org_id, get_finding_for_org
 from app.core.security import get_current_user
-from app.models import User, Finding, FindingFeedback
+from app.models import (
+    AnalysisRun, FeedbackAction, Finding, FindingFeedback, FindingSeverity,
+    FindingStatus, Project, Submission, User,
+)
 from app.services.feedback import FeedbackService
 
 router = APIRouter()
@@ -13,303 +25,139 @@ router = APIRouter()
 
 # Request/Response Models
 class FeedbackCreate(BaseModel):
-    finding_id: int
-    feedback_type: str = Field(..., description="Type: review, comment, correction, approval")
-    comment: str
-    is_correct: Optional[bool] = None
-    suggested_severity: Optional[str] = None
+    finding_id: UUID
+    action: FeedbackAction = Field(..., description="accept, reject, modify or needs_info")
+    final_statement: Optional[str] = Field(None, description="Corrected statement; required for 'modify'")
+    reason_code: Optional[str] = Field(None, max_length=100)
+    notes: Optional[str] = None
 
 
 class FeedbackResponse(BaseModel):
-    id: int
-    finding_id: int
-    user_id: int
-    user_name: str
-    feedback_type: str
-    comment: str
-    is_correct: Optional[bool]
-    suggested_severity: Optional[str]
+    id: UUID
+    finding_id: UUID
+    reviewer_id: UUID
+    reviewer_name: str
+    action: str
+    final_statement: Optional[str]
+    reason_code: Optional[str]
+    notes: Optional[str]
+    finding_status: Optional[str] = None
     created_at: str
-
-    class Config:
-        from_attributes = True
 
 
 class FindingStatusUpdate(BaseModel):
-    status: str = Field(..., description="Status: open, needs_review, verified, resolved, dismissed")
+    status: FindingStatus = Field(..., description="pending, accepted, rejected, modified or needs_info")
     comment: Optional[str] = None
-
-
-class FindingAssignment(BaseModel):
-    assignee_id: int
-    comment: Optional[str] = None
+    final_statement: Optional[str] = Field(None, description="Required when status is 'modified'")
 
 
 class BulkUpdateRequest(BaseModel):
-    finding_ids: List[int] = Field(..., min_items=1)
-    status: Optional[str] = None
-    assignee_id: Optional[int] = None
-    severity: Optional[str] = None
+    finding_ids: List[UUID] = Field(..., min_length=1, max_length=500)
+    status: Optional[FindingStatus] = None
+    severity: Optional[FindingSeverity] = None
+    comment: Optional[str] = None
 
 
 class ReviewStatistics(BaseModel):
     by_status: dict
     by_severity: dict
-    by_feedback_type: dict
+    by_action: dict
     total_findings: int
     total_feedback: int
     needs_review_count: int
 
 
-@router.post("/feedback", response_model=FeedbackResponse)
+def _feedback_response(fb: FindingFeedback, reviewer: Optional[User], finding: Optional[Finding] = None) -> FeedbackResponse:
+    return FeedbackResponse(
+        id=fb.id,
+        finding_id=fb.finding_id,
+        reviewer_id=fb.reviewer_id,
+        reviewer_name=(reviewer.name or reviewer.email) if reviewer else "Unknown",
+        action=fb.action.value,
+        final_statement=fb.final_statement,
+        reason_code=fb.reason_code,
+        notes=fb.notes,
+        finding_status=finding.status.value if finding else None,
+        created_at=fb.created_at.isoformat(),
+    )
+
+
+@router.post("/feedback", response_model=FeedbackResponse, status_code=201)
 def submit_feedback(
     feedback: FeedbackCreate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
     """
-    Submit feedback on a finding.
-    
-    Feedback types:
-    - review: General review feedback
-    - comment: Add comment or discussion
-    - correction: Suggest correction to finding
-    - approval: Approve finding as accurate
+    Review a finding. The action also sets the finding's status:
+    accept -> accepted, reject -> rejected, modify -> modified, needs_info -> needs_info.
     """
-    # Verify finding exists and user has access
-    finding = db.query(Finding).filter(Finding.id == feedback.finding_id).first()
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found")
-    
-    # Check organization access
-    from app.models import AnalysisRun, Submission, Project
-    analysis_run = db.query(AnalysisRun).filter(
-        AnalysisRun.id == finding.analysis_run_id
-    ).first()
-    if not analysis_run:
-        raise HTTPException(status_code=404, detail="Analysis run not found")
-    
-    submission = db.query(Submission).filter(
-        Submission.id == analysis_run.submission_id
-    ).first()
-    if not submission:
-        raise HTTPException(status_code=404, detail="Submission not found")
-    
-    project = db.query(Project).filter(Project.id == submission.project_id).first()
-    if not project or project.organization_id != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Create feedback
-    service = FeedbackService(db)
-    feedback_obj = service.create_feedback(
-        finding_id=feedback.finding_id,
-        user_id=current_user.id,
-        feedback_type=feedback.feedback_type,
-        comment=feedback.comment,
-        is_correct=feedback.is_correct,
-        suggested_severity=feedback.suggested_severity
-    )
-    
-    # Prepare response
-    return FeedbackResponse(
-        id=feedback_obj.id,
-        finding_id=feedback_obj.finding_id,
-        user_id=feedback_obj.user_id,
-        user_name=current_user.full_name or current_user.email,
-        feedback_type=feedback_obj.feedback_type,
-        comment=feedback_obj.comment,
-        is_correct=feedback_obj.is_correct,
-        suggested_severity=feedback_obj.suggested_severity,
-        created_at=feedback_obj.created_at.isoformat()
-    )
+    finding = get_finding_for_org(db, feedback.finding_id, org_id)
+    try:
+        feedback_obj = FeedbackService(db).create_feedback(
+            finding=finding,
+            reviewer_id=current_user.id,
+            action=feedback.action,
+            final_statement=feedback.final_statement,
+            reason_code=feedback.reason_code,
+            notes=feedback.notes,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _feedback_response(feedback_obj, current_user, finding)
 
 
 @router.get("/findings/{finding_id}/feedback", response_model=List[FeedbackResponse])
 def get_finding_feedback(
-    finding_id: int,
-    current_user: User = Depends(get_current_user),
+    finding_id: UUID,
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """
-    Get all feedback for a specific finding.
-    """
-    # Verify finding exists and user has access
-    finding = db.query(Finding).filter(Finding.id == finding_id).first()
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found")
-    
-    # Check organization access
-    from app.models import AnalysisRun, Submission, Project
-    analysis_run = db.query(AnalysisRun).filter(
-        AnalysisRun.id == finding.analysis_run_id
-    ).first()
-    if not analysis_run:
-        raise HTTPException(status_code=404, detail="Analysis run not found")
-    
-    submission = db.query(Submission).filter(
-        Submission.id == analysis_run.submission_id
-    ).first()
-    if not submission:
-        raise HTTPException(status_code=404, detail="Submission not found")
-    
-    project = db.query(Project).filter(Project.id == submission.project_id).first()
-    if not project or project.organization_id != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Get feedback
-    service = FeedbackService(db)
-    feedback_list = service.get_feedback(finding_id)
-    
-    # Build response
-    responses = []
-    for fb in feedback_list:
-        user = db.query(User).filter(User.id == fb.user_id).first()
-        responses.append(FeedbackResponse(
-            id=fb.id,
-            finding_id=fb.finding_id,
-            user_id=fb.user_id,
-            user_name=user.full_name or user.email if user else "Unknown",
-            feedback_type=fb.feedback_type,
-            comment=fb.comment,
-            is_correct=fb.is_correct,
-            suggested_severity=fb.suggested_severity,
-            created_at=fb.created_at.isoformat()
-        ))
-    
-    return responses
+    """All review feedback for a finding, newest first."""
+    get_finding_for_org(db, finding_id, org_id)
+    feedback_list = FeedbackService(db).get_feedback(finding_id)
+    reviewers = {
+        u.id: u for u in db.query(User).filter(
+            User.id.in_({fb.reviewer_id for fb in feedback_list})
+        ).all()
+    } if feedback_list else {}
+    return [_feedback_response(fb, reviewers.get(fb.reviewer_id)) for fb in feedback_list]
 
 
 @router.get("/feedback/user", response_model=List[FeedbackResponse])
 def get_user_feedback(
-    limit: int = Query(default=50, le=100),
+    limit: int = Query(default=50, ge=1, le=100),
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """
-    Get current user's feedback history.
-    """
-    service = FeedbackService(db)
-    feedback_list = service.get_user_feedback(current_user.id, limit)
-    
-    responses = []
-    for fb in feedback_list:
-        responses.append(FeedbackResponse(
-            id=fb.id,
-            finding_id=fb.finding_id,
-            user_id=fb.user_id,
-            user_name=current_user.full_name or current_user.email,
-            feedback_type=fb.feedback_type,
-            comment=fb.comment,
-            is_correct=fb.is_correct,
-            suggested_severity=fb.suggested_severity,
-            created_at=fb.created_at.isoformat()
-        ))
-    
-    return responses
+    """The current user's own review history in this organization."""
+    feedback_list = FeedbackService(db).get_user_feedback(current_user.id, org_id, limit)
+    return [_feedback_response(fb, current_user) for fb in feedback_list]
 
 
 @router.put("/findings/{finding_id}/status")
 def update_finding_status(
-    finding_id: int,
+    finding_id: UUID,
     update: FindingStatusUpdate,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """
-    Update finding status with audit trail.
-    
-    Valid statuses: open, needs_review, verified, resolved, dismissed
-    """
-    # Verify finding exists and user has access
-    finding = db.query(Finding).filter(Finding.id == finding_id).first()
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found")
-    
-    # Check organization access
-    from app.models import AnalysisRun, Submission, Project
-    analysis_run = db.query(AnalysisRun).filter(
-        AnalysisRun.id == finding.analysis_run_id
-    ).first()
-    if not analysis_run:
-        raise HTTPException(status_code=404, detail="Analysis run not found")
-    
-    submission = db.query(Submission).filter(
-        Submission.id == analysis_run.submission_id
-    ).first()
-    if not submission:
-        raise HTTPException(status_code=404, detail="Submission not found")
-    
-    project = db.query(Project).filter(Project.id == submission.project_id).first()
-    if not project or project.organization_id != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Update status
-    service = FeedbackService(db)
-    updated_finding = service.update_finding_status(
-        finding_id=finding_id,
-        new_status=update.status,
-        user_id=current_user.id,
-        comment=update.comment
-    )
-    
+    """Set a finding's status; anything other than 'pending' is recorded as review feedback."""
+    finding = get_finding_for_org(db, finding_id, org_id)
+    try:
+        FeedbackService(db).set_finding_status(
+            finding, update.status, current_user.id,
+            notes=update.comment, final_statement=update.final_statement,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return {
-        "id": updated_finding.id,
-        "status": updated_finding.status,
-        "message": f"Finding status updated to {update.status}"
-    }
-
-
-@router.post("/findings/{finding_id}/assign")
-def assign_finding(
-    finding_id: int,
-    assignment: FindingAssignment,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
-):
-    """
-    Assign finding to a reviewer.
-    """
-    # Verify finding exists and user has access
-    finding = db.query(Finding).filter(Finding.id == finding_id).first()
-    if not finding:
-        raise HTTPException(status_code=404, detail="Finding not found")
-    
-    # Check organization access
-    from app.models import AnalysisRun, Submission, Project
-    analysis_run = db.query(AnalysisRun).filter(
-        AnalysisRun.id == finding.analysis_run_id
-    ).first()
-    if not analysis_run:
-        raise HTTPException(status_code=404, detail="Analysis run not found")
-    
-    submission = db.query(Submission).filter(
-        Submission.id == analysis_run.submission_id
-    ).first()
-    if not submission:
-        raise HTTPException(status_code=404, detail="Submission not found")
-    
-    project = db.query(Project).filter(Project.id == submission.project_id).first()
-    if not project or project.organization_id != current_user.organization_id:
-        raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Verify assignee is in same organization
-    assignee = db.query(User).filter(User.id == assignment.assignee_id).first()
-    if not assignee or assignee.organization_id != current_user.organization_id:
-        raise HTTPException(status_code=400, detail="Invalid assignee")
-    
-    # Assign finding
-    service = FeedbackService(db)
-    updated_finding = service.assign_finding(
-        finding_id=finding_id,
-        assignee_id=assignment.assignee_id,
-        assigner_id=current_user.id,
-        comment=assignment.comment
-    )
-    
-    return {
-        "id": updated_finding.id,
-        "assigned_to": assignment.assignee_id,
-        "message": f"Finding assigned to {assignee.full_name or assignee.email}"
+        "id": finding.id,
+        "status": finding.status.value,
+        "message": f"Finding status updated to {finding.status.value}",
     }
 
 
@@ -317,76 +165,43 @@ def assign_finding(
 def bulk_update_findings(
     update: BulkUpdateRequest,
     current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """
-    Perform bulk updates on multiple findings.
-    
-    Can update status, assignee, or severity for multiple findings at once.
-    """
-    # Verify all findings exist and user has access
-    findings = db.query(Finding).filter(Finding.id.in_(update.finding_ids)).all()
-    if len(findings) != len(update.finding_ids):
+    """Apply one status and/or severity to several findings at once (all or nothing)."""
+    if update.status is None and update.severity is None:
+        raise HTTPException(status_code=400, detail="Provide a status and/or a severity")
+    if update.status == FindingStatus.MODIFIED:
+        raise HTTPException(status_code=400, detail="'modified' needs a per-finding final statement; update findings one at a time")
+
+    wanted = set(update.finding_ids)
+    findings = db.query(Finding).join(
+        AnalysisRun, Finding.analysis_run_id == AnalysisRun.id
+    ).join(
+        Submission, AnalysisRun.submission_id == Submission.id
+    ).join(Project).filter(
+        Finding.id.in_(wanted),
+        Project.org_id == org_id,
+    ).all()
+    if len(findings) != len(wanted):
+        # Missing and other-organization findings look the same on purpose
         raise HTTPException(status_code=404, detail="One or more findings not found")
-    
-    # Check organization access for all findings
-    from app.models import AnalysisRun, Submission, Project
-    for finding in findings:
-        analysis_run = db.query(AnalysisRun).filter(
-            AnalysisRun.id == finding.analysis_run_id
-        ).first()
-        if not analysis_run:
-            raise HTTPException(status_code=404, detail="Analysis run not found")
-        
-        submission = db.query(Submission).filter(
-            Submission.id == analysis_run.submission_id
-        ).first()
-        if not submission:
-            raise HTTPException(status_code=404, detail="Submission not found")
-        
-        project = db.query(Project).filter(Project.id == submission.project_id).first()
-        if not project or project.organization_id != current_user.organization_id:
-            raise HTTPException(status_code=403, detail="Access denied")
-    
-    # Verify assignee if provided
-    if update.assignee_id:
-        assignee = db.query(User).filter(User.id == update.assignee_id).first()
-        if not assignee or assignee.organization_id != current_user.organization_id:
-            raise HTTPException(status_code=400, detail="Invalid assignee")
-    
-    # Perform bulk update
-    service = FeedbackService(db)
-    updated_findings = service.bulk_update_findings(
-        finding_ids=update.finding_ids,
-        user_id=current_user.id,
-        status=update.status,
-        assignee_id=update.assignee_id,
-        severity=update.severity
+
+    count = FeedbackService(db).bulk_update_findings(
+        findings, current_user.id,
+        status=update.status, severity=update.severity, notes=update.comment,
     )
-    
     return {
-        "updated_count": len(updated_findings),
-        "finding_ids": [f.id for f in updated_findings],
-        "message": f"Successfully updated {len(updated_findings)} findings"
+        "updated_count": count,
+        "finding_ids": [f.id for f in findings],
+        "message": f"Successfully updated {count} findings",
     }
 
 
 @router.get("/feedback/statistics", response_model=ReviewStatistics)
 def get_review_statistics(
-    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """
-    Get review statistics for the current organization.
-    """
-    service = FeedbackService(db)
-    stats = service.get_review_statistics(current_user.organization_id)
-    
-    return ReviewStatistics(
-        by_status=stats["by_status"],
-        by_severity=stats["by_severity"],
-        by_feedback_type=stats["by_feedback_type"],
-        total_findings=stats["total_findings"],
-        total_feedback=stats["total_feedback"],
-        needs_review_count=stats["needs_review_count"]
-    )
+    """Review statistics for the current organization."""
+    return ReviewStatistics(**FeedbackService(db).get_review_statistics(org_id))

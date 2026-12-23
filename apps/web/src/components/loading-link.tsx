@@ -6,7 +6,7 @@ import { AnchorHTMLAttributes, MouseEvent, ReactNode } from 'react'
 import { triggerLoading } from './global-loading-spinner'
 
 interface LoadingLinkProps extends LinkProps {
-  children: ReactNode
+  children?: ReactNode
   className?: string
   onClick?: (e: MouseEvent<HTMLAnchorElement>) => void
 }

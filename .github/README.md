@@ -18,23 +18,23 @@ cd CADVISOR
 cp .env.example .env
 
 # 3. Start all services
-docker-compose up -d
+docker compose up -d
 
 # 4. Run migrations
-docker-compose exec api alembic upgrade head
+docker compose exec api alembic upgrade head
 
 # 5. Seed demo data
-docker-compose exec api python scripts/seed.py
+docker compose exec api python scripts/seed.py
 
 # 6. Pull Ollama models
-docker-compose exec ollama ollama pull mistral:7b-instruct
-docker-compose exec ollama ollama pull nomic-embed-text
+docker compose exec ollama ollama pull mistral:7b-instruct
+docker compose exec ollama ollama pull nomic-embed-text
 ```
 
 **Access the application**:
 - Web UI: http://localhost:3000
 - API Docs: http://localhost:8000/docs
-- Demo Login: `admin@buildguard.local` / `BuildGuard2025!`
+- Demo Login: `admin@cadvisor.local` / `CADVisor2025!`
 
 ## Documentation
 

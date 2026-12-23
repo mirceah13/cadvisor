@@ -12,13 +12,18 @@ import { apiClient } from '@/lib/api-client'
 import { formatDistanceToNow } from 'date-fns'
 
 interface Report {
-  id: number
+  id: string
   title: string
   type: string
   status: string
   created_at: string
+  total_findings?: number
   project?: {
-    id: number
+    id: string
+    name: string
+  }
+  submission?: {
+    id: string
     name: string
   }
 }
@@ -33,10 +38,11 @@ export default function ReportsPage() {
       if (!accessToken) return
 
       try {
-        const response = await apiClient.get('/reports', {
+        // One report per completed analysis run; apiClient.get returns the body
+        const response = await apiClient.get<Report[]>('/reports', {
           headers: { Authorization: `Bearer ${accessToken}` },
         })
-        setReports(response.data)
+        setReports(Array.isArray(response) ? response : [])
       } catch (error) {
         console.error('Failed to fetch reports:', error)
       } finally {
@@ -46,6 +52,20 @@ export default function ReportsPage() {
 
     fetchReports()
   }, [accessToken])
+
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+
+  const downloadReport = async (report: Report) => {
+    setDownloadingId(report.id)
+    try {
+      const name = (report.submission?.name || 'submission').replace(/[^A-Za-z0-9_-]+/g, '_')
+      await apiClient.downloadFile(`/reports/${report.id}/download`, `compliance_report_${name}.pdf`)
+    } catch (error) {
+      console.error('Failed to download report:', error)
+    } finally {
+      setDownloadingId(null)
+    }
+  }
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -72,9 +92,9 @@ export default function ReportsPage() {
             </p>
           </div>
           <Button asChild>
-            <Link href="/reports/generate">
+            <Link href="/submissions">
               <Plus className="mr-2 h-4 w-4" />
-              Generate Report
+              Analyze a Submission
             </Link>
           </Button>
         </div>
@@ -96,12 +116,12 @@ export default function ReportsPage() {
               <FileText className="h-12 w-12 text-muted-foreground mb-4" />
               <h3 className="text-lg font-semibold mb-2">No reports yet</h3>
               <p className="text-muted-foreground mb-4">
-                Generate your first compliance report from analyzed submissions
+                A report appears here for every submission whose analysis has completed
               </p>
               <Button asChild>
-                <Link href="/reports/generate">
+                <Link href="/submissions">
                   <Plus className="mr-2 h-4 w-4" />
-                  Generate Report
+                  Analyze a Submission
                 </Link>
               </Button>
             </div>
@@ -137,11 +157,14 @@ export default function ReportsPage() {
                     </Badge>
                     <Badge variant="outline">{report.type}</Badge>
                     {report.status === 'completed' && (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link href={`/reports/${report.id}/download`}>
-                          <Download className="h-4 w-4 mr-2" />
-                          Download
-                        </Link>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={downloadingId === report.id}
+                        onClick={() => downloadReport(report)}
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        {downloadingId === report.id ? 'Preparing…' : 'Download PDF'}
                       </Button>
                     )}
                   </div>

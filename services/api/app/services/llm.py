@@ -16,7 +16,7 @@ class LLMService:
     
     def __init__(self):
         self.base_url = settings.OLLAMA_BASE_URL
-        self.model = "llama3.2:3b"  # Default model
+        self.model = settings.DEFAULT_LLM_MODEL  # must be pulled in Ollama (make ollama-pull)
         self.timeout = 300.0  # 5 minutes for complex queries
     
     async def generate(

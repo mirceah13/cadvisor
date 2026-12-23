@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 # Create FastAPI application
 app = FastAPI(
-    title="BuildGuard Advisor AI Service",
+    title="CADVisor AI Service",
     description="AI orchestration service for CAD analysis and RAG",
     version="1.0.0",
 )
@@ -48,6 +48,6 @@ app.include_router(api_router, prefix="/api/v1")
 async def root():
     """Root endpoint"""
     return {
-        "message": "BuildGuard Advisor AI Service",
+        "message": "CADVisor AI Service",
         "version": "1.0.0",
     }

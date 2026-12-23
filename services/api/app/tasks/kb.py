@@ -73,6 +73,8 @@ def ingest_knowledge_source(self, source_id: str) -> Dict[str, Any]:
 
             if not file:
                 raise ValueError(f"File {source.file_id} not found")
+            if file.org_id != source.org_id:
+                raise ValueError(f"File {source.file_id} does not belong to the source's organization")
 
             # Download file ONCE — reuse for both text extraction and image processing
             text_content, local_file_path = _extract_text_from_file(file)
@@ -265,15 +267,14 @@ def _extract_text_from_url(url: str) -> str:
     Returns:
         Extracted text
     """
-    import requests
     from bs4 import BeautifulSoup
-    
-    # Fetch URL
-    response = requests.get(url, timeout=30)
-    response.raise_for_status()
-    
+    from app.core.url_safety import fetch_public_url
+
+    # Fetch URL (public hosts only, redirects re-validated, size capped)
+    content = fetch_public_url(url, timeout=30)
+
     # Parse HTML
-    soup = BeautifulSoup(response.content, 'html.parser')
+    soup = BeautifulSoup(content, 'html.parser')
     
     # Remove script and style elements
     for script in soup(["script", "style"]):

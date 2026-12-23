@@ -21,6 +21,7 @@ celery_app = Celery(
         "app.tasks.kb_tasks",
         "app.tasks.analysis_tasks",
         "app.tasks.report_tasks",
+        "app.tasks.report",
     ]
 )
 

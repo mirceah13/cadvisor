@@ -4,7 +4,7 @@ Authentication endpoints
 import re
 import secrets
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -217,7 +217,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         provider="trial",
         plan="trial",
         status=SubscriptionStatus.TRIAL,
-        trial_ends_at=datetime.utcnow() + timedelta(days=14),
+        trial_ends_at=datetime.now(timezone.utc) + timedelta(days=14),
         limits={
             "max_projects": 3,
             "max_submissions_per_month": 10,
@@ -236,7 +236,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         is_active=True,
         email_verified=False,
         email_verify_token=verify_token,
-        email_verify_token_expires_at=datetime.utcnow() + timedelta(hours=24),
+        email_verify_token_expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(user)
     db.flush()
@@ -252,7 +252,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
     db.refresh(user)
 
     logger.info(f"User registered: {user.email}, org: {organization.name}")
-    if settings.DEBUG:
+    if settings.DEBUG and settings.ENVIRONMENT == "development":
         logger.info(f"[DEV] Email verification token for {user.email}: {verify_token}")
     background_tasks.add_task(send_verification_email, user.email, verify_token)
 
@@ -295,7 +295,7 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
         )
 
     _clear_failed_attempts(body.email)
-    user.last_login_at = datetime.utcnow()
+    user.last_login_at = datetime.now(timezone.utc)
     db.commit()
 
     logger.info(f"User logged in: {user.email}")
@@ -329,7 +329,7 @@ async def refresh_token(request: RefreshRequest, db: Session = Depends(get_db)):
                 detail="Refresh token has already been used",
             )
         exp = payload.get("exp", 0)
-        remaining = int(exp - datetime.utcnow().timestamp())
+        remaining = int(exp - datetime.now(timezone.utc).timestamp())
         if remaining > 0:
             blacklist_token(jti, remaining)
 
@@ -359,7 +359,7 @@ async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
         jti = payload.get("jti")
         exp = payload.get("exp", 0)
         if jti:
-            remaining = int(exp - datetime.utcnow().timestamp())
+            remaining = int(exp - datetime.now(timezone.utc).timestamp())
             if remaining > 0:
                 blacklist_token(jti, remaining)
     except HTTPException:
@@ -372,7 +372,7 @@ async def verify_email(request: EmailVerifySchema, db: Session = Depends(get_db)
     user = db.query(User).filter(User.email_verify_token == request.token).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification token")
-    if user.email_verify_token_expires_at and user.email_verify_token_expires_at < datetime.utcnow():
+    if user.email_verify_token_expires_at and user.email_verify_token_expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification token")
     user.email_verified = True
     user.email_verify_token = None
@@ -388,9 +388,9 @@ async def forgot_password(request: PasswordResetRequestSchema, background_tasks:
     if user and user.is_active:
         reset_token = secrets.token_urlsafe(32)
         user.password_reset_token = reset_token
-        user.password_reset_token_expires_at = datetime.utcnow() + timedelta(hours=1)
+        user.password_reset_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
         db.commit()
-        if settings.DEBUG:
+        if settings.DEBUG and settings.ENVIRONMENT == "development":
             logger.info(f"[DEV] Password reset token for {user.email}: {reset_token}")
         background_tasks.add_task(send_password_reset_email, user.email, reset_token)
 
@@ -400,7 +400,7 @@ async def reset_password(request: PasswordResetConfirmSchema, db: Session = Depe
     """Reset the password using the token from the forgot-password email."""
     user = db.query(User).filter(User.password_reset_token == request.token).first()
     if not user or (
-        user.password_reset_token_expires_at and user.password_reset_token_expires_at < datetime.utcnow()
+        user.password_reset_token_expires_at and user.password_reset_token_expires_at < datetime.now(timezone.utc)
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset token")
     user.password_hash = get_password_hash(request.new_password)

@@ -307,7 +307,11 @@ class AnalysisEngine:
             return []
 
         # 1. What was read from the drawings
-        all_facts = build_evidence(self._drawing_files(submission_id))
+        submission = self.db.query(Submission).filter(Submission.id == submission_id).first()
+        all_facts = build_evidence(
+            self._drawing_files(submission_id),
+            declared=submission.declared if submission else None,
+        )
         facts = select_for_check(all_facts, check_type, limit=self.llm_service.fact_limit)
         if not facts:
             return not_assessed(

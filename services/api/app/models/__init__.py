@@ -215,6 +215,10 @@ class Submission(Base, TimestampMixin, SoftDeleteMixin):
     
     # Extracted profile (populated by analysis)
     profile = Column(JSONB, nullable=True)  # SubmissionProfile JSON
+
+    # What the submitter states about the building and cannot be read from a
+    # plan: use, number of people, exits. See app.grounding.evidence.declared_facts
+    declared = Column(JSONB, nullable=True)
     
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     

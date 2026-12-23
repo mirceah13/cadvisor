@@ -12,7 +12,7 @@ from app.models import Submission, AnalysisRun, Finding, Ruleset, File
 from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm import LLMService
 from app.services.submission_profile import SubmissionProfileGenerator
-from app.grounding.evidence import build_evidence, select_for_check
+from app.grounding.evidence import build_evidence, merge_excerpts, retrieval_queries, select_for_check
 from app.grounding.findings import (
     clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
 )
@@ -256,7 +256,7 @@ class AnalysisEngine:
 
         # 1. What was read from the drawings
         all_facts = build_evidence(self._drawing_files(submission_id))
-        facts = select_for_check(all_facts, check_type)
+        facts = select_for_check(all_facts, check_type, limit=self.llm_service.fact_limit)
         if not facts:
             return not_assessed(
                 "Nothing relevant to this check could be read from the uploaded drawings.",
@@ -264,18 +264,20 @@ class AnalysisEngine:
             )
 
         # 2. The regulations to hold them against
-        context_chunks = await self.kb_service.semantic_search(
-            query=self._build_check_query(check_type, profile),
-            org_id=org_id,
-            limit=4,
-            category=category,
-            min_similarity=0.5
-        )
+        #    One search per kind of fact, so the excerpts are about what is on the drawing.
+        per_query = max(3, self.llm_service.excerpt_limit // 2)
+        result_sets = []
+        for query in retrieval_queries(check_type, facts):
+            result_sets.append(await self.kb_service.semantic_search(
+                query=query, org_id=org_id, limit=per_query,
+                category=category, min_similarity=0.5,
+            ))
+        context_chunks = merge_excerpts(result_sets, self.llm_service.excerpt_limit)
         regulations = regulation_ids(context_chunks)
         if regulations:
             regulations, facts = fit_to_budget(
                 regulations, facts,
-                context_window=settings.LLM_CONTEXT_WINDOW,
+                context_window=self.llm_service.context_window,
                 answer_tokens=self.llm_service.answer_tokens,
             )
         logger.info(f"{check_type}: {len(facts)} facts, {len(regulations)} regulation excerpts")
@@ -285,6 +287,7 @@ class AnalysisEngine:
                 f"The knowledge base has no regulations for this topic"
                 f"{f' (category: {category})' if category else ''}. "
                 "Add the relevant regulation to the knowledge base and run the analysis again.",
+                action="add_regulation",
                 facts_read=len(facts),
             )
 
@@ -328,6 +331,8 @@ class AnalysisEngine:
                     "location": location_of(item["facts"]),
                     "recommendation": item["recommendation"],
                     "method": "model_grounded",
+                    "verified": item["verified"],
+                    "numeric_check": item["numeric_check"],
                     "citation": citation,
                     "facts": item["facts"],
                     # Older screens and the PDF report read these two
@@ -350,6 +355,7 @@ class AnalysisEngine:
             "status": "assessed",
             "method": "model_grounded",
             "model": analysis_result.get("model"),
+            "provider": self.llm_service.provider,
             "facts_read": len(facts),
             "regulations_used": len(regulations),
             "sources": sorted({r["title"] for r in regulations}),

@@ -57,15 +57,30 @@ FINDINGS_SCHEMA: Dict[str, Any] = {
     "required": ["findings", "not_assessed"],
 }
 
-def schema_for(regulations: List[Dict[str, Any]], facts: List[Dict[str, Any]]) -> Dict[str, Any]:
+def schema_for(regulations: List[Dict[str, Any]], facts: List[Dict[str, Any]],
+               strict: bool = False) -> Dict[str, Any]:
     """
     The answer shape for one check, with the ids narrowed to the ones on offer:
-    the model cannot cite a fact or an excerpt it was not given, and must cite
-    at least one fact per finding.
+    the model cannot cite a fact or an excerpt it was not given.
+
+    strict=True is for hosted models, whose structured output takes plain JSON
+    Schema only: every object closed, no length or item-count limits. Those
+    limits exist to fit a small local model's answer into its context window.
     """
     import copy
     schema = copy.deepcopy(FINDINGS_SCHEMA)
     props = schema["properties"]["findings"]["items"]["properties"]
+    if strict:
+        props["evidence_ids"] = {"type": "array", "items": {"type": "string", "enum": [f["id"] for f in facts]}}
+        props["regulation_id"] = {"type": "string", "enum": [r["id"] for r in regulations]}
+        schema["additionalProperties"] = False
+        schema["properties"]["findings"]["items"]["additionalProperties"] = False
+        schema["properties"]["not_assessed"]["items"]["additionalProperties"] = False
+        # Hosted structured output wants every property listed as required
+        for obj in (schema, schema["properties"]["findings"]["items"], schema["properties"]["not_assessed"]["items"]):
+            obj["required"] = list(obj["properties"])
+        return schema
+
     props["evidence_ids"] = {
         "type": "array",
         "items": {"type": "string", "enum": [f["id"] for f in facts]},
@@ -99,7 +114,9 @@ SYSTEM_PROMPT = (
     "4. Never use regulations, standards or numbers that are not in the excerpts.\n"
     "5. severity: critical = a stated requirement is clearly not met; warning = probably not met or "
     "borderline; info = met, or worth noting.\n"
-    "6. Write title, description and recommendation in English, briefly. Returning no findings is a valid answer.\n\n"
+    "6. Write title, description and recommendation in English, briefly. Returning no findings is a valid answer.\n"
+    "7. A finding needs a fact and a requirement that are about the same thing. A fire rating on a wall "
+    "says nothing about a travel distance.\n\n"
     "Example. FACT [E7] 'Usa 0.80 m'. REGULATION [R2] '...usile de evacuare au latimea libera de minimum 0,90 m...'. "
     "Finding: severity critical, title 'Evacuation door narrower than the minimum', evidence_ids [E7], regulation_id R2, "
     "regulation_quote 'usile de evacuare au latimea libera de minimum 0,90 m'.\n"
@@ -272,6 +289,51 @@ def quote_match(quote: str, excerpt: str) -> float:
     return matched / len(q)
 
 
+_LENGTH_UNITS = {"mm": 0.001, "cm": 0.01, "m": 1.0}
+# a number with a length unit; "m" must not be the start of m2, m², mp (areas) or a word
+_LENGTH = re.compile(r"(\d+(?:[.,]\d+)?)\s?(mm|cm|m)(?![a-z0-9²])")
+_MIN_WORDS = r"(?:minimum|minim|min\.?|cel putin|nu mai mic[a]? de|at least|not less than)"
+_MAX_WORDS = r"(?:maximum|maxim|max\.?|cel mult|nu mai mare de|nu depaseste|nu va depasi|at most|not more than)"
+_NUM_UNIT = r"(\d+(?:[.,]\d+)?)\s?(mm|cm|m)(?![a-z0-9²])"
+
+
+def _lengths(text: str) -> List[float]:
+    plain = strip_diacritics(str(text or "")).lower()
+    return [float(n.replace(",", ".")) * _LENGTH_UNITS[u] for n, u in _LENGTH.findall(plain)]
+
+
+def numeric_check(fact_texts: List[str], quote: str) -> Optional[Dict[str, Any]]:
+    """
+    Compare a measured length on the drawing with a limit in the regulation,
+    without the model.
+
+    Only the unambiguous case is judged: the quote states exactly one minimum
+    or maximum length, and the cited facts carry exactly one length. Anything
+    else returns None and the finding rests on its citation alone.
+    """
+    plain = strip_diacritics(str(quote or "")).lower()
+    minimums = re.findall(_MIN_WORDS + r"\s+(?:de\s+)?" + _NUM_UNIT, plain)
+    maximums = re.findall(_MAX_WORDS + r"\s+(?:de\s+)?" + _NUM_UNIT, plain)
+    if len(minimums) + len(maximums) != 1:
+        return None
+    kind = "minimum" if minimums else "maximum"
+    number, unit = (minimums or maximums)[0]
+    limit = float(number.replace(",", ".")) * _LENGTH_UNITS[unit]
+
+    measured = [v for text in fact_texts for v in _lengths(text)]
+    if len(measured) != 1:
+        return None
+    value = measured[0]
+
+    meets = value >= limit if kind == "minimum" else value <= limit
+    return {
+        "kind": kind,
+        "limit_m": round(limit, 4),
+        "measured_m": round(value, 4),
+        "result": "meets" if meets else "violates",
+    }
+
+
 def _confidence(match: float, similarity: float, evidence_count: int) -> float:
     """
     Worked out from the checks, not taken from the model: how exactly the quote
@@ -341,6 +403,17 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
             drop(item, "Points at no fact read from the drawings")
             continue
 
+        # Where the numbers can be compared in code, do it, and overrule the model if it got them wrong
+        numbers = numeric_check([f["text"] for f in cited_facts], quote)
+        if numbers and numbers["result"] == "meets" and severity != "info":
+            drop(item, (
+                f"The drawing value ({numbers['measured_m']:g} m) meets the quoted "
+                f"{numbers['kind']} ({numbers['limit_m']:g} m), so this is not a violation"
+            ))
+            continue
+        if numbers and numbers["result"] == "violates" and severity == "info":
+            severity = "warning"
+
         key = (_normalise(title), regulation["id"], tuple(sorted(f["id"] for f in cited_facts)))
         if key in seen:
             drop(item, "Duplicate of another finding")
@@ -352,7 +425,14 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
             "title": title[:200],
             "description": description,
             "recommendation": str(item.get("recommendation") or "").strip() or None,
-            "confidence": _confidence(match, regulation["similarity"], len(cited_facts)),
+            "confidence": (
+                0.9 if numbers and numbers["result"] == "violates"
+                else _confidence(match, regulation["similarity"], len(cited_facts))
+            ),
+            # "numbers": the comparison was confirmed in code. "citation": only the
+            # fact and the quote were confirmed; the reasoning is the model's.
+            "verified": "numbers" if numbers else "citation",
+            "numeric_check": numbers,
             "citation": {
                 "regulation_id": regulation["id"],
                 "chunk_id": regulation["chunk_id"],

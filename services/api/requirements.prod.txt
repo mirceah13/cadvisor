@@ -39,6 +39,8 @@ minio==7.2.3
 # HTTP Client
 requests==2.31.0
 httpx==0.26.0
+anthropic>=1.0,<2
+openai>=3.0,<4
 
 # Date/Time
 python-dateutil==2.8.2

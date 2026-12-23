@@ -1,6 +1,6 @@
 """
 LLM Service
-Handles LLM interactions via Ollama
+The model behind the compliance checks: a hosted OpenAI or Claude model, or a local one via Ollama
 """
 
 import logging
@@ -13,14 +13,35 @@ logger = logging.getLogger(__name__)
 
 
 class LLMService:
-    """Service for interacting with Ollama LLM"""
-    
+    """
+    The model behind the compliance checks.
+
+    Three providers, chosen by LLM_PROVIDER: a hosted OpenAI model (default), a
+    hosted Claude model, or a local model served by Ollama. `generate` and `chat`
+    are local-only helpers.
+    """
+
     def __init__(self):
+        self.provider = (settings.LLM_PROVIDER or "openai").strip().lower()
+        self.hosted = self.provider in ("openai", "anthropic")
         self.base_url = settings.OLLAMA_BASE_URL
-        self.model = settings.DEFAULT_LLM_MODEL  # must be pulled in Ollama (make ollama-pull)
         self.timeout = 300.0  # 5 minutes for complex queries
-        self.answer_tokens = 1000  # room kept for the findings JSON
-    
+
+        if self.hosted:
+            self.model = settings.OPENAI_MODEL if self.provider == "openai" else settings.ANTHROPIC_MODEL
+            # A hosted model reads far more at once, so a check can be given
+            # most of what was read from the drawings and a wider set of excerpts.
+            self.fact_limit = 150
+            self.excerpt_limit = 12
+            self.context_window = 200_000
+            self.answer_tokens = 16_000
+        else:
+            self.model = settings.DEFAULT_LLM_MODEL  # must be pulled in Ollama (make ollama-pull)
+            self.fact_limit = 60
+            self.excerpt_limit = 4
+            self.context_window = settings.LLM_CONTEXT_WINDOW
+            self.answer_tokens = 1000  # room kept for the findings JSON
+
     async def generate(
         self,
         prompt: str,
@@ -148,16 +169,160 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         prompt: str,
         schema: Dict[str, Any],
         system_prompt: Optional[str] = None,
-        model: Optional[str] = None,
-        max_tokens: int = 1000,
     ) -> Dict[str, Any]:
         """
         Ask the model for JSON in a fixed shape.
 
-        Returns {"text": <raw JSON text>} or {"error": <why there is no answer>}.
-        The error is kept so a check that did not run can say so, instead of
-        looking like a check that found nothing.
+        Returns {"text": <raw JSON text>, "model": ..., "cut_off": bool} or
+        {"error": <why there is no answer>}. The error is kept so a check that
+        did not run can say so, instead of looking like a check that found nothing.
         """
+        if self.provider == "openai":
+            return await self._openai_json(prompt, schema, system_prompt)
+        if self.provider == "anthropic":
+            return await self._anthropic_json(prompt, schema, system_prompt)
+        return await self._ollama_json(prompt, schema, system_prompt, max_tokens=self.answer_tokens)
+
+    async def _openai_json(
+        self,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str],
+        client: Any = None,
+    ) -> Dict[str, Any]:
+        """Hosted OpenAI model, with the answer constrained to the schema."""
+        try:
+            import openai
+        except ImportError:
+            return {"error": "The hosted model is not installed on this server (pip install openai)"}
+
+        missing = "No credentials for the hosted model. Set OPENAI_API_KEY for the API and worker."
+        try:
+            # Credentials come from the environment (OPENAI_API_KEY); never from code.
+            client = client or openai.AsyncOpenAI(timeout=self.timeout)
+            request = dict(
+                model=self.model,
+                input=prompt,
+                max_output_tokens=self.answer_tokens,
+                reasoning={"effort": settings.OPENAI_EFFORT},
+                text={"format": {"type": "json_schema", "name": "compliance_findings",
+                                 "schema": schema, "strict": True}},
+            )
+            if system_prompt:
+                request["instructions"] = system_prompt
+            response = await client.responses.create(**request)
+        except openai.AuthenticationError:
+            return {"error": "The hosted model rejected the credentials. Set OPENAI_API_KEY for the API and worker."}
+        except openai.PermissionDeniedError:
+            return {"error": "This OpenAI account is not allowed to use the configured model"}
+        except openai.RateLimitError as e:
+            if "quota" in str(e).lower():
+                return {"error": "The OpenAI account has no credit left. Add credit under Billing on the OpenAI platform."}
+            return {"error": "The hosted model is rate limited right now. Run the analysis again in a minute."}
+        except openai.APITimeoutError:
+            return {"error": f"The hosted model did not answer within {int(self.timeout)} seconds"}
+        except openai.APIConnectionError:
+            return {"error": "The hosted model could not be reached from this server"}
+        except openai.APIStatusError as e:
+            logger.error(f"Hosted model error {e.status_code}: {e.message}")
+            return {"error": f"The hosted model returned an error ({e.status_code})"}
+        except Exception as e:
+            # A missing key surfaces here, as the client refuses to start without one
+            logger.error(f"Hosted model call failed: {e}")
+            return {"error": missing if "api_key" in str(e) else "The hosted model call failed"}
+
+        usage = getattr(response, "usage", None)
+        reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
+        logger.info(
+            f"Hosted answer from {response.model}: status={response.status}, "
+            f"in={getattr(usage, 'input_tokens', None)}, out={getattr(usage, 'output_tokens', None)}"
+        )
+        for item in getattr(response, "output", None) or []:
+            for part in getattr(item, "content", None) or []:
+                if getattr(part, "type", None) == "refusal":
+                    return {"error": "The hosted model declined to answer this check"}
+        if reason == "content_filter":
+            return {"error": "The hosted model declined to answer this check"}
+
+        text = response.output_text or ""
+        if not text:
+            return {"error": "The hosted model returned no answer"}
+        return {"text": text, "model": response.model, "cut_off": reason == "max_output_tokens"}
+
+    async def _anthropic_json(
+        self,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str],
+        client: Any = None,
+    ) -> Dict[str, Any]:
+        """Hosted Claude model, with the answer constrained to the schema."""
+        try:
+            import anthropic
+        except ImportError:
+            return {"error": "The hosted model is not installed on this server (pip install anthropic)"}
+
+        try:
+            # Credentials come from the environment (ANTHROPIC_API_KEY); never from code.
+            client = client or anthropic.AsyncAnthropic(timeout=self.timeout)
+            response = await client.beta.messages.create(
+                model=self.model,
+                max_tokens=self.answer_tokens,
+                system=system_prompt or anthropic.NOT_GIVEN,
+                messages=[{"role": "user", "content": prompt}],
+                output_config={
+                    "effort": settings.ANTHROPIC_EFFORT,
+                    "format": {"type": "json_schema", "schema": schema},
+                },
+                # If the model declines a request, the API reruns it on the fallback
+                # Anthropic recommends, inside the same call.
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            )
+        except anthropic.AuthenticationError:
+            return {"error": "The hosted model rejected the credentials. Set ANTHROPIC_API_KEY for the API and worker."}
+        except anthropic.PermissionDeniedError:
+            return {"error": "This Anthropic account is not allowed to use the configured model"}
+        except anthropic.RateLimitError:
+            return {"error": "The hosted model is rate limited right now. Run the analysis again in a minute."}
+        except anthropic.APITimeoutError:
+            return {"error": f"The hosted model did not answer within {int(self.timeout)} seconds"}
+        except anthropic.APIConnectionError:
+            return {"error": "The hosted model could not be reached from this server"}
+        except anthropic.APIStatusError as e:
+            logger.error(f"Hosted model error {e.status_code}: {e.message}")
+            return {"error": f"The hosted model returned an error ({e.status_code})"}
+        except Exception as e:
+            # A missing key surfaces here, as the client refuses to build a request without one
+            logger.error(f"Hosted model call failed: {e}")
+            if "api_key" in str(e) or "auth" in str(e).lower():
+                return {"error": "No credentials for the hosted model. Set ANTHROPIC_API_KEY for the API and worker."}
+            return {"error": "The hosted model call failed"}
+
+        usage = getattr(response, "usage", None)
+        logger.info(
+            f"Hosted answer from {response.model}: stop={response.stop_reason}, "
+            f"in={getattr(usage, 'input_tokens', None)}, out={getattr(usage, 'output_tokens', None)}"
+        )
+        if response.stop_reason == "refusal":
+            return {"error": "The hosted model declined to answer this check"}
+        if response.stop_reason == "schema_enforcement_failed":
+            return {"error": "The hosted model's answer did not fit the expected format. Run the analysis again."}
+
+        text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
+        if not text:
+            return {"error": "The hosted model returned no answer"}
+        return {"text": text, "model": response.model, "cut_off": response.stop_reason == "max_tokens"}
+
+    async def _ollama_json(
+        self,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str] = None,
+        model: Optional[str] = None,
+        max_tokens: int = 1000,
+    ) -> Dict[str, Any]:
+        """Local model: the schema is enforced by the model server's grammar."""
         model = model or self.model
         payload = {
             "model": model,
@@ -167,7 +332,7 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             "options": {
                 "temperature": 0,
                 "num_predict": max_tokens,
-                "num_ctx": settings.LLM_CONTEXT_WINDOW,
+                "num_ctx": self.context_window,
             },
         }
         if system_prompt:
@@ -221,9 +386,9 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
 
         result = await self.generate_json(
             prompt=build_prompt(check_type, submission_profile, regulations, facts),
-            schema=schema_for(regulations, facts),
+            # A hosted model takes plain JSON Schema only; the local grammar also takes length caps
+            schema=schema_for(regulations, facts, strict=self.hosted),
             system_prompt=SYSTEM_PROMPT,
-            max_tokens=self.answer_tokens,
         )
         if result.get("error"):
             return {"success": False, "error": result["error"]}

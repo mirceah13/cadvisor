@@ -17,15 +17,31 @@ from app.models import (
 )
 
 
-def get_current_membership(current_user: User, db: Session) -> Optional[OrgMember]:
+def get_current_membership(
+    current_user: User, db: Session, preferred_org_id=None
+) -> Optional[OrgMember]:
     """
-    The membership every endpoint acts under: the caller's oldest ACTIVE one.
-    Invited and suspended memberships never grant access. Returns None if there is none.
+    The membership every endpoint acts under.
+
+    A user can belong to several organizations. The access token names the one
+    it was issued for (login picks the oldest; /auth/switch-organization picks
+    another), and that one is used while the membership there is still ACTIVE.
+    Otherwise it falls back to the oldest ACTIVE membership. Invited and
+    suspended memberships never grant access. Returns None if there is none.
     """
-    return db.query(OrgMember).filter(
+    active = db.query(OrgMember).filter(
         OrgMember.user_id == current_user.id,
         OrgMember.status == OrgMemberStatus.ACTIVE,
-    ).order_by(OrgMember.created_at.asc(), OrgMember.id.asc()).first()
+    )
+    preferred = preferred_org_id or getattr(current_user, "token_org_id", None)
+    if preferred:
+        try:
+            membership = active.filter(OrgMember.org_id == UUID(str(preferred))).first()
+        except ValueError:
+            membership = None
+        if membership:
+            return membership
+    return active.order_by(OrgMember.created_at.asc(), OrgMember.id.asc()).first()
 
 
 def get_current_org_id(

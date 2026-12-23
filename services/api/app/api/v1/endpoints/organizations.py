@@ -2,9 +2,10 @@
 Organizations endpoints
 """
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 from uuid import UUID
 import logging
 
@@ -19,14 +20,17 @@ logger = logging.getLogger(__name__)
 # Schemas
 class OrganizationCreate(BaseModel):
     name: str
-    description: str = None
+    description: Optional[str] = None
 
 
 class OrganizationResponse(BaseModel):
     id: str
     name: str
     slug: str
-    description: str = None
+    description: Optional[str] = None
+    # The caller's role there, and whether it is the organization their session is in
+    role: Optional[str] = None
+    is_current: bool = False
     
     class Config:
         from_attributes = True
@@ -118,14 +122,406 @@ async def list_organizations(
         .all()
     )
     
-    orgs = [m.organization for m in memberships if not m.organization.is_deleted]
-    
+    current = get_current_membership(current_user, db)
     return [
         OrganizationResponse(
-            id=str(org.id),
-            name=org.name,
-            slug=org.slug,
-            description=org.description,
+            id=str(m.organization.id),
+            name=m.organization.name,
+            slug=m.organization.slug,
+            description=m.organization.description,
+            role=m.role.value,
+            is_current=bool(current and current.id == m.id),
         )
-        for org in orgs
+        for m in memberships
+        if not m.organization.is_deleted
     ]
+
+
+# ---------------------------------------------------------------------------
+# Team: members, roles and invitations
+# ---------------------------------------------------------------------------
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import Optional
+
+from fastapi import BackgroundTasks, Request
+from pydantic import EmailStr, Field, field_validator
+
+from app.api.v1.endpoints.auth import _validate_password_strength, limiter
+from app.core.config import settings
+from app.core.email import send_invitation_email
+from app.core.org import get_current_membership
+from app.core.rbac import enforce_limit, has_permission
+from app.core.security import get_password_hash
+
+INVITE_VALID_DAYS = 7
+
+# Who outranks whom. You can only hand out, or act on, roles below your own;
+# owners are the exception and can manage everyone, including other owners.
+RANK = {
+    UserRole.VIEWER: 1,
+    UserRole.CONTRIBUTOR: 2,
+    UserRole.REVIEWER: 3,
+    UserRole.ADMIN: 4,
+    UserRole.OWNER: 5,
+}
+
+
+class MemberResponse(BaseModel):
+    id: UUID
+    user_id: Optional[UUID] = None
+    email: Optional[str] = None
+    name: Optional[str] = None
+    role: str
+    status: str
+    joined_at: str
+    is_you: bool = False
+
+
+class MemberUpdate(BaseModel):
+    role: Optional[UserRole] = None
+    status: Optional[OrgMemberStatus] = Field(None, description="active or suspended")
+
+
+class InvitationCreate(BaseModel):
+    email: EmailStr
+    role: UserRole = UserRole.VIEWER
+
+
+class InvitationResponse(BaseModel):
+    id: UUID
+    email: str
+    role: str
+    expires_at: Optional[str] = None
+    expired: bool = False
+    created_at: str
+
+
+class InvitationAccept(BaseModel):
+    token: str = Field(..., min_length=20, max_length=200)
+    # Needed only when the invited email has no account yet
+    full_name: Optional[str] = Field(None, min_length=1, max_length=255)
+    password: Optional[str] = None
+
+    @field_validator("password")
+    @classmethod
+    def strong_password(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_password_strength(v) if v is not None else v
+
+
+def _hash_token(token: str) -> str:
+    """Invite tokens are stored hashed: a database leak must not yield usable invitations."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _acting_member(current_user: User, db: Session, permission: Optional[str] = None) -> OrgMember:
+    """The caller's membership; 403 if they have none or lack the permission."""
+    membership = get_current_membership(current_user, db)
+    if membership is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User must belong to an organization")
+    if permission and not has_permission(membership.role, permission):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your role ({membership.role.value}) does not allow this action",
+        )
+    return membership
+
+
+def _may_grant(actor: OrgMember, role: UserRole) -> bool:
+    return actor.role == UserRole.OWNER or RANK[role] < RANK[actor.role]
+
+
+def _target_member(db: Session, actor: OrgMember, member_id: UUID) -> OrgMember:
+    """A joined member of the actor's organization that the actor is allowed to manage."""
+    target = db.query(OrgMember).filter(
+        OrgMember.id == member_id,
+        OrgMember.org_id == actor.org_id,
+        OrgMember.user_id.isnot(None),
+    ).first()
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    if target.id == actor.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot change your own membership")
+    if not _may_grant(actor, target.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"A {actor.role.value} cannot manage a {target.role.value}",
+        )
+    return target
+
+
+def _ensure_another_owner(db: Session, target: OrgMember) -> None:
+    """Refuse to leave an organization without an active owner."""
+    if target.role != UserRole.OWNER or target.status != OrgMemberStatus.ACTIVE:
+        return
+    other_owners = db.query(OrgMember).filter(
+        OrgMember.org_id == target.org_id,
+        OrgMember.role == UserRole.OWNER,
+        OrgMember.status == OrgMemberStatus.ACTIVE,
+        OrgMember.id != target.id,
+    ).count()
+    if other_owners == 0:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An organization must keep at least one owner")
+
+
+def _member_response(member: OrgMember, user: Optional[User], you: UUID) -> MemberResponse:
+    return MemberResponse(
+        id=member.id,
+        user_id=member.user_id,
+        email=user.email if user else member.invited_email,
+        name=user.name if user else None,
+        role=member.role.value,
+        status=member.status.value,
+        joined_at=member.created_at.isoformat(),
+        is_you=member.user_id == you,
+    )
+
+
+def _invitation_response(member: OrgMember) -> InvitationResponse:
+    expires = member.invite_expires_at
+    return InvitationResponse(
+        id=member.id,
+        email=member.invited_email or "",
+        role=member.role.value,
+        expires_at=expires.isoformat() if expires else None,
+        expired=bool(expires and expires < datetime.now(timezone.utc)),
+        created_at=member.created_at.isoformat(),
+    )
+
+
+@router.get("/members", response_model=List[MemberResponse])
+def list_members(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Members of the caller's organization (pending invitations are listed separately)."""
+    actor = _acting_member(current_user, db)
+    rows = db.query(OrgMember, User).join(User, OrgMember.user_id == User.id).filter(
+        OrgMember.org_id == actor.org_id,
+    ).order_by(OrgMember.created_at.asc()).all()
+    return [_member_response(member, user, current_user.id) for member, user in rows]
+
+
+@router.patch("/members/{member_id}", response_model=MemberResponse)
+def update_member(
+    member_id: UUID,
+    update: MemberUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Change a member's role, or suspend / reactivate them.
+
+    Admins manage roles below admin; owners manage everyone and are the only
+    ones who can make someone an admin or an owner.
+    """
+    actor = _acting_member(current_user, db, "org:invite")
+    target = _target_member(db, actor, member_id)
+
+    if update.role is None and update.status is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide a role and/or a status")
+
+    if update.role is not None and update.role != target.role:
+        if not _may_grant(actor, update.role):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"A {actor.role.value} cannot make someone {update.role.value}",
+            )
+        _ensure_another_owner(db, target)
+        target.role = update.role
+
+    if update.status is not None and update.status != target.status:
+        if update.status == OrgMemberStatus.INVITED:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Status must be active or suspended")
+        if update.status == OrgMemberStatus.SUSPENDED:
+            _ensure_another_owner(db, target)
+        target.status = update.status
+
+    db.commit()
+    db.refresh(target)
+    logger.info(f"Member {target.id} updated by {current_user.email}: role={target.role.value} status={target.status.value}")
+    user = db.query(User).filter(User.id == target.user_id).first()
+    return _member_response(target, user, current_user.id)
+
+
+@router.delete("/members/{member_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_member(
+    member_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Remove a member from the organization (owners only). Their account is not deleted."""
+    actor = _acting_member(current_user, db, "org:remove_member")
+    target = _target_member(db, actor, member_id)
+    _ensure_another_owner(db, target)
+    db.delete(target)
+    db.commit()
+    logger.info(f"Member {member_id} removed from org {actor.org_id} by {current_user.email}")
+
+
+@router.post("/invitations", response_model=InvitationResponse, status_code=status.HTTP_201_CREATED)
+def invite_member(
+    body: InvitationCreate,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Invite someone by email. Inviting an address that already has a pending
+    invitation renews it (new link, new expiry, possibly a new role).
+    """
+    actor = _acting_member(current_user, db, "org:invite")
+    if body.role == UserRole.OWNER or not _may_grant(actor, body.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"A {actor.role.value} cannot invite someone as {body.role.value}",
+        )
+
+    email = body.email.strip().lower()
+    already_member = db.query(OrgMember).join(User, OrgMember.user_id == User.id).filter(
+        OrgMember.org_id == actor.org_id,
+        func.lower(User.email) == email,
+    ).first()
+    if already_member:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This person is already a member")
+
+    invitation = db.query(OrgMember).filter(
+        OrgMember.org_id == actor.org_id,
+        OrgMember.status == OrgMemberStatus.INVITED,
+        func.lower(OrgMember.invited_email) == email,
+    ).first()
+    if invitation is None:
+        # A new seat: the plan's team size (and trial state) applies
+        enforce_limit(db, actor.org_id, "team_members")
+        invitation = OrgMember(org_id=actor.org_id, status=OrgMemberStatus.INVITED, invited_email=email)
+        db.add(invitation)
+
+    token = secrets.token_urlsafe(32)
+    invitation.role = body.role
+    invitation.invite_token = _hash_token(token)
+    invitation.invite_expires_at = datetime.now(timezone.utc) + timedelta(days=INVITE_VALID_DAYS)
+    db.commit()
+    db.refresh(invitation)
+
+    organization = db.query(Organization).filter(Organization.id == actor.org_id).first()
+    logger.info(f"Invitation to org {actor.org_id} as {body.role.value} created by {current_user.email}")
+    if settings.DEBUG and settings.ENVIRONMENT == "development":
+        logger.info(f"[DEV] Invitation link: {settings.FRONTEND_URL}/auth/accept-invite?token={token}")
+    background_tasks.add_task(
+        send_invitation_email, email, token, organization.name,
+        current_user.name or current_user.email, body.role.value,
+    )
+    return _invitation_response(invitation)
+
+
+@router.get("/invitations", response_model=List[InvitationResponse])
+def list_invitations(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Pending invitations of the caller's organization."""
+    actor = _acting_member(current_user, db, "org:invite")
+    invitations = db.query(OrgMember).filter(
+        OrgMember.org_id == actor.org_id,
+        OrgMember.status == OrgMemberStatus.INVITED,
+    ).order_by(OrgMember.created_at.desc()).all()
+    return [_invitation_response(i) for i in invitations]
+
+
+@router.delete("/invitations/{invitation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_invitation(
+    invitation_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Revoke a pending invitation; its link stops working."""
+    actor = _acting_member(current_user, db, "org:invite")
+    invitation = db.query(OrgMember).filter(
+        OrgMember.id == invitation_id,
+        OrgMember.org_id == actor.org_id,
+        OrgMember.status == OrgMemberStatus.INVITED,
+    ).first()
+    if not invitation:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitation not found")
+    db.delete(invitation)
+    db.commit()
+
+
+def _valid_invitation(db: Session, token: str) -> OrgMember:
+    invitation = db.query(OrgMember).filter(
+        OrgMember.invite_token == _hash_token(token),
+        OrgMember.status == OrgMemberStatus.INVITED,
+    ).first()
+    if (
+        not invitation
+        or not invitation.invite_expires_at
+        or invitation.invite_expires_at < datetime.now(timezone.utc)
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired invitation")
+    return invitation
+
+
+@router.get("/invitations/lookup")
+@limiter.limit(f"{settings.RATE_LIMIT_AUTH_PER_MINUTE * 4}/minute")
+def lookup_invitation(request: Request, token: str, db: Session = Depends(get_db)):
+    """What an invitation link is for, so the accept page can show it. Public: the token is the proof."""
+    invitation = _valid_invitation(db, token)
+    organization = db.query(Organization).filter(Organization.id == invitation.org_id).first()
+    has_account = db.query(User.id).filter(func.lower(User.email) == invitation.invited_email).first() is not None
+    return {
+        "organization": organization.name,
+        "email": invitation.invited_email,
+        "role": invitation.role.value,
+        "has_account": has_account,
+    }
+
+
+@router.post("/invitations/accept")
+@limiter.limit(f"{settings.RATE_LIMIT_AUTH_PER_MINUTE}/minute")
+def accept_invitation(request: Request, body: InvitationAccept, db: Session = Depends(get_db)):
+    """
+    Accept an invitation. Public: the token was emailed to the invited address,
+    so holding it proves control of that address.
+
+    If the address has no account yet, full_name and password create one
+    (without a personal organization). No session is issued: sign in afterwards.
+    """
+    invitation = _valid_invitation(db, body.token)
+    user = db.query(User).filter(func.lower(User.email) == invitation.invited_email).first()
+    created = user is None
+
+    if created:
+        if not body.full_name or not body.password:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="full_name and password are required to create your account",
+            )
+        user = User(
+            email=invitation.invited_email,
+            password_hash=get_password_hash(body.password),
+            name=body.full_name.strip(),
+            is_active=True,
+            email_verified=True,  # the invitation link reached this address
+        )
+        db.add(user)
+        db.flush()
+    elif not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired invitation")
+
+    invitation.user_id = user.id
+    invitation.status = OrgMemberStatus.ACTIVE
+    invitation.invite_token = None
+    invitation.invite_expires_at = None
+    db.commit()
+
+    organization = db.query(Organization).filter(Organization.id == invitation.org_id).first()
+    logger.info(f"Invitation accepted: {user.email} joined org {invitation.org_id} as {invitation.role.value}")
+    return {
+        "message": "Invitation accepted. Sign in to continue.",
+        "email": user.email,
+        "organization": organization.name,
+        "organization_id": str(invitation.org_id),
+        "role": invitation.role.value,
+        "account_created": created,
+    }

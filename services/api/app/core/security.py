@@ -159,6 +159,8 @@ async def get_current_user(
             detail="Inactive user",
         )
 
+    # The organization this token was issued for (see app.core.org.get_current_membership)
+    user.token_org_id = payload.get("org_id")
     return user
 
 

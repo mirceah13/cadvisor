@@ -412,7 +412,7 @@ function NewSubmissionPageInner() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 p-8 pt-6 container max-w-2xl">
+      <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
           title="New Submission"
           description="Upload architectural plans for compliance analysis"
@@ -534,11 +534,12 @@ function NewSubmissionPageInner() {
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Button
                     type="submit"
                     disabled={loading || uploading || !formData.name}
-                    className="flex-1"
+                    size="lg"
+                    className="sm:flex-1"
                   >
                     {loading || uploading ? (
                       <>
@@ -569,7 +570,7 @@ function NewSubmissionPageInner() {
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   {allFilesProcessed ? (
-                    <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    <CheckCircle2 className="h-5 w-5 text-success" />
                   ) : (
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   )}
@@ -588,7 +589,7 @@ function NewSubmissionPageInner() {
                     const elapsedDisplay = elapsedSeconds > 0 ? `${elapsedSeconds}s` : '0s'
                     
                     return (
-                      <div key={index} className="rounded-lg border p-4 space-y-3">
+                      <div key={index} className="brick brick-thin rounded-md bg-card p-4 space-y-3">
                         <div className="flex items-start gap-3">
                           <FileText className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
                           <div className="flex-1 min-w-0 space-y-2">
@@ -605,7 +606,7 @@ function NewSubmissionPageInner() {
                                   </div>
                                 )}
                                 {file.status === 'stuck' && (
-                                  <div className="flex items-center gap-1.5 text-xs text-amber-600">
+                                  <div className="flex items-center gap-1.5 text-xs text-warning">
                                     <AlertCircle className="h-3 w-3" />
                                     {elapsedDisplay}
                                   </div>
@@ -615,10 +616,10 @@ function NewSubmissionPageInner() {
                                     <Loader2 className="h-4 w-4 animate-spin text-primary" />
                                   )}
                                   {file.status === 'stuck' && (
-                                    <AlertCircle className="h-4 w-4 text-amber-500" />
+                                    <AlertCircle className="h-4 w-4 text-warning" />
                                   )}
                                   {file.status === 'completed' && (
-                                    <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                    <CheckCircle2 className="h-4 w-4 text-success" />
                                   )}
                                   {file.status === 'failed' && (
                                     <AlertCircle className="h-4 w-4 text-destructive" />
@@ -639,8 +640,8 @@ function NewSubmissionPageInner() {
                             
                             {file.status === 'parsing' && (
                               <div className="space-y-2">
-                                <div className="h-1 flex-1 bg-muted rounded-full overflow-hidden">
-                                  <div className="h-full bg-primary rounded-full animate-indeterminate" />
+                                <div className="h-2 flex-1 bg-muted rounded-[2px] border border-border overflow-hidden">
+                                  <div className="brick-seams h-full bg-plate rounded-[1px] animate-indeterminate" />
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                   {file.parsingStage || 'Processing file...'}
@@ -652,9 +653,9 @@ function NewSubmissionPageInner() {
                             {file.status === 'stuck' && (
                               <div className="space-y-3">
                                 <div className="flex items-start gap-2">
-                                  <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+                                  <AlertCircle className="h-4 w-4 text-warning flex-shrink-0 mt-0.5" />
                                   <div className="flex-1">
-                                    <p className="text-sm text-amber-700 dark:text-amber-400 font-medium">
+                                    <p className="text-sm text-warning font-medium">
                                       {file.parsingStage || 'Processing appears stuck'}
                                     </p>
                                     <p className="text-xs text-muted-foreground mt-1">
@@ -666,7 +667,7 @@ function NewSubmissionPageInner() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => retryFileProcessing(file.id)}
-                                  className="w-full border-amber-500 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950"
+                                  className="w-full border-warning/40 text-warning hover:bg-warning/10  "
                                 >
                                   <RefreshCw className="h-3 w-3 mr-2" />
                                   Retry Processing
@@ -676,7 +677,7 @@ function NewSubmissionPageInner() {
                             
                             {/* Completion Status */}
                             {file.status === 'completed' && file.metadata && (
-                              <p className="text-xs text-green-600 font-medium">
+                              <p className="text-xs text-success font-medium">
                                 ✓ {file.metadata.processing_status === 'partial' 
                                   ? 'Parsed with warnings' 
                                   : 'Successfully parsed'}

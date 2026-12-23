@@ -97,15 +97,15 @@ export default function SecurityPage() {
   }
 
   const getPasswordStrengthColor = () => {
-    if (passwordStrength.score < 2) return 'bg-red-500'
-    if (passwordStrength.score < 4) return 'bg-yellow-500'
-    return 'bg-green-500'
+    if (passwordStrength.score < 2) return 'bg-destructive'
+    if (passwordStrength.score < 4) return 'bg-chart-5'
+    return 'bg-success'
   }
 
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-2xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
           title="Security Settings"
           description="Update your password and security preferences"
@@ -115,7 +115,7 @@ export default function SecurityPage() {
           <h2 className="text-base font-semibold mb-6">Change Password</h2>
 
           {success && (
-            <p className="mb-4 text-sm text-green-600">
+            <p className="mb-4 text-sm text-success">
               Password changed successfully! Redirecting...
             </p>
           )}
@@ -135,7 +135,7 @@ export default function SecurityPage() {
                 required
                 value={formData.currentPassword}
                 onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
-                className="w-full rounded-md border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                className="field"
               />
             </div>
 
@@ -149,7 +149,7 @@ export default function SecurityPage() {
                 required
                 value={formData.newPassword}
                 onChange={(e) => handlePasswordChange(e.target.value)}
-                className="w-full rounded-md border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                className="field"
               />
               {formData.newPassword && (
                 <div className="mt-2">
@@ -178,7 +178,7 @@ export default function SecurityPage() {
                 required
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                className="w-full rounded-md border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                className="field"
               />
               {formData.confirmPassword && formData.newPassword !== formData.confirmPassword && (
                 <p className="mt-1 text-xs text-destructive">Passwords do not match</p>

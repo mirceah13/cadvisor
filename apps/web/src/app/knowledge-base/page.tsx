@@ -61,7 +61,7 @@ export default function KnowledgeBasePage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title="Knowledge Base"
           description="Manage compliance documents and standards for AI analysis"
@@ -104,7 +104,7 @@ export default function KnowledgeBasePage() {
             ))}
           </div>
         ) : filteredSources.length === 0 && searchQuery === '' ? (
-          <div className="rounded-md border border-dashed p-12 text-center">
+          <div className="well p-12">
             <BookOpen className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">No documents yet</h3>
             <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto">
@@ -118,7 +118,7 @@ export default function KnowledgeBasePage() {
             </Button>
           </div>
         ) : filteredSources.length === 0 ? (
-          <div className="rounded-md border border-dashed p-12 text-center">
+          <div className="well p-12">
             <Search className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">No results found</h3>
             <p className="text-sm text-muted-foreground">

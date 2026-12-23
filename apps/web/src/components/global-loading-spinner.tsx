@@ -2,7 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { BrickLoader } from '@/components/brick-loader'
 
 function GlobalLoadingSpinnerInner() {
   const [isLoading, setIsLoading] = useState(false)
@@ -30,21 +30,8 @@ function GlobalLoadingSpinnerInner() {
   if (!isLoading) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-      <div className="relative">
-        {/* Outer spinning circle */}
-        <div className="h-20 w-20 rounded-full border-4 border-primary/20 animate-pulse" />
-        
-        {/* Main spinner */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Loader2 className="h-12 w-12 text-primary animate-spin" />
-        </div>
-        
-        {/* Inner pulsing dot */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="h-3 w-3 rounded-full bg-primary animate-ping" />
-        </div>
-      </div>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/85 animate-in fade-in duration-150">
+      <BrickLoader size="lg" />
     </div>
   )
 }

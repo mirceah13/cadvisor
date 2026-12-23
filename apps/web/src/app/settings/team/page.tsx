@@ -191,12 +191,12 @@ export default function TeamPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-4xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader title="Team" description="Who is in your organization and what they can do" />
 
         {loadError && (
-          <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3">
-            <p className="text-sm text-destructive">{loadError}</p>
+          <div role="alert" className="notice border-destructive/40 bg-destructive/10 text-destructive">
+            {loadError}
           </div>
         )}
 
@@ -260,7 +260,7 @@ export default function TeamPage() {
                     {m.email} · joined {format(new Date(m.joined_at), 'PP')}
                   </p>
                 </div>
-                {m.status === 'suspended' && <Badge variant="destructive">Suspended</Badge>}
+                {m.status === 'suspended' && <Badge variant="destructive" className="self-start sm:self-auto">Suspended</Badge>}
                 {mayEdit(m) ? (
                   <div className="flex items-center gap-2">
                     <Select
@@ -306,7 +306,7 @@ export default function TeamPage() {
                     )}
                   </div>
                 ) : (
-                  <Badge variant="secondary">{roleName(m.role)}</Badge>
+                  <Badge variant="secondary" className="self-start sm:self-auto">{roleName(m.role)}</Badge>
                 )}
               </div>
             ))}
@@ -332,7 +332,7 @@ export default function TeamPage() {
                         ` · ${inv.expired ? 'expired' : 'expires'} ${format(new Date(inv.expires_at), 'PP')}`}
                     </p>
                   </div>
-                  {inv.expired && <Badge variant="destructive">Expired</Badge>}
+                  {inv.expired && <Badge variant="destructive" className="self-start sm:self-auto">Expired</Badge>}
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" disabled={busy === inv.id} onClick={() => resend(inv)}>
                       <RefreshCw className="mr-2 h-3.5 w-3.5" />

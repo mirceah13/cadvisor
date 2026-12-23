@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { AuthShell } from '@/components/auth-shell'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
@@ -100,28 +100,27 @@ export default function SignupPage() {
   }
 
   const getPasswordStrengthColor = () => {
-    if (passwordStrength.score < 2) return 'bg-red-500'
-    if (passwordStrength.score < 4) return 'bg-yellow-500'
-    return 'bg-green-500'
+    if (passwordStrength.score < 2) return 'bg-destructive'
+    if (passwordStrength.score < 4) return 'bg-chart-5'
+    return 'bg-success'
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-md space-y-8 p-8">
+    <AuthShell>
         <div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-foreground">
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
             Create your account
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             Already have an account?{' '}
-            <LoadingLink href="/auth/login" className="font-medium text-primary hover:text-primary/80 transition-colors">
+            <LoadingLink href="/auth/login" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
               Sign in
             </LoadingLink>
           </p>
         </div>
 
         {error && (
-          <div className="rounded-md bg-destructive/10 border border-destructive/20 p-4">
+          <div className="notice border-destructive/40 bg-destructive/10">
             <p className="text-sm text-destructive">{error}</p>
           </div>
         )}
@@ -139,7 +138,7 @@ export default function SignupPage() {
                 required
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="mt-1 field"
                 placeholder="John Doe"
               />
             </div>
@@ -156,7 +155,7 @@ export default function SignupPage() {
                 required
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="mt-1 field"
                 placeholder="you@example.com"
               />
             </div>
@@ -172,7 +171,7 @@ export default function SignupPage() {
                 required
                 value={formData.organizationName}
                 onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="mt-1 field"
                 placeholder="Your Company"
               />
             </div>
@@ -189,7 +188,7 @@ export default function SignupPage() {
                 required
                 value={formData.password}
                 onChange={(e) => handlePasswordChange(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="mt-1 field"
                 placeholder="••••••••"
               />
               {formData.password && (
@@ -221,7 +220,7 @@ export default function SignupPage() {
                 required
                 value={formData.confirmPassword}
                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="mt-1 field"
                 placeholder="••••••••"
               />
               {formData.confirmPassword && formData.password !== formData.confirmPassword && (
@@ -236,7 +235,7 @@ export default function SignupPage() {
                 type="checkbox"
                 checked={formData.acceptTerms}
                 onChange={(e) => setFormData({ ...formData, acceptTerms: e.target.checked })}
-                className="mt-1 h-4 w-4 rounded border-input text-primary focus:ring-primary/20"
+                className="mt-1 h-4 w-4 rounded-[3px] border-input"
               />
               <label htmlFor="acceptTerms" className="ml-2 block text-sm text-foreground">
                 I agree to the{' '}
@@ -266,18 +265,17 @@ export default function SignupPage() {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-background px-2 text-muted-foreground">Or sign up with</span>
+              <span className="bg-card px-2 text-muted-foreground">Or sign up with</span>
             </div>
           </div>
 
           <div className="mt-6">
             <p className="text-center text-sm text-muted-foreground">
-              Use the <LoadingLink href="/auth/login" className="font-medium text-primary hover:text-primary/80 transition-colors">sign in page</LoadingLink> to register with Google, Apple, or Microsoft
+              Use the <LoadingLink href="/auth/login" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">sign in page</LoadingLink> to register with Google, Apple, or Microsoft
             </p>
           </div>
         </div>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }
 

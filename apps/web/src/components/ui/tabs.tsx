@@ -14,7 +14,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      "inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground",
+      "no-scrollbar inline-flex h-11 max-w-full items-end justify-start gap-1 overflow-x-auto rounded-md border border-tan-deep bg-secondary px-1.5 pb-[7px] pt-2 text-secondary-foreground shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]",
       className
     )}
     {...props}
@@ -29,7 +29,7 @@ const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
+      "relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[4px] border border-transparent px-3 py-1 text-sm font-semibold text-secondary-foreground/75 transition-[transform,background-color,color,box-shadow] duration-100 hover:text-secondary-foreground disabled:pointer-events-none disabled:opacity-50 data-[state=active]:-translate-y-[2px] data-[state=active]:border-edge data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_1px_0_0_hsl(var(--gloss)/var(--gloss-alpha)),0_3px_0_0_hsl(var(--tan-deep))] dark:data-[state=active]:border-input dark:data-[state=active]:shadow-[inset_0_1px_0_0_hsl(var(--gloss)/var(--gloss-alpha)),0_3px_0_0_hsl(var(--edge))]",
       className
     )}
     {...props}
@@ -44,7 +44,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      "mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+      "mt-4 data-[state=active]:animate-snap",
       className
     )}
     {...props}

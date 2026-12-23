@@ -23,7 +23,7 @@ export function FindingSeverityChart({ critical, high, medium, low }: FindingSev
           <CardTitle className="text-sm font-semibold">Finding Distribution</CardTitle>
         </CardHeader>
         <CardContent className="pt-0 text-center py-6">
-          <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-green-500" />
+          <CheckCircle2 className="h-8 w-8 mx-auto mb-2 text-success" />
           <p className="text-sm text-muted-foreground">No findings detected</p>
         </CardContent>
       </Card>
@@ -33,10 +33,10 @@ export function FindingSeverityChart({ critical, high, medium, low }: FindingSev
   const pct = (n: number) => (n / total) * 100
 
   const severities = [
-    { label: 'Critical', key: 'critical', value: critical, bar: 'bg-red-500',    dot: 'bg-red-500',    text: 'text-red-600 dark:text-red-400' },
-    { label: 'High',     key: 'high',     value: high,     bar: 'bg-orange-400', dot: 'bg-orange-400', text: 'text-orange-600 dark:text-orange-400' },
-    { label: 'Medium',   key: 'medium',   value: medium,   bar: 'bg-amber-400',  dot: 'bg-amber-400',  text: 'text-amber-600 dark:text-amber-400' },
-    { label: 'Low',      key: 'low',      value: low,      bar: 'bg-slate-400',  dot: 'bg-slate-400',  text: 'text-slate-600 dark:text-slate-400' },
+    { label: 'Critical', key: 'critical', value: critical, bar: 'bg-destructive',    dot: 'bg-destructive',    text: 'text-destructive ' },
+    { label: 'High',     key: 'high',     value: high,     bar: 'bg-plate', dot: 'bg-plate', text: 'text-plate-deep dark:text-plate ' },
+    { label: 'Medium',   key: 'medium',   value: medium,   bar: 'bg-chart-5',  dot: 'bg-chart-5',  text: 'text-warning ' },
+    { label: 'Low',      key: 'low',      value: low,      bar: 'bg-tan-deep',  dot: 'bg-tan-deep',  text: 'text-muted-foreground ' },
   ]
 
   const navigate = (severity: string) => {
@@ -51,12 +51,12 @@ export function FindingSeverityChart({ critical, high, medium, low }: FindingSev
       </CardHeader>
       <CardContent className="pt-0 space-y-4">
         {/* Segmented bar — clicking a segment navigates to filtered view */}
-        <div className="h-2 w-full rounded-full overflow-hidden bg-muted flex gap-px">
+        <div className="flex h-5 w-full gap-[2px]">
           {severities.map(({ label, key, value, bar }) =>
             value > 0 ? (
               <button
                 key={label}
-                className={`${bar} h-full cursor-pointer hover:opacity-80 transition-opacity`}
+                className={`${bar} h-full min-w-[6px] cursor-pointer rounded-[2px] border border-brown/30 shadow-[inset_0_1px_0_0_hsl(0_0%_100%/0.35),inset_0_-2px_0_0_hsl(20_60%_12%/0.2)] transition-transform duration-100 hover:-translate-y-0.5 active:translate-y-0`}
                 style={{ width: `${pct(value)}%` }}
                 title={`${label}: ${value} — click to filter`}
                 onClick={() => navigate(key)}
@@ -70,7 +70,7 @@ export function FindingSeverityChart({ critical, high, medium, low }: FindingSev
           {severities.map(({ label, key, value, dot, text }) => (
             <button
               key={label}
-              className="w-full flex items-center justify-between rounded-md px-1 py-1 hover:bg-muted transition-colors disabled:pointer-events-none"
+              className="w-full flex items-center justify-between rounded-[4px] px-1.5 py-1 hover:bg-accent transition-colors disabled:pointer-events-none"
               onClick={() => navigate(key)}
               disabled={value === 0}
             >

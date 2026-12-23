@@ -75,13 +75,13 @@ export default function AnalysisDetailPage() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case 'critical':
-        return <XCircle className="h-5 w-5 text-red-600" />
+        return <XCircle className="h-5 w-5 text-destructive" />
       case 'warning':
-        return <AlertTriangle className="h-5 w-5 text-yellow-600" />
+        return <AlertTriangle className="h-5 w-5 text-warning" />
       case 'info':
-        return <Info className="h-5 w-5 text-blue-600" />
+        return <Info className="h-5 w-5 text-info" />
       default:
-        return <CheckCircle2 className="h-5 w-5 text-green-600" />
+        return <CheckCircle2 className="h-5 w-5 text-success" />
     }
   }
 
@@ -102,7 +102,7 @@ export default function AnalysisDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container max-w-7xl">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
           <Skeleton className="h-10 w-64 mb-6" />
           <Skeleton className="h-96" />
         </div>
@@ -114,7 +114,7 @@ export default function AnalysisDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container max-w-7xl">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
           <Card className="border-destructive/30">
             <CardHeader>
               <CardTitle className="text-destructive">Error</CardTitle>
@@ -140,7 +140,7 @@ export default function AnalysisDetailPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -188,7 +188,7 @@ export default function AnalysisDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-red-600">{criticalCount}</div>
+              <div className="text-3xl font-bold text-destructive">{criticalCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
                 Requires immediate attention
               </p>
@@ -202,7 +202,7 @@ export default function AnalysisDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-yellow-600">{warningCount}</div>
+              <div className="text-3xl font-bold text-warning">{warningCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
                 Needs review
               </p>
@@ -216,7 +216,7 @@ export default function AnalysisDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-bold text-blue-600">{infoCount}</div>
+              <div className="text-3xl font-bold text-info">{infoCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
                 For reference
               </p>
@@ -309,9 +309,9 @@ export default function AnalysisDetailPage() {
             )}
 
             {warningCount > 0 && (
-              <Card className="mb-6 border-yellow-200">
+              <Card className="mb-6 border-warning/40">
                 <CardHeader>
-                  <CardTitle className="text-yellow-600 flex items-center gap-2">
+                  <CardTitle className="text-warning flex items-center gap-2">
                     <AlertTriangle className="h-5 w-5" />
                     Warnings ({warningCount})
                   </CardTitle>
@@ -350,7 +350,7 @@ export default function AnalysisDetailPage() {
             {infoCount > 0 && (
               <Card className="mb-6">
                 <CardHeader>
-                  <CardTitle className="text-blue-600 flex items-center gap-2">
+                  <CardTitle className="text-info flex items-center gap-2">
                     <Info className="h-5 w-5" />
                     Informational ({infoCount})
                   </CardTitle>
@@ -384,7 +384,7 @@ export default function AnalysisDetailPage() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center py-12">
-                <CheckCircle2 className="mx-auto h-12 w-12 text-green-600 mb-4" />
+                <CheckCircle2 className="mx-auto h-12 w-12 text-success mb-4" />
                 <h3 className="text-lg font-semibold mb-2">No Issues Found</h3>
                 <p className="text-muted-foreground">
                   {analysisRun.status === 'completed' 

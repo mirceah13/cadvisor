@@ -1,12 +1,13 @@
 'use client'
 
+import { BrickLoader } from '@/components/brick-loader'
 import { useEffect, useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useLoadingRouter } from '@/hooks/use-loading-router'
 import Link from 'next/link'
 import axios from 'axios'
-import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { AuthShell } from '@/components/auth-shell'
 
 function VerifyEmailContent() {
   const router = useLoadingRouter()
@@ -41,7 +42,7 @@ function VerifyEmailContent() {
   if (status === 'verifying') {
     return (
       <div className="text-center space-y-3">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <BrickLoader className="mx-auto flex" />
         <p className="text-sm text-muted-foreground">Verifying your email…</p>
       </div>
     )
@@ -75,10 +76,9 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md space-y-8 p-8">
+    <AuthShell>
         <div>
-          <h2 className="text-center text-3xl font-bold tracking-tight text-foreground">Verify your email</h2>
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">Verify your email</h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             We&apos;re confirming your email address.
           </p>
@@ -86,7 +86,6 @@ export default function VerifyEmailPage() {
         <Suspense fallback={null}>
           <VerifyEmailContent />
         </Suspense>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }

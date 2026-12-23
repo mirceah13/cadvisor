@@ -5,25 +5,28 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow hover:bg-primary/90",
+          "brick brick-press [--lip-color:var(--primary-lip)] bg-primary-deep text-primary-foreground",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+          "brick brick-press [--lip-color:var(--destructive-lip)] bg-destructive text-destructive-foreground",
         outline:
-          "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
+          "brick brick-press bg-card text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+          "brick brick-press [--lip-color:var(--tan-deep)] bg-secondary text-secondary-foreground",
+        ghost:
+          "border border-transparent transition-colors hover:border-border hover:bg-accent hover:text-accent-foreground active:translate-y-px",
+        plate:
+          "brick brick-press [--lip-color:var(--plate-deep)] bg-plate text-plate-foreground",
+        link: "text-primary-deep underline-offset-4 hover:underline dark:text-primary",
       },
       size: {
         default: "h-9 px-4 py-2",
         sm: "h-8 rounded-md px-3 text-xs",
-        lg: "h-10 rounded-md px-8",
+        lg: "h-11 max-w-full rounded-md px-5 text-[0.9375rem] sm:px-7 sm:text-base [--lip:4px]",
         icon: "h-9 w-9",
       },
     },

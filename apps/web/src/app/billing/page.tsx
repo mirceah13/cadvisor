@@ -99,15 +99,15 @@ export default function BillingPage() {
 
   const getUsageColor = (percentage: number) => {
     if (percentage >= 90) return 'bg-destructive'
-    if (percentage >= 70) return 'bg-yellow-500'
-    return 'bg-primary'
+    if (percentage >= 70) return 'bg-chart-5'
+    return 'bg-plate'
   }
 
   if (loading) {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <div className="animate-pulse space-y-4">
             <div className="h-8 bg-muted rounded w-1/3"></div>
             <div className="h-32 bg-muted rounded"></div>
@@ -120,7 +120,7 @@ export default function BillingPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-4xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
           title="Billing & Subscription"
           description="Manage your subscription and monitor usage"
@@ -128,7 +128,7 @@ export default function BillingPage() {
 
         {/* Current Plan */}
         <Card className="p-6">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <h3 className="text-xl font-semibold">Current Plan</h3>
@@ -186,9 +186,9 @@ export default function BillingPage() {
                     {usage?.projects_used || 0} / {subscription?.limits?.projects || 0}
                   </span>
                 </div>
-                <div className="w-full bg-muted rounded-full h-2">
+                <div className="h-3 w-full overflow-hidden rounded-[3px] border border-input bg-muted shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]">
                   <div
-                    className={`h-2 rounded-full transition-all ${getUsageColor(
+                    className={`brick-seams h-full rounded-[1px] transition-all ${getUsageColor(
                       getUsagePercentage(
                         usage?.projects_used || 0,
                         subscription?.limits?.projects || 1
@@ -213,9 +213,9 @@ export default function BillingPage() {
                     {subscription?.limits?.submissions_per_month || 0}
                   </span>
                 </div>
-                <div className="w-full bg-muted rounded-full h-2">
+                <div className="h-3 w-full overflow-hidden rounded-[3px] border border-input bg-muted shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]">
                   <div
-                    className={`h-2 rounded-full transition-all ${getUsageColor(
+                    className={`brick-seams h-full rounded-[1px] transition-all ${getUsageColor(
                       getUsagePercentage(
                         usage?.submissions_this_month || 0,
                         subscription?.limits?.submissions_per_month || 1
@@ -240,9 +240,9 @@ export default function BillingPage() {
                     {subscription?.limits?.storage_gb || 0} GB
                   </span>
                 </div>
-                <div className="w-full bg-muted rounded-full h-2">
+                <div className="h-3 w-full overflow-hidden rounded-[3px] border border-input bg-muted shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]">
                   <div
-                    className={`h-2 rounded-full transition-all ${getUsageColor(
+                    className={`brick-seams h-full rounded-[1px] transition-all ${getUsageColor(
                       getUsagePercentage(
                         usage?.storage_used_gb || 0,
                         subscription?.limits?.storage_gb || 1

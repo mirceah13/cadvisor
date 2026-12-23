@@ -2,29 +2,62 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * CADVisor "Brickwork" design system
+ * ----------------------------------
+ * Surfaces are moulded pieces: hard edges, a small radius, a darker lip
+ * underneath for thickness and a thin gloss line on top. Pieces meet at seams
+ * (1px borders), never at soft shadows. The signature pairing is a tan piece
+ * sitting on a saturated orange plate. See docs/design-system.md.
+ */
+
 @layer base {
   :root {
-    /* Anthropic-inspired warm minimal palette */
-    --background: 30 20% 96%;          /* #F5F2EE warm cream */
-    --foreground: 20 6% 11%;           /* #1C1917 warm near-black */
-    --card: 0 0% 100%;                 /* pure white cards */
-    --card-foreground: 20 6% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 20 6% 11%;
+    /* Core palette: cream, terracotta and warm neutrals (unchanged family) */
+    --background: 36 36% 93%;          /* cream baseplate */
+    --foreground: 20 16% 12%;          /* warm near-black */
+    --card: 42 52% 97%;                /* ivory piece */
+    --card-foreground: 20 16% 12%;
+    --popover: 42 52% 97%;
+    --popover-foreground: 20 16% 12%;
     --primary: 18 55% 52%;             /* #C96442 terracotta */
-    --primary-foreground: 0 0% 98%;
-    --secondary: 30 15% 92%;           /* warm stone tint */
-    --secondary-foreground: 20 6% 25%;
-    --muted: 30 14% 91%;               /* #EDE9E3 warm muted */
-    --muted-foreground: 25 5% 47%;     /* #78716C warm stone */
-    --accent: 30 20% 93%;              /* very light warm */
-    --accent-foreground: 20 6% 20%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 30 14% 87%;              /* #E8E3DC warm border */
-    --input: 30 14% 87%;
-    --ring: 18 55% 52%;
-    --radius: 0.5rem;                  /* precise, less bubbly */
+    --primary-deep: 16 64% 44%;        /* terracotta for text-bearing faces */
+    --primary-lip: 16 60% 30%;
+    --primary-text: 16 66% 38%;        /* terracotta for links and small text */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 41 52% 84%;           /* tan brick */
+    --secondary-foreground: 24 32% 18%;
+    --muted: 38 30% 88%;
+    --muted-foreground: 25 12% 36%;
+    --accent: 40 48% 86%;
+    --accent-foreground: 24 32% 16%;
+    --destructive: 4 68% 46%;
+    --destructive-lip: 4 70% 30%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 36 26% 78%;              /* seam */
+    --input: 36 24% 68%;
+    --ring: 24 96% 48%;
+    --radius: 0.3125rem;               /* moulded, not bubbly */
+
+    /* Brick extensions: orange plate, tan, brown */
+    --plate: 24 96% 53%;               /* saturated orange plate */
+    --plate-deep: 20 92% 40%;
+    --plate-foreground: 20 55% 10%;
+    --tan: 41 55% 80%;
+    --tan-deep: 37 36% 62%;
+    --brown: 24 32% 22%;
+    --brown-foreground: 40 45% 90%;
+    --edge: 36 28% 70%;                /* lip under ivory/tan pieces */
+    --gloss: 0 0% 100%;
+    --gloss-alpha: 0.55;
+    --stud-light: 0 0% 100% / 0.5;
+    --stud-shade: 30 30% 40% / 0.13;
+
+    /* Status */
+    --success: 152 48% 30%;
+    --warning: 32 88% 34%;
+    --info: 200 50% 36%;
+
     --chart-1: 18 55% 52%;             /* terracotta */
     --chart-2: 25 80% 55%;             /* amber */
     --chart-3: 152 45% 42%;            /* muted green */
@@ -33,25 +66,47 @@
   }
 
   .dark {
-    --background: 20 8% 11%;           /* #1C1917 warm dark */
-    --foreground: 30 15% 92%;          /* warm off-white */
-    --card: 20 8% 14%;                 /* #28231E slightly lighter */
-    --card-foreground: 30 15% 92%;
-    --popover: 20 8% 14%;
-    --popover-foreground: 30 15% 92%;
-    --primary: 18 60% 60%;             /* lighter terracotta in dark */
-    --primary-foreground: 0 0% 98%;
-    --secondary: 20 6% 19%;
-    --secondary-foreground: 30 15% 88%;
-    --muted: 20 6% 18%;
-    --muted-foreground: 30 8% 58%;
-    --accent: 20 8% 20%;
-    --accent-foreground: 30 15% 88%;
-    --destructive: 0 62% 40%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 20 6% 22%;
-    --input: 20 6% 22%;
-    --ring: 18 60% 60%;
+    --background: 22 14% 9%;
+    --foreground: 38 32% 90%;
+    --card: 24 14% 14%;
+    --card-foreground: 38 32% 90%;
+    --popover: 24 14% 15%;
+    --popover-foreground: 38 32% 90%;
+    --primary: 18 62% 60%;
+    --primary-deep: 16 62% 46%;
+    --primary-lip: 16 58% 26%;
+    --primary-text: 18 72% 68%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 30 18% 24%;
+    --secondary-foreground: 40 40% 88%;
+    --muted: 24 10% 18%;
+    --muted-foreground: 34 16% 68%;
+    --accent: 28 18% 22%;
+    --accent-foreground: 40 40% 90%;
+    --destructive: 2 66% 52%;
+    --destructive-lip: 2 66% 30%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 26 12% 25%;
+    --input: 28 12% 34%;
+    --ring: 26 96% 58%;
+
+    --plate: 24 94% 53%;
+    --plate-deep: 20 90% 36%;
+    --plate-foreground: 20 55% 9%;
+    --tan: 40 42% 74%;
+    --tan-deep: 36 26% 46%;
+    --brown: 24 26% 20%;
+    --brown-foreground: 40 45% 90%;
+    --edge: 22 18% 5%;
+    --gloss: 40 60% 90%;
+    --gloss-alpha: 0.09;
+    --stud-light: 40 50% 90% / 0.05;
+    --stud-shade: 0 0% 0% / 0.35;
+
+    --success: 152 48% 58%;
+    --warning: 40 90% 62%;
+    --info: 200 62% 68%;
+
     --chart-1: 18 60% 62%;
     --chart-2: 25 80% 62%;
     --chart-3: 152 40% 52%;
@@ -64,17 +119,226 @@
   * {
     @apply border-border;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+    /* Baseplate: faint embossed studs on a 24px grid */
+    background-image:
+      radial-gradient(circle at 12px 11.25px, hsl(var(--stud-light)) 0 4.5px, transparent 5px),
+      radial-gradient(circle at 12px 12.75px, hsl(var(--stud-shade)) 0 4.5px, transparent 5px);
+    background-size: 24px 24px;
   }
-  h1, h2, h3, h4, h5, h6 {
+  h1, h2, h3 {
+    font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+  h4, h5, h6 {
     letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: hsl(var(--plate) / 0.35);
+  }
+  /* One focus language everywhere: a hard orange outline, like a clipped-on frame */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: hsl(var(--primary-deep));
+  }
+}
+
+@layer components {
+  /* ── Brick: a moulded piece ─────────────────────────────────────────────
+     Set the face with a bg-* utility; --lip-color paints the border and the
+     thickness underneath, --lip sets how thick the piece is. */
+  .brick {
+    --lip: 3px;
+    --lip-color: var(--edge);
+    border: 1px solid hsl(var(--lip-color));
+    border-radius: var(--radius);
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--gloss) / var(--gloss-alpha)),
+      0 var(--lip) 0 0 hsl(var(--lip-color));
+  }
+  .brick-flat { --lip: 0px; }
+  .brick-thin { --lip: 2px; }
+  .brick-thick { --lip: 5px; }
+
+  /* Sits on the orange plate: the photo's tan-on-orange pairing */
+  .on-plate {
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--gloss) / var(--gloss-alpha)),
+      0 6px 0 0 hsl(var(--plate)),
+      0 7px 0 0 hsl(var(--plate-deep)),
+      0 10px 0 0 hsl(var(--plate-deep));
+  }
+
+  /* Pressable piece: lifts a hair on hover, pushes down onto its lip on click */
+  .brick-press {
+    transition:
+      transform 90ms cubic-bezier(0.3, 0.7, 0.4, 1),
+      box-shadow 90ms cubic-bezier(0.3, 0.7, 0.4, 1),
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+  .brick-press:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--gloss) / var(--gloss-alpha)),
+      0 calc(var(--lip) + 1px) 0 0 hsl(var(--lip-color));
+  }
+  .brick-press:active,
+  .brick-press[data-state='open'] {
+    transform: translateY(var(--lip));
+    box-shadow:
+      inset 0 1px 0 0 hsl(var(--gloss) / var(--gloss-alpha)),
+      0 0 0 0 hsl(var(--lip-color));
+  }
+
+  /* Front-view studs along the top edge. Needs a positioned parent.
+     --stud-count sets how many, --stud-inset where the row starts. */
+  .studs::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: var(--stud-inset, 12px);
+    width: calc(var(--stud-count, 2) * 22px - 8px);
+    max-width: calc(100% - 2 * var(--stud-inset, 12px));
+    height: 5px;
+    background: hsl(var(--stud-color, var(--lip-color, var(--edge))));
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='5'%3E%3Cpath d='M0 5V2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3z'/%3E%3C/svg%3E") left bottom / 22px 5px repeat-x;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='5'%3E%3Cpath d='M0 5V2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3z'/%3E%3C/svg%3E") left bottom / 22px 5px repeat-x;
+    pointer-events: none;
+  }
+
+  /* Top-view studs: an embossed baseplate texture for plates and wells */
+  .baseplate {
+    background-image:
+      radial-gradient(circle at 10px 9.25px, hsl(var(--stud-light)) 0 4px, transparent 4.5px),
+      radial-gradient(circle at 10px 10.75px, hsl(var(--stud-shade)) 0 4px, transparent 4.5px);
+    background-size: 20px 20px;
+  }
+  .baseplate-strong {
+    background-image:
+      radial-gradient(circle at 12px 11px, hsl(0 0% 100% / 0.28) 0 5.5px, transparent 6px),
+      radial-gradient(circle at 12px 13px, hsl(20 80% 20% / 0.28) 0 5.5px, transparent 6px);
+    background-size: 24px 24px;
+  }
+
+  /* A recessed slot (inputs, tracks): the opposite of a brick */
+  .slot {
+    border: 1px solid hsl(var(--input));
+    border-radius: var(--radius);
+    background-color: hsl(var(--card));
+    box-shadow: inset 0 2px 0 0 hsl(var(--stud-shade));
+  }
+
+  /* A course of small bricks used as a section rule */
+  .course {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    height: 6px;
+  }
+  .course > i {
+    display: block;
+    border-radius: 1.5px;
+  }
+
+  /* Dense tables read as stacked plates with seams */
+  .brick-table th {
+    @apply bg-secondary/70 text-secondary-foreground text-xs font-semibold uppercase tracking-wide;
+  }
+  .brick-table tr {
+    @apply border-b border-border;
   }
 }
 
 @layer utilities {
-  /* Loading shimmer for skeletons */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Snap: a piece dropped from just above, seating with a tiny rebound */
+  @keyframes brick-snap {
+    0%   { opacity: 0; transform: translateY(-12px); }
+    55%  { opacity: 1; transform: translateY(2px); }
+    78%  { transform: translateY(-1px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+  .animate-snap {
+    animation: brick-snap 340ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+
+  /* Assemble: direct children snap in one after another, bottom course first */
+  .assemble > * {
+    animation: brick-snap 340ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+  .assemble > *:nth-child(1) { animation-delay: 0ms; }
+  .assemble > *:nth-child(2) { animation-delay: 50ms; }
+  .assemble > *:nth-child(3) { animation-delay: 100ms; }
+  .assemble > *:nth-child(4) { animation-delay: 150ms; }
+  .assemble > *:nth-child(5) { animation-delay: 200ms; }
+  .assemble > *:nth-child(6) { animation-delay: 250ms; }
+  .assemble > *:nth-child(7) { animation-delay: 300ms; }
+  .assemble > *:nth-child(n + 8) { animation-delay: 350ms; }
+
+  /* Pop: overlays click into place from slightly small */
+  @keyframes brick-pop {
+    0%   { opacity: 0; transform: translateY(-6px) scale(0.97); }
+    60%  { opacity: 1; transform: translateY(1px) scale(1.005); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .animate-pop {
+    animation: brick-pop 180ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+
+  /* Loader: three pieces drop, hold, lift away, repeat. 100% is the stacked
+     state so reduced-motion users see a finished stack. */
+  @keyframes brick-stack {
+    0%        { opacity: 0; transform: translateY(-18px); }
+    12%       { opacity: 1; transform: translateY(1px); }
+    16%, 100% { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes brick-stack-loop {
+    0%        { opacity: 0; transform: translateY(-18px); }
+    12%       { opacity: 1; transform: translateY(1px); }
+    16%, 78%  { opacity: 1; transform: translateY(0); }
+    90%, 100% { opacity: 0; transform: translateY(-10px); }
+  }
+  .animate-stack {
+    animation: brick-stack-loop 1.5s cubic-bezier(0.2, 0.8, 0.3, 1) infinite backwards;
+  }
+
+  /* Skeleton: a quiet stepped pulse, like a piece being tried for fit */
+  @keyframes brick-fit {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.55; }
+  }
+  .animate-fit {
+    animation: brick-fit 1.4s steps(4, end) infinite;
+  }
+
+  /* Indeterminate progress: a run of bricks travelling along the track */
+  @keyframes indeterminate {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+  }
+  .animate-indeterminate {
+    animation: indeterminate 1.4s steps(14, end) infinite;
+  }
+
   @keyframes shimmer {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(100%); }
@@ -83,14 +347,68 @@
     animation: shimmer 2s infinite;
   }
 
-  /* Indeterminate progress */
-  @keyframes indeterminate {
-    0%   { transform: translateX(-100%) scaleX(0.4); }
-    40%  { transform: translateX(0%)    scaleX(0.4); }
-    60%  { transform: translateX(60%)   scaleX(0.6); }
-    100% { transform: translateX(100%)  scaleX(0.4); }
+  /* Seams between bricks inside a filled bar */
+  .brick-seams {
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent 0 22px,
+      hsl(20 60% 12% / 0.28) 22px 23px,
+      hsl(0 0% 100% / 0.22) 23px 24px
+    );
   }
-  .animate-indeterminate {
-    animation: indeterminate 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-stack {
+    animation-name: brick-stack;
+  }
+  .brick-press:hover,
+  .brick-press:active {
+    transform: none;
+  }
+}
+
+@layer components {
+  /* Raw <input>/<select>/<textarea> that do not go through components/ui */
+  .field {
+    @apply block h-10 w-full px-3 py-2 text-sm text-foreground transition-[border-color,box-shadow] placeholder:text-muted-foreground/80 disabled:cursor-not-allowed disabled:opacity-50;
+    border: 1px solid hsl(var(--input));
+    border-radius: var(--radius);
+    background-color: hsl(var(--card));
+    box-shadow: inset 0 2px 0 0 hsl(var(--stud-shade));
+  }
+  .field:hover {
+    border-color: hsl(var(--tan-deep));
+  }
+  .field:focus-visible {
+    outline: none;
+    border-color: hsl(var(--ring));
+    box-shadow: inset 0 2px 0 0 hsl(var(--stud-shade)), 0 0 0 2px hsl(var(--ring) / 0.35);
+  }
+
+  /* Inline notices: a flat tile with a coloured end-cap */
+  .notice {
+    @apply rounded-md border p-3 text-sm;
+    border-left-width: 6px;
+  }
+}
+
+@layer components {
+  /* Empty states: a bare patch of baseplate waiting for pieces */
+  .well {
+    @apply rounded-md border border-dashed border-tan-deep bg-secondary/30 text-center;
+    background-image:
+      radial-gradient(circle at 10px 9.25px, hsl(var(--stud-light)) 0 4px, transparent 4.5px),
+      radial-gradient(circle at 10px 10.75px, hsl(var(--stud-shade)) 0 4px, transparent 4.5px);
+    background-size: 20px 20px;
   }
 }

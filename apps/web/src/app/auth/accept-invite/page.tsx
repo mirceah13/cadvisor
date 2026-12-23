@@ -5,13 +5,13 @@ import { useSearchParams } from 'next/navigation'
 import { useLoadingRouter } from '@/hooks/use-loading-router'
 import Link from 'next/link'
 import axios from 'axios'
-import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { AuthShell } from '@/components/auth-shell'
 
 const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/organizations/invitations`
 
 const inputClass =
-  'block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm'
+  'field'
 
 interface Invitation {
   organization: string
@@ -113,7 +113,7 @@ function AcceptInviteForm() {
       </div>
 
       {error && (
-        <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3">
+        <div className="notice border-destructive/40 bg-destructive/10">
           <p className="text-sm text-destructive">{error}</p>
         </div>
       )}
@@ -177,16 +177,14 @@ function AcceptInviteForm() {
 
 export default function AcceptInvitePage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md space-y-8 p-8">
+    <AuthShell>
         <div>
-          <h2 className="text-center text-3xl font-bold tracking-tight text-foreground">Join your team</h2>
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">Join your team</h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">Accept your invitation to CADVisor.</p>
         </div>
         <Suspense fallback={null}>
           <AcceptInviteForm />
         </Suspense>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }

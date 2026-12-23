@@ -47,6 +47,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { formatDistanceToNow } from 'date-fns'
+import { EmptyScene } from '@/components/landing/brick-scene'
 
 interface Submission {
   id: string
@@ -1086,6 +1087,7 @@ export default function SubmissionDetailPage() {
                 
                 {files.length === 0 ? (
                   <div className="well p-12">
+                    <EmptyScene />
                     <FileText className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                     <h3 className="text-sm font-semibold mb-1">No files uploaded</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">
@@ -1453,6 +1455,7 @@ export default function SubmissionDetailPage() {
               <Card className="brick-flat border-transparent bg-transparent">
                 <CardContent className="pt-6">
                   <div className="well p-12">
+                    <EmptyScene />
                     <Play className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                     <h3 className="text-sm font-semibold mb-1">Ready to analyze</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">

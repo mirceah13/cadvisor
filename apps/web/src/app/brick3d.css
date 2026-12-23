@@ -1,0 +1,505 @@
+/*
+ * Real 3D brickwork: the landing page scenes and the small scenes used inside the app.
+ * Everything here is CSS transforms on plain elements, no canvas and no library.
+ * The ground is the XY plane and height is Z; the camera looks from the front-right and above.
+ */
+
+/* ---- Stage and camera ------------------------------------------------------ */
+.l3d-stage {
+  --s: 1;
+  --tilt-x: 0deg;
+  --tilt-z: 0deg;
+  position: relative;
+  height: 560px;
+  perspective: 1700px;
+  perspective-origin: 50% 30%;
+}
+.l3d-world {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  transform: scale(var(--s)) rotateX(calc(57deg + var(--tilt-x))) rotateZ(calc(42deg + var(--tilt-z)));
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.l3d-sway,
+.l3d-plate,
+.l3d-pos,
+.l3d-still,
+.l3d-float,
+.l3d-drop,
+.l3d-stud {
+  transform-style: preserve-3d;
+}
+.l3d-sway {
+  animation: l3d-sway 16s ease-in-out infinite;
+}
+.l3d-plate {
+  position: absolute;
+}
+/* hard-edged shadow far below, so the plate reads as floating */
+.l3d-shadow {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(26px, 26px, -90px);
+  background: hsl(var(--brown) / 0.13);
+  border-radius: 6px;
+}
+.dark .l3d-shadow {
+  background: hsl(0 0% 0% / 0.45);
+}
+
+/* ---- A piece --------------------------------------------------------------- */
+.l3d-pos {
+  position: absolute;
+}
+.l3d-still,
+.l3d-float,
+.l3d-drop {
+  position: absolute;
+  inset: 0;
+}
+.l3d-drop {
+  animation: l3d-drop 0.75s cubic-bezier(0.3, 0.9, 0.4, 1) both;
+}
+.l3d-float {
+  animation: l3d-hover 3.4s ease-in-out infinite alternate both;
+}
+.l3d-top,
+.l3d-front,
+.l3d-right {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--c) 62%, #2a1608);
+}
+.l3d-top {
+  inset: 0;
+  transform: translateZ(var(--h));
+  background: var(--c);
+  border-radius: 2px;
+}
+.l3d-front {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--h);
+  transform-origin: bottom;
+  transform: rotateX(-90deg);
+  background: color-mix(in srgb, var(--c) 86%, #2a1608);
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  overflow: hidden;
+}
+.l3d-right {
+  top: 0;
+  right: 0;
+  width: var(--h);
+  height: 100%;
+  transform-origin: right;
+  transform: rotateY(90deg);
+  background: color-mix(in srgb, var(--c) 70%, #2a1608);
+}
+/* studs: a lid and two darker discs below it stand in for the cylinder wall */
+.l3d-stud {
+  position: absolute;
+  width: 17px;
+  height: 17px;
+  margin: -8.5px 0 0 -8.5px;
+  border-radius: 50%;
+  transform: translateZ(calc(var(--h) + 6px));
+  background: color-mix(in srgb, var(--c) 90%, #fff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, #2a1608);
+}
+.l3d-stud::before,
+.l3d-stud::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 72%, #2a1608);
+}
+.l3d-stud::before {
+  transform: translateZ(-2.5px);
+}
+.l3d-stud::after {
+  transform: translateZ(-5px);
+}
+
+/* the orange plate: studs are drawn flat so a 14x14 plate costs one element */
+.l3d-base .l3d-top {
+  background-color: var(--c);
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--c) 86%, #fff) 0 7.5px,
+    color-mix(in srgb, var(--c) 72%, #2a1608) 7.5px 9px,
+    transparent 9.5px
+  );
+  background-size: 30px 30px;
+  border-radius: 4px;
+}
+.l3d-base .l3d-drop {
+  animation: none;
+}
+
+/* labels on front faces */
+.l3d-num,
+.l3d-word {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+.l3d-num {
+  font-size: 19px;
+  opacity: 0.8;
+}
+.l3d-word {
+  font-size: 24px;
+  width: 100%;
+  text-align: center;
+}
+.l3d-on-tan,
+.l3d-on-orange {
+  color: hsl(var(--plate-foreground));
+}
+.l3d-on-ivory {
+  color: hsl(var(--card-foreground));
+}
+.l3d-on-terracotta {
+  color: hsl(var(--primary-foreground));
+}
+.l3d-on-brown {
+  color: hsl(var(--brown-foreground));
+}
+
+/* the compliance pass */
+.l3d-scan {
+  position: absolute;
+  border: 2px solid hsl(var(--plate));
+  background: hsl(var(--plate) / 0.16);
+  border-radius: 3px;
+  opacity: 0;
+  animation: l3d-scan 4.2s ease-in-out 2.9s infinite;
+}
+
+/* the strip of format bricks is seen almost from the front */
+.l3d-stage-strip {
+  height: 210px;
+  perspective: 1500px;
+  perspective-origin: 50% 0%;
+}
+.l3d-stage-strip .l3d-world {
+  top: 62%;
+  transform: scale(var(--s)) rotateX(62deg) rotateZ(9deg);
+}
+.l3d-stage-strip .l3d-shadow {
+  display: none;
+}
+.l3d-stage-strip .l3d-sway {
+  animation-duration: 11s;
+}
+.l3d-stage-strip .l3d-float {
+  animation-name: l3d-bob;
+  animation-duration: 2.2s;
+}
+
+/* ---- Small scenes used inside the app --------------------------------------
+   Two classes, so the small-screen rules for the landing stage do not resize them. */
+.l3d-stage.l3d-stage-mini {
+  --s: 0.3;
+  width: 104px;
+  height: 80px;
+  flex: none;
+  perspective-origin: 50% 0%;
+}
+.l3d-stage.l3d-stage-empty {
+  --s: 0.44;
+  width: 220px;
+  height: 130px;
+  margin: 0 auto 6px;
+}
+.l3d-stage.l3d-stage-loader {
+  --s: 0.36;
+  width: 96px;
+  height: 84px;
+}
+.l3d-stage.l3d-stage-loader.is-sm {
+  --s: 0.2;
+  width: 54px;
+  height: 46px;
+}
+.l3d-stage.l3d-stage-loader.is-lg {
+  --s: 0.52;
+  width: 140px;
+  height: 120px;
+}
+.l3d-stage-mini .l3d-world,
+.l3d-stage-empty .l3d-world,
+.l3d-stage-loader .l3d-world {
+  top: 66%;
+}
+.l3d-stage-mini .l3d-shadow,
+.l3d-stage-empty .l3d-shadow,
+.l3d-stage-loader .l3d-shadow {
+  display: none;
+}
+.l3d-stage-mini .l3d-sway,
+.l3d-stage-loader .l3d-sway {
+  animation: none;
+}
+.l3d-loop {
+  animation: l3d-loop 2.6s cubic-bezier(0.3, 0.9, 0.4, 1) infinite both;
+}
+
+/* ---- Hero callouts (flat, in screen space) -------------------------------- */
+.l3d-chip {
+  position: absolute;
+  animation: l3d-chip 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both, l3d-chip-idle 5s ease-in-out infinite alternate;
+}
+
+/* ---- Entrances on scroll --------------------------------------------------- */
+.l3d-reveal .l3d-rise {
+  opacity: 0;
+  transform: perspective(1200px) translateY(46px) rotateX(38deg);
+  transform-origin: 50% 100%;
+  transition: opacity 0.55s ease, transform 0.75s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+.l3d-reveal.is-in .l3d-rise {
+  opacity: 1;
+  transform: none;
+}
+/* scenes inside a reveal wait for it */
+.l3d-reveal:not(.is-in) .l3d-drop,
+.l3d-reveal:not(.is-in) .l3d-float {
+  animation-play-state: paused;
+}
+
+/* ---- Steps: slabs lying back on a table ------------------------------------ */
+.l3d-slab {
+  --lipc: hsl(var(--edge));
+  position: relative;
+  transform-style: preserve-3d;
+  /* perspective is in the transform itself: the slab is not a direct child of a perspective box */
+  transform: perspective(700px) rotateX(26deg);
+  transform-origin: 50% 100%;
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.45s ease;
+  /* a stack of hard shadows is the slab's thickness */
+  box-shadow: 0 1px 0 var(--lipc), 0 2px 0 var(--lipc), 0 3px 0 var(--lipc), 0 4px 0 var(--lipc), 0 5px 0 var(--lipc),
+    0 6px 0 var(--lipc), 0 7px 0 var(--lipc), 0 8px 0 var(--lipc), 0 9px 0 var(--lipc), 0 10px 0 var(--lipc);
+}
+.l3d-slab:hover,
+.l3d-slab:focus-within {
+  transform: perspective(700px) rotateX(0deg) translateY(-10px);
+}
+.l3d-slab-num {
+  transform: translateZ(26px);
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.l3d-slab:hover .l3d-slab-num {
+  transform: translateZ(44px);
+}
+.l3d-rail {
+  background-color: hsl(var(--plate));
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    hsl(var(--plate) / 1) 0 5px,
+    hsl(var(--plate-deep)) 5px 6.5px,
+    transparent 7px
+  );
+  background-size: 22px 22px;
+  background-position: 0 50%;
+  box-shadow: 0 5px 0 hsl(var(--plate-deep));
+  animation: l3d-rail 1.6s linear infinite;
+}
+
+/* ---- Feature pieces that lean toward the pointer --------------------------- */
+.l3d-tilt {
+  --rx: 0deg;
+  --ry: 0deg;
+  transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+  will-change: transform;
+}
+.l3d-tilt .l3d-depth-1 {
+  transform: translateZ(18px);
+}
+.l3d-tilt .l3d-depth-2 {
+  transform: translateZ(42px);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+.l3d-tilt:hover .l3d-depth-2 {
+  transform: translateZ(64px);
+}
+.l3d-knob {
+  box-shadow: 0 4px 0 var(--knob-lip, hsl(var(--edge)));
+}
+
+/* ---- Keyframes ------------------------------------------------------------- */
+/* No opacity here: an animated opacity flattens the piece's 3D children. */
+@keyframes l3d-drop {
+  0% {
+    transform: translateZ(620px);
+    visibility: hidden;
+  }
+  2% {
+    visibility: visible;
+  }
+  68% {
+    transform: translateZ(0);
+  }
+  82% {
+    transform: translateZ(9px);
+  }
+  100% {
+    transform: translateZ(0);
+    visibility: visible;
+  }
+}
+@keyframes l3d-hover {
+  from {
+    transform: translateZ(16px);
+  }
+  to {
+    transform: translateZ(46px);
+  }
+}
+@keyframes l3d-bob {
+  from {
+    transform: translateZ(0);
+  }
+  to {
+    transform: translateZ(16px);
+  }
+}
+@keyframes l3d-sway {
+  0%,
+  100% {
+    transform: rotateZ(-3.5deg) translateZ(0);
+  }
+  50% {
+    transform: rotateZ(3.5deg) translateZ(12px);
+  }
+}
+@keyframes l3d-scan {
+  0% {
+    transform: translateZ(4px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateZ(196px);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateZ(4px);
+    opacity: 0;
+  }
+}
+@keyframes l3d-chip {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes l3d-chip-idle {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -7px;
+  }
+}
+@keyframes l3d-rail {
+  to {
+    background-position: 22px 50%;
+  }
+}
+@keyframes l3d-loop {
+  0% {
+    transform: translateZ(260px);
+    visibility: hidden;
+  }
+  3% {
+    visibility: visible;
+  }
+  26% {
+    transform: translateZ(0);
+  }
+  32% {
+    transform: translateZ(8px);
+  }
+  38%,
+  84% {
+    transform: translateZ(0);
+    visibility: visible;
+  }
+  100% {
+    transform: translateZ(260px);
+    visibility: hidden;
+  }
+}
+
+/* ---- Small screens --------------------------------------------------------- */
+@media (max-width: 1023px) {
+  .l3d-stage {
+    --s: 0.78;
+    height: 440px;
+  }
+  .l3d-stage-strip {
+    --s: 0.74;
+    height: 170px;
+  }
+}
+@media (max-width: 639px) {
+  .l3d-stage {
+    --s: 0.55;
+    height: 320px;
+  }
+  .l3d-stage-strip {
+    --s: 0.44;
+    height: 120px;
+  }
+  .l3d-slab {
+    transform: none;
+  }
+}
+
+/* ---- Reduced motion: everything is simply in place ------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .l3d-drop,
+  .l3d-float,
+  .l3d-sway,
+  .l3d-scan,
+  .l3d-chip,
+  .l3d-rail,
+  .l3d-loop {
+    animation: none !important;
+  }
+  .l3d-scan {
+    display: none;
+  }
+  .l3d-world,
+  .l3d-tilt,
+  .l3d-slab,
+  .l3d-reveal .l3d-rise {
+    transition: none !important;
+  }
+  .l3d-reveal .l3d-rise {
+    opacity: 1;
+    transform: none;
+  }
+}

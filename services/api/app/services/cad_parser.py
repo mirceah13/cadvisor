@@ -1343,6 +1343,19 @@ class DXFParser:
                 "viewport_info": self._extract_viewport_info(doc),
                 "parsing_log": parsing_log
             }
+
+            # Door and window tags, stair geometry and the building data table
+            try:
+                from app.grounding.dxf_measures import read_measures
+                metadata["measures"] = read_measures(doc)
+                m = metadata["measures"]
+                parsing_log.append(
+                    f"Measures: {len(m['doors'])} door types, {len(m['windows'])} window types, "
+                    f"{len(m['stairs'])} stairs, {len(m['building_data'])} table values"
+                )
+            except Exception as measure_error:
+                logger.warning(f"Could not read measures from DXF: {measure_error}")
+                parsing_log.append(f"Measures not read: {str(measure_error)[:200]}")
             
             parsing_log.append(f"Metadata extraction complete: {len(metadata.get('layers', {}).get('layers', []))} layers, {total_entities} entities")
             logger.info(f"Successfully parsed DXF file: {file_path}")
@@ -1491,16 +1504,22 @@ class DXFParser:
         
         texts = []
         for entity in msp.query("TEXT MTEXT"):
-            text_content = entity.dxf.text if hasattr(entity.dxf, "text") else str(entity)
+            try:
+                # MTEXT keeps long content in several chunks; `.text` joins them
+                text_content = entity.text if entity.dxftype() == "MTEXT" else entity.dxf.text
+            except Exception:
+                text_content = None
             if text_content:
                 texts.append({
-                    "content": text_content[:100],  # Truncate long text
+                    "content": str(text_content)[:400],
                     "layer": entity.dxf.layer,
                 })
-        
+
         return {
             "count": len(texts),
-            "sample_texts": texts[:20],  # First 20 for analysis
+            # Every annotation, up to a cap: a note on the plan is evidence, and
+            # the first twenty were mostly the title block.
+            "sample_texts": texts[:600],
         }
     
     def _extract_dimensions(self, doc) -> Dict[str, Any]:

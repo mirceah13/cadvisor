@@ -4,6 +4,7 @@ Organization resolution shared by endpoints.
 Submissions and findings have no org column of their own: they are scoped
 through Project.org_id, so the helpers here do that join in one place.
 """
+from typing import Optional
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, status
@@ -16,15 +17,23 @@ from app.models import (
 )
 
 
+def get_current_membership(current_user: User, db: Session) -> Optional[OrgMember]:
+    """
+    The membership every endpoint acts under: the caller's oldest ACTIVE one.
+    Invited and suspended memberships never grant access. Returns None if there is none.
+    """
+    return db.query(OrgMember).filter(
+        OrgMember.user_id == current_user.id,
+        OrgMember.status == OrgMemberStatus.ACTIVE,
+    ).order_by(OrgMember.created_at.asc(), OrgMember.id.asc()).first()
+
+
 def get_current_org_id(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> UUID:
-    """The caller's organization: their oldest ACTIVE membership."""
-    membership = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id,
-        OrgMember.status == OrgMemberStatus.ACTIVE,
-    ).order_by(OrgMember.created_at.asc()).first()
+    """The caller's organization (see get_current_membership); 403 if they have none."""
+    membership = get_current_membership(current_user, db)
     if not membership:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

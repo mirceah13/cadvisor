@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.rbac import require, enforce_upload_limits
+from app.core.org import get_current_org_id
 from app.models import User, File as FileModel
 from app.services.file import FileService
 from app.services.storage import StorageService
@@ -101,7 +103,7 @@ class DownloadUrlResponse(BaseModel):
     expires_in: int = 900
 
 
-@router.post("/presign-upload", response_model=PreSignUploadResponse)
+@router.post("/presign-upload", dependencies=[Depends(require("submission:update"))], response_model=PreSignUploadResponse)
 def presign_upload(
     request: PreSignUploadRequest,
     current_user: User = Depends(get_current_user),
@@ -121,9 +123,11 @@ def presign_upload(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
+    # The plan's per-file and total storage limits apply before anything is uploaded
+    enforce_upload_limits(db, org_id, request.size)
+
     # Generate upload URL
     file_service = FileService(db)
     upload_url, storage_key, error = file_service.generate_upload_url(
@@ -146,7 +150,7 @@ def presign_upload(
     )
 
 
-@router.post("/upload")
+@router.post("/upload", dependencies=[Depends(require("submission:update"))])
 async def upload_file(
     file: UploadFile = File(...),
     submission_id: Optional[str] = Form(None),
@@ -167,8 +171,7 @@ async def upload_file(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Validate the target submission before storing anything
     try:
@@ -192,6 +195,7 @@ async def upload_file(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="File exceeds the maximum upload size"
         )
+    enforce_upload_limits(db, org_id, file_size)
     
     # Calculate SHA256
     sha256_hash = hashlib.sha256(content).hexdigest()
@@ -254,7 +258,7 @@ async def upload_file(
         file_metadata=file_record.parsed_metadata
     )
 
-@router.post("/complete-upload", response_model=FileResponse)
+@router.post("/complete-upload", dependencies=[Depends(require("submission:update"))], response_model=FileResponse)
 def complete_upload(
     request: CompleteUploadRequest,
     current_user: User = Depends(get_current_user),
@@ -273,8 +277,7 @@ def complete_upload(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
 
     # The object must live in this organization's upload area and actually exist;
     # otherwise a client could register (and then download) another org's object.
@@ -287,12 +290,20 @@ def complete_upload(
     _require_submission_in_org(db, request.submission_id, org_id)
     try:
         storage_service = StorageService()
-        storage_service.client.stat_object(storage_service.bucket_name, request.storage_key)
+        stored = storage_service.client.stat_object(storage_service.bucket_name, request.storage_key)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded object not found"
         )
+    # Trust the size storage reports, not the one the client claims
+    request.size = stored.size
+    try:
+        enforce_upload_limits(db, org_id, stored.size)
+    except HTTPException:
+        # Over the plan's limits: do not keep the object
+        storage_service.delete_file(request.storage_key)
+        raise
 
     # Create file record
     file_service = FileService(db)
@@ -353,8 +364,7 @@ def download_file(
             detail="User must belong to an organization"
         )
 
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
 
     file_service = FileService(db)
     storage = StorageService()
@@ -415,8 +425,7 @@ def download_aps_raw_data(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Get file service and fetch file
     file_service = FileService(db)
@@ -484,8 +493,7 @@ def list_files(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     file_service = FileService(db)
     files = file_service.list_files(
@@ -516,7 +524,7 @@ def list_files(
         for f in files
     ]
 
-@router.delete("/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{file_id}", dependencies=[Depends(require("submission:update"))], status_code=status.HTTP_204_NO_CONTENT)
 def delete_file(
     file_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -534,8 +542,7 @@ def delete_file(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Get file and verify access
     file_service = FileService(db)
@@ -559,7 +566,7 @@ def delete_file(
     
     return None
 
-@router.post("/{file_id}/retry")
+@router.post("/{file_id}/retry", dependencies=[Depends(require("submission:update"))])
 def retry_file_processing(
     file_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -577,8 +584,7 @@ def retry_file_processing(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     file_service = FileService(db)
     file = file_service.get_file(file_id=file_id, org_id=org_id)

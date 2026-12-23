@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.org import get_current_membership
 from app.core.email import (
     send_password_changed_email,
     send_password_reset_email,
@@ -244,7 +245,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
     org_member = OrgMember(
         org_id=organization.id,
         user_id=user.id,
-        role=UserRole.ADMIN,
+        role=UserRole.OWNER,  # the founder owns the organization (billing, deletion)
         status=OrgMemberStatus.ACTIVE,
     )
     db.add(org_member)
@@ -284,10 +285,7 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
             detail="Invalid email or password",
         )
 
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == user.id,
-        OrgMember.status == OrgMemberStatus.ACTIVE,
-    ).first()
+    org_member = get_current_membership(user, db)
     if not org_member:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -337,9 +335,7 @@ async def refresh_token(request: RefreshRequest, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == user.id, OrgMember.status == OrgMemberStatus.ACTIVE
-    ).first()
+    org_member = get_current_membership(user, db)
     if not org_member:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No active org membership")
 
@@ -433,9 +429,7 @@ async def get_me(
     db: Session = Depends(get_db),
 ):
     """Get current authenticated user."""
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id, OrgMember.status == OrgMemberStatus.ACTIVE
-    ).first()
+    org_member = get_current_membership(current_user, db)
     return {
         "id": str(current_user.id),
         "email": current_user.email,

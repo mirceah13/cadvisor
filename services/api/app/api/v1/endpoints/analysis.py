@@ -12,6 +12,7 @@ from datetime import datetime
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.rbac import require
 from app.core.org import get_current_org_id, get_submission_for_org, get_finding_for_org
 from app.models import User, Submission, AnalysisRun, Finding, FindingStatus
 from app.services.analysis import AnalysisEngine
@@ -81,7 +82,7 @@ class UpdateFindingRequest(BaseModel):
 
 
 # Endpoints
-@router.post("/start", response_model=StartAnalysisResponse)
+@router.post("/start", dependencies=[Depends(require("submission:analyze", limit="analysis_per_day"))], response_model=StartAnalysisResponse)
 def start_analysis(
     request: StartAnalysisRequest,
     current_user: User = Depends(get_current_user),
@@ -99,7 +100,7 @@ def start_analysis(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify submission access through project
     from app.models import Project
@@ -153,7 +154,7 @@ def get_analysis_runs(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify submission access through project
     from app.models import Project
@@ -205,7 +206,7 @@ def get_analysis_run_detail(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify access through submission -> project
     from app.models import Project
@@ -264,7 +265,7 @@ def get_analysis_progress(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify access through submission -> project
     from app.models import Project
@@ -322,7 +323,7 @@ def get_findings(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify submission access through project
     from app.models import Project
@@ -401,7 +402,7 @@ def get_findings_summary(
     )
 
 
-@router.patch("/findings/{finding_id}", response_model=FindingResponse)
+@router.patch("/findings/{finding_id}", dependencies=[Depends(require("finding:review"))], response_model=FindingResponse)
 def update_finding(
     finding_id: UUID,
     request: UpdateFindingRequest,
@@ -443,7 +444,7 @@ def update_finding(
     )
 
 
-@router.post("/submissions/{submission_id}/reanalyze")
+@router.post("/submissions/{submission_id}/reanalyze", dependencies=[Depends(require("submission:analyze", limit="analysis_per_day"))])
 def trigger_reanalysis(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -475,7 +476,7 @@ def trigger_reanalysis(
         )
 
 
-@router.delete("/runs/{run_id}")
+@router.delete("/runs/{run_id}", dependencies=[Depends(require("submission:delete"))])
 def delete_analysis_run(
     run_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -493,7 +494,7 @@ def delete_analysis_run(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify access through submission -> project
     from app.models import Project

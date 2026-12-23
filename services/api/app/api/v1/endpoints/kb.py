@@ -14,6 +14,8 @@ import logging
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.rbac import require
+from app.core.org import get_current_org_id
 from app.models import User, KnowledgeSource, KBChunk, KBImage
 from app.services.knowledge_base import KnowledgeBaseService
 from app.tasks.kb import ingest_knowledge_source
@@ -81,7 +83,7 @@ class SemanticSearchResponse(BaseModel):
 
 
 # Endpoints
-@router.post("/sources", response_model=KnowledgeSourceResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/sources", dependencies=[Depends(require("kb:create", limit="kb_sources"))], response_model=KnowledgeSourceResponse, status_code=status.HTTP_201_CREATED)
 def create_knowledge_source(
     request: CreateKnowledgeSourceRequest,
     current_user: User = Depends(get_current_user),
@@ -99,7 +101,7 @@ def create_knowledge_source(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Validate source type
     if request.source_type not in ["document", "url", "text"]:
@@ -217,7 +219,7 @@ def list_knowledge_sources(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     sources = kb_service.list_sources(
@@ -257,7 +259,7 @@ def get_knowledge_source(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     source = kb_service.get_source(source_id, org_id)
@@ -320,7 +322,7 @@ def get_knowledge_source(
     )
 
 
-@router.delete("/sources/{source_id}")
+@router.delete("/sources/{source_id}", dependencies=[Depends(require("kb:delete"))])
 def delete_knowledge_source(
     source_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -333,7 +335,7 @@ def delete_knowledge_source(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     success = kb_service.delete_source(source_id, org_id)
@@ -365,7 +367,7 @@ async def semantic_search(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     
@@ -400,7 +402,7 @@ async def semantic_search(
         )
 
 
-@router.post("/sources/{source_id}/reingest")
+@router.post("/sources/{source_id}/reingest", dependencies=[Depends(require("kb:update"))])
 def reingest_source(
     source_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -417,7 +419,7 @@ def reingest_source(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     source = kb_service.get_source(source_id, org_id)
@@ -460,7 +462,7 @@ def reingest_source(
         )
 
 
-@router.post("/sources/{source_id}/cancel")
+@router.post("/sources/{source_id}/cancel", dependencies=[Depends(require("kb:update"))])
 def cancel_source_processing(
     source_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -478,7 +480,7 @@ def cancel_source_processing(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
     source = kb_service.get_source(source_id, org_id)
@@ -535,7 +537,7 @@ def get_knowledge_base_stats(
             detail="User must belong to an organization"
         )
     
-    org_id = current_user.org_memberships[0].org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Get total sources count
     total_sources = db.query(func.count(KnowledgeSource.id)).filter(

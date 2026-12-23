@@ -5,8 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.rbac import require
 from app.core.org import get_current_org_id
 from app.models import User, Subscription
 from app.services.subscription import SubscriptionService, SUBSCRIPTION_TIERS
@@ -116,7 +118,7 @@ def get_usage_stats(
     return UsageStatsResponse(**stats)
 
 
-@router.post("/upgrade")
+@router.post("/upgrade", dependencies=[Depends(require("org:manage_billing"))])
 def upgrade_subscription(
     request: UpgradeRequest,
     current_user: User = Depends(get_current_user),
@@ -129,6 +131,13 @@ def upgrade_subscription(
     For production: Requires payment_method_id for Stripe integration.
     For development: Works with mock payment processing.
     """
+    # Mock billing takes no payment, so in production it would be a free upgrade for anyone
+    if settings.ENVIRONMENT.lower() == "production" and settings.BILLING_PROVIDER == "mock":
+        raise HTTPException(
+            status_code=501,
+            detail="Online upgrades are not available yet. Please contact support to change your plan."
+        )
+
     # Verify tier exists
     if request.tier not in SUBSCRIPTION_TIERS:
         raise HTTPException(
@@ -187,7 +196,7 @@ def upgrade_subscription(
         raise HTTPException(status_code=500, detail=f"Upgrade failed: {str(e)}")
 
 
-@router.post("/cancel")
+@router.post("/cancel", dependencies=[Depends(require("org:manage_billing"))])
 def cancel_subscription(
     current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(get_current_org_id),

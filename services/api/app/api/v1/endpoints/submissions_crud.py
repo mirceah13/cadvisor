@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 from app.core.database import get_db
 from app.models import Submission, User, OrgMember, Project
 from app.core.security import get_current_user
+from app.core.rbac import require
+from app.core.org import get_current_org_id, get_current_membership
 
 router = APIRouter()
 
@@ -56,7 +58,7 @@ class SubmissionResponse(BaseModel):
 
 
 # Endpoints
-@router.post("", response_model=SubmissionResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", dependencies=[Depends(require("submission:create", limit="submissions_per_month"))], response_model=SubmissionResponse, status_code=status.HTTP_201_CREATED)
 async def create_submission(
     submission_data: SubmissionCreate,
     current_user: User = Depends(get_current_user),
@@ -64,9 +66,7 @@ async def create_submission(
 ):
     """Create a new submission"""
     # Verify the project belongs to the user's organisation (not just created_by)
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id
-    ).first()
+    org_member = get_current_membership(current_user, db)
     if not org_member:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -136,9 +136,7 @@ async def list_submissions(
     """List submissions for the user"""
     limit = min(limit, 100)  # cap at 100
     # Get user's org and all its projects
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id
-    ).first()
+    org_member = get_current_membership(current_user, db)
     if not org_member:
         return []
     user_projects = db.query(Project).filter(
@@ -244,11 +242,11 @@ async def get_submission(
     db: Session = Depends(get_db)
 ):
     """Get a specific submission (only within the caller's organizations)"""
-    org_ids = [m.org_id for m in current_user.org_memberships]
+    org_id = get_current_org_id(current_user, db)
     submission = db.query(Submission).join(Project).filter(
         Submission.id == submission_id,
         Submission.is_deleted == False,
-        Project.org_id.in_(org_ids)
+        Project.org_id == org_id
     ).first()
     
     if not submission:
@@ -326,7 +324,7 @@ async def get_submission(
     )
 
 
-@router.put("/{submission_id}", response_model=SubmissionResponse)
+@router.put("/{submission_id}", dependencies=[Depends(require("submission:update"))], response_model=SubmissionResponse)
 async def update_submission(
     submission_id: UUID,
     submission_data: SubmissionUpdate,
@@ -382,7 +380,7 @@ async def update_submission(
     )
 
 
-@router.delete("/{submission_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{submission_id}", dependencies=[Depends(require("submission:delete"))], status_code=status.HTTP_204_NO_CONTENT)
 async def delete_submission(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),
@@ -424,8 +422,7 @@ def get_processing_status(
             detail="User must belong to an organization"
         )
     
-    org_membership = current_user.org_memberships[0]
-    org_id = org_membership.org_id
+    org_id = get_current_org_id(current_user, db)
     
     # Verify submission access
     submission = db.query(Submission).filter(

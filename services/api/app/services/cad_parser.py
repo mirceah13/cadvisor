@@ -1981,38 +1981,27 @@ class DOCXParser:
     """DOCX document extraction"""
     
     def parse(self, file_path: str) -> Dict[str, Any]:
-        """Extract text from DOCX including paragraphs and table content."""
+        """Extract the text of a DOCX, each table under its caption."""
         try:
             import docx
 
+            from docx.table import Table
+            from docx.text.paragraph import Paragraph
+            from app.grounding.docx_text import document_segments
+
             doc = docx.Document(file_path)
-            segments = []
 
-            # --- Paragraphs ---
-            for para in doc.paragraphs:
-                text = para.text.strip()
-                if text:
-                    segments.append(text)
+            def body_items():
+                # In document order, so a table stays under its caption.
+                for element in doc.element.body.iterchildren():
+                    tag = element.tag.rsplit("}", 1)[-1]
+                    if tag == "p":
+                        yield "p", Paragraph(element, doc).text
+                    elif tag == "tbl":
+                        table = Table(element, doc)
+                        yield "t", [[cell.text for cell in row.cells] for row in table.rows]
 
-            # --- Tables ---
-            # python-docx duplicates merged cells; track by internal element id.
-            for table in doc.tables:
-                table_lines = []
-                for row in table.rows:
-                    seen_cell_ids: set = set()
-                    cell_texts = []
-                    for cell in row.cells:
-                        cell_id = id(cell._tc)
-                        if cell_id in seen_cell_ids:
-                            continue
-                        seen_cell_ids.add(cell_id)
-                        cell_text = cell.text.strip()
-                        if cell_text:
-                            cell_texts.append(cell_text)
-                    if cell_texts:
-                        table_lines.append(" | ".join(cell_texts))
-                if table_lines:
-                    segments.append("\n".join(table_lines))
+            segments = document_segments(body_items())
 
             combined_text = "\n\n".join(segments)
 

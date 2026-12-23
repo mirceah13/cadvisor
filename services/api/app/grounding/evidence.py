@@ -324,12 +324,64 @@ KIND_TOPICS: Dict[str, str] = {
 }
 
 
+# Searches for the rules that size an escape route. A plan never quotes them, so
+# a search built from the plan's own words ranks them far down (measured on
+# P 118: 30th to 60th place, against 1st to 3rd for these). Each is worded like
+# the clause or the table caption it is after.
+SIZING_QUERIES: Dict[str, str] = {
+    "widths": (
+        "lățimea liberă normată pentru unitățile de trecere (fluxuri) de evacuare și a ușilor de evacuare, "
+        "în funcție de numărul de unități de trecere; determinarea numărului de unități de trecere"
+    ),
+    "users_civil": (
+        "Tabelul: număr normat de utilizatori pe unitatea de trecere (flux) de evacuare (Uf) "
+        "din construcțiile civile cu înălțimi obișnuite, după destinația construcției"
+    ),
+    "users_production": (
+        "Tabelul: numărul normat de utilizatori pe unitatea de trecere (flux) de evacuare (Uf) "
+        "din construcțiile de producție și/sau depozitare, după riscul de incendiu"
+    ),
+    "routes": (
+        "asigurarea unei singure căi de evacuare este admisă atunci când; "
+        "cel puțin două căi de evacuare distincte"
+    ),
+    "stairs": (
+        "lățimea rampelor scărilor de evacuare determinată după numărul de fluxuri și numărul de persoane "
+        "de la nivelul cel mai aglomerat"
+    ),
+}
+_SIZING_CHECKS = ("fire_safety", "commercial_code", "accessibility")
+
+
+def sizing_queries(check_type: str, facts: List[Dict[str, Any]]) -> List[str]:
+    """
+    Extra searches for the sizing rules, asked only when the facts give
+    something to size: a stated number of people or exits, or a measured door
+    or stair width.
+    """
+    if check_type not in _SIZING_CHECKS:
+        return []
+    declared = any(f.get("source") == "declared" and f["kind"] == "evacuation" for f in facts)
+    measures = {f.get("measure") for f in facts}
+    stair_width = "stair_flight_width" in measures
+    wanted = []
+    if declared or stair_width or "door_width" in measures:
+        wanted.append("widths")
+    if declared:
+        wanted += ["users_civil", "users_production", "routes"]
+    if stair_width or (declared and any(f["kind"] == "stairs" for f in facts)):
+        wanted.append("stairs")
+    return [SIZING_QUERIES[name] for name in wanted]
+
+
 def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries: int = 4) -> List[str]:
     """
     One search per kind of fact the check holds, each naming the topic and
     quoting what the drawing says. Searching for what is on the drawing finds
     the rules that apply to it; a generic "requirements for buildings" query
     mostly finds tables of contents.
+
+    The sizing searches (`sizing_queries`) come on top of `max_queries`.
     """
     queries = []
     for kind in CHECK_KINDS.get(check_type, KINDS):
@@ -339,7 +391,7 @@ def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries:
         queries.append(f"{KIND_TOPICS[kind]}: " + "; ".join(samples)[:300])
         if len(queries) == max_queries:
             break
-    return queries
+    return queries + sizing_queries(check_type, facts)
 
 
 def merge_excerpts(result_sets: List[List[Dict[str, Any]]], limit: int) -> List[Dict[str, Any]]:

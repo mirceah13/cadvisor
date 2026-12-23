@@ -32,7 +32,7 @@ class LLMService:
             # A hosted model reads far more at once, so a check can be given
             # most of what was read from the drawings and a wider set of excerpts.
             self.fact_limit = 150
-            self.excerpt_limit = 12
+            self.excerpt_limit = 20
             self.context_window = 200_000
             self.answer_tokens = 16_000
         else:

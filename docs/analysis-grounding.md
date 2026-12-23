@@ -75,6 +75,21 @@ with a limit. Limits of this reader:
 - Stair geometry is skipped when the drawing does not state its units.
 - Files parsed before this reader existed must be parsed again to gain the facts.
 
+## What the submitter declares
+
+Regulations size exits, doors and stairs by the number of people using them,
+which no plan shows. The Analysis tab has a "Building details" form: building
+use, people on the floor and in the building, exits, escape stairs, the door
+tags on the escape route, building height and sprinklers. The answers are
+stored in `submissions.declared` (migration `20261224_sub_declared`) and
+become facts through `declared_facts`:
+
+- the text starts with `Declared:` and the source reads "Declared by the
+  submitter", so a finding that rests on one shows it;
+- the model is told these were stated, not read, and to say so when a finding
+  depends on one;
+- an unanswered question produces no fact. Nothing is assumed.
+
 ## The model
 
 `LLM_PROVIDER` chooses it:

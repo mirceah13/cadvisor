@@ -201,9 +201,49 @@ def _drawing(file_name: str) -> str:
     return re.sub(r"\.[A-Za-z0-9]{2,4}$", "", file_name).strip().lower()
 
 
-def build_evidence(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+DECLARED_SOURCE = "Declared by the submitter"
+
+
+def declared_facts(declared: Any) -> List[Dict[str, Any]]:
+    """
+    What the submitter stated about the building (Submission.declared) as facts.
+
+    They are marked as declared in their text and their source, so a finding
+    that rests on one says so. An unanswered question produces no fact.
+    """
+    if not isinstance(declared, dict):
+        return []
+    d = declared
+    out: List[Dict[str, Any]] = []
+
+    def add(kind: str, text: str, **extra) -> None:
+        out.append(_fact(kind, f"Declared: {text}", DECLARED_SOURCE, source="declared", **extra))
+
+    if str(d.get("building_use") or "").strip():
+        add("building", f"building use: {str(d['building_use']).strip()}")
+    if isinstance(d.get("building_height_m"), (int, float)):
+        add("building", f"building height {float(d['building_height_m']):g} m",
+            value=float(d["building_height_m"]), unit="m")
+    if isinstance(d.get("sprinklers"), bool):
+        add("building", "the building has sprinklers" if d["sprinklers"] else "the building has no sprinklers")
+    if isinstance(d.get("occupants_floor"), int):
+        add("evacuation", f"{d['occupants_floor']} people use this floor", value=d["occupants_floor"])
+    if isinstance(d.get("occupants_building"), int):
+        add("evacuation", f"{d['occupants_building']} people use the building", value=d["occupants_building"])
+    if isinstance(d.get("exits_floor"), int):
+        add("evacuation", f"{d['exits_floor']} exits from this floor", value=d["exits_floor"])
+    if isinstance(d.get("escape_stairs"), int):
+        add("evacuation", f"{d['escape_stairs']} stairs serve as escape stairs", value=d["escape_stairs"])
+    tags = [t.strip() for t in re.split(r"[,;]", str(d.get("escape_doors") or "")) if t.strip()]
+    if tags:
+        add("evacuation", "doors on the escape route: " + ", ".join(tags[:30]))
+    return out
+
+
+def build_evidence(files: List[Dict[str, Any]], declared: Any = None) -> List[Dict[str, Any]]:
     """
     files: [{"file_name": ..., "data": <parsed metadata>}]
+    declared: what the submitter stated about the building, if anything
 
     Returns facts with ids E1..En. A text repeated on one drawing is kept once
     with a count. The same drawing uploaded in two formats is not counted twice,
@@ -244,6 +284,7 @@ def build_evidence(files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             seen_in_file[(fact["kind"], norm)] = entry
 
     ordered = [fact for group in by_drawing.values() for fact in group]
+    ordered += [{**fact, "count": 1} for fact in declared_facts(declared)]
     ordered.sort(key=lambda x: KINDS.index(x["kind"]))
     for i, fact in enumerate(ordered, 1):
         fact.pop("_norm", None)

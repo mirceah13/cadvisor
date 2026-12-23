@@ -29,6 +29,7 @@ import { AnalysisProgress } from '@/components/analysis-progress'
 import { AnalysisCoverage, FindingEvidence, checkLabel, type CheckCoverage } from '@/components/analysis-coverage'
 import { Progress } from '@/components/ui/progress'
 import { PageHeader } from '@/components/page-header'
+import { BuildingDetails, type DeclaredDetails } from '@/components/building-details'
 import { 
   ArrowLeft, 
   Upload, 
@@ -60,6 +61,7 @@ interface Submission {
   project_name?: string
   created_at: string
   files_count: number
+  declared?: DeclaredDetails | null
 }
 
 interface AnalysisRun {
@@ -1184,6 +1186,13 @@ export default function SubmissionDetailPage() {
             <FileDetailsTab profile={(submission as any)?.profile} files={files} initialFileId={detailsFileId} />
           </TabsContent>
           <TabsContent value="analysis" className="space-y-6">
+            {submission && (
+              <BuildingDetails
+                submissionId={submission.id}
+                declared={submission.declared}
+                onSaved={(updated) => setSubmission(updated)}
+              />
+            )}
             {/* Analysis in Progress Banner */}
             {runningAnalysisId && (
               <Card className="border-2 border-border bg-muted/30">

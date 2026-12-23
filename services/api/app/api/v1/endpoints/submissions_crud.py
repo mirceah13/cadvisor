@@ -25,10 +25,30 @@ class SubmissionCreate(BaseModel):
     project_id: UUID  # Required - submissions must belong to a project
 
 
+class DeclaredDetails(BaseModel):
+    """
+    What the submitter states about the building. Regulations size exits by
+    the number of people, which no plan shows. Every field is optional:
+    an unanswered question stays unknown, it is never assumed.
+    """
+    building_use: Optional[str] = Field(None, max_length=120)
+    occupants_floor: Optional[int] = Field(None, ge=0, le=100000)
+    occupants_building: Optional[int] = Field(None, ge=0, le=1000000)
+    exits_floor: Optional[int] = Field(None, ge=0, le=100)
+    escape_stairs: Optional[int] = Field(None, ge=0, le=50)
+    escape_doors: Optional[str] = Field(None, max_length=300)   # door tags, comma separated
+    building_height_m: Optional[float] = Field(None, ge=0, le=1000)
+    sprinklers: Optional[bool] = None
+
+    class Config:
+        extra = "forbid"
+
+
 class SubmissionUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     status: Optional[str] = None
+    declared: Optional[DeclaredDetails] = None
 
 
 class FindingsSummary(BaseModel):
@@ -52,6 +72,7 @@ class SubmissionResponse(BaseModel):
     files_count: int = 0
     findings_summary: Optional[FindingsSummary] = None
     profile: Optional[dict] = None
+    declared: Optional[dict] = None
     
     class Config:
         from_attributes = True
@@ -118,7 +139,8 @@ async def create_submission(
         updated_at=submission.updated_at,
         files_count=files_count,
         findings_summary=None,  # New submission has no findings yet
-        profile=submission.profile
+        profile=submission.profile,
+            declared=submission.declared
     )
     
     return response
@@ -229,7 +251,8 @@ async def list_submissions(
             updated_at=submission.updated_at,
             files_count=files_count,
             findings_summary=findings_summary,
-            profile=submission.profile
+            profile=submission.profile,
+            declared=submission.declared
         ))
     
     return response_list
@@ -320,7 +343,8 @@ async def get_submission(
         updated_at=submission.updated_at,
         files_count=files_count,
         findings_summary=findings_summary,
-        profile=submission.profile
+        profile=submission.profile,
+            declared=submission.declared
     )
 
 
@@ -350,6 +374,10 @@ async def update_submission(
         submission.description = submission_data.description
     if submission_data.status is not None:
         submission.status = submission_data.status
+    if submission_data.declared is not None:
+        # Stored without the unanswered questions; an empty form clears it
+        answers = {k: v for k, v in submission_data.declared.model_dump().items() if v not in (None, "")}
+        submission.declared = answers or None
     
     db.commit()
     db.refresh(submission)
@@ -376,7 +404,9 @@ async def update_submission(
         created_by=submission.created_by,
         created_at=submission.created_at,
         updated_at=submission.updated_at,
-        files_count=files_count
+        files_count=files_count,
+        profile=submission.profile,
+        declared=submission.declared,
     )
 
 

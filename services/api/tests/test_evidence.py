@@ -135,3 +135,31 @@ def test_merge_excerpts_interleaves_and_removes_repeats():
     assert [c["chunk_id"] for c in merge_excerpts([a, b], 10)] == ["1", "2", "9", "3"]
     assert len(merge_excerpts([a, b], 2)) == 2
     assert merge_excerpts([], 5) == []
+
+
+def test_declared_details_become_marked_facts():
+    from app.grounding.evidence import DECLARED_SOURCE, build_evidence, declared_facts, select_for_check
+    declared = {"building_use": " offices ", "occupants_floor": 40, "exits_floor": 2,
+                "escape_doors": "Ui4, Ui5;", "building_height_m": 8.5, "sprinklers": False}
+    facts = declared_facts(declared)
+    texts = [f["text"] for f in facts]
+    assert texts == [
+        "Declared: building use: offices",
+        "Declared: building height 8.5 m",
+        "Declared: the building has no sprinklers",
+        "Declared: 40 people use this floor",
+        "Declared: 2 exits from this floor",
+        "Declared: doors on the escape route: Ui4, Ui5",
+    ]
+    assert all(f["file"] == DECLARED_SOURCE and f["source"] == "declared" for f in facts)
+
+    numbered = build_evidence([], declared=declared)
+    assert [f["id"] for f in numbered] == [f"E{i}" for i in range(1, 7)]
+    assert len(select_for_check(numbered, "fire_safety")) == 6
+
+
+def test_unanswered_questions_produce_no_facts():
+    from app.grounding.evidence import build_evidence, declared_facts
+    assert declared_facts(None) == [] and declared_facts({}) == []
+    assert declared_facts({"building_use": "  ", "occupants_floor": None, "escape_doors": ""}) == []
+    assert build_evidence([], declared=None) == []

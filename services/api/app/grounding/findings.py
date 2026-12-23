@@ -139,7 +139,7 @@ def regulation_ids(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def build_prompt(check_type: str, profile: Dict[str, Any], regulations: List[Dict[str, Any]],
-                 facts: List[Dict[str, Any]]) -> str:
+                 facts: List[Dict[str, Any]], already_reported: Optional[List[str]] = None) -> str:
     building = (profile or {}).get("building") or {}
     known = []
     if building.get("type") and building.get("type") != "unknown":
@@ -157,7 +157,13 @@ def build_prompt(check_type: str, profile: Dict[str, Any], regulations: List[Dic
         f"Known about the building: {', '.join(known) if known else 'nothing beyond the facts below'}\n\n"
         f"FACTS read from the drawings:\n{fact_text}\n\n"
         f"REGULATION excerpts:\n{regulation_text}\n\n"
-        "Return the findings these facts and excerpts support, and list under not_assessed "
+        + (
+            "ALREADY REPORTED by automatic rule checks (do not report these again; "
+            "add only what they do not cover):\n"
+            + "\n".join(f"- {t}" for t in already_reported[:30]) + "\n\n"
+            if already_reported else ""
+        )
+        + "Return the findings these facts and excerpts support, and list under not_assessed "
         "the requirements in the excerpts that the facts do not let you judge."
     )
 

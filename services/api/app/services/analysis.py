@@ -22,6 +22,30 @@ from app.services.fire_safety_analyzer import FireSafetyAnalyzer
 logger = logging.getLogger(__name__)
 
 
+def combine_coverage(rules: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    One coverage record for a check that ran fixed rules and then the model.
+
+    The rules always run, so the check counts as assessed even when the model
+    pass could not; that pass's reason is kept so the gap stays visible.
+    """
+    rule_count = int(rules.get("findings") or 0)
+    if model.get("status") != "assessed":
+        return {
+            **rules,
+            "model_pass": {k: model[k] for k in ("status", "reason", "action") if model.get(k)},
+        }
+    return {
+        **model,
+        "method": "rules_and_model",
+        "files_read": rules.get("files_read"),
+        "checks_performed": rules.get("checks_performed", []),
+        "rule_findings": rule_count,
+        "model_findings": int(model.get("findings") or 0),
+        "findings": rule_count + int(model.get("findings") or 0),
+    }
+
+
 class AnalysisEngine:
     """Engine for analyzing building submissions for compliance"""
     
@@ -234,16 +258,44 @@ class AnalysisEngine:
         
         org_id = submission.project.org_id
         
-        # Special handling for fire safety - use specialized analyzer
-        if check_type == "fire_safety":
-            return await self._run_fire_safety_check(
-                submission_id=submission_id,
-                profile=profile,
-                org_id=org_id,
-                analysis_run_id=analysis_run_id,
-                progress_callback=progress_callback
+        if check_type != "fire_safety":
+            return await self._run_model_check(
+                submission_id, profile, check_type, org_id, analysis_run_id, progress_callback,
             )
-        
+
+        # Fire safety runs twice over the same drawings: fixed rules first, then the
+        # model against the fire regulations, told what the rules already reported.
+        def part(start: int, end: int):
+            if not progress_callback:
+                return None
+            return lambda p: progress_callback(start + int(p * (end - start) / 100))
+
+        rule_findings = await self._run_fire_safety_check(
+            submission_id=submission_id,
+            profile=profile,
+            org_id=org_id,
+            analysis_run_id=analysis_run_id,
+            progress_callback=part(0, 50),
+        )
+        rules = self._coverage.get("fire_safety") or {}
+        model_findings = await self._run_model_check(
+            submission_id, profile, check_type, org_id, analysis_run_id, part(50, 100),
+            already_reported=[(f.evidence or {}).get("title") or f.statement for f in rule_findings],
+        )
+        self._coverage["fire_safety"] = combine_coverage(rules, self._coverage.get("fire_safety") or {})
+        return rule_findings + model_findings
+
+    async def _run_model_check(
+        self,
+        submission_id: UUID,
+        profile: Dict[str, Any],
+        check_type: str,
+        org_id: UUID,
+        analysis_run_id: UUID,
+        progress_callback: Optional[callable] = None,
+        already_reported: Optional[List[str]] = None,
+    ) -> List[Finding]:
+        """Hold what was read from the drawings against the regulations, with the model."""
         category = self._get_category_for_check(check_type)
 
         def not_assessed(reason: str, status: str = "not_assessed", **extra) -> List[Finding]:
@@ -300,6 +352,7 @@ class AnalysisEngine:
             submission_profile=profile,
             regulations=regulations,
             facts=facts,
+            already_reported=already_reported,
         )
 
         if not analysis_result.get("success"):

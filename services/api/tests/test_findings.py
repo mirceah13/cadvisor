@@ -284,3 +284,11 @@ def test_strict_schema_is_plain_json_schema():
     assert schema["properties"]["findings"]["items"]["additionalProperties"] is False
     assert schema["properties"]["not_assessed"]["items"]["additionalProperties"] is False
     assert schema["properties"]["findings"]["items"]["properties"]["regulation_id"]["enum"] == ["R1", "R2"]
+
+
+def test_prompt_lists_what_the_rules_already_reported():
+    from app.grounding.findings import build_prompt
+    plain = build_prompt("fire_safety", {}, REGS, FACTS)
+    told = build_prompt("fire_safety", {}, REGS, FACTS, already_reported=["Fire legend found"])
+    assert "ALREADY REPORTED" not in plain
+    assert "ALREADY REPORTED" in told and "- Fire legend found" in told

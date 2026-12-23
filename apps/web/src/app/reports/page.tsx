@@ -129,11 +129,11 @@ export default function ReportsPage() {
           <div className="space-y-4">
             {reports.map((report) => (
               <Card key={report.id} className="p-6 transition-shadow">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3">
-                      <FileText className="h-5 w-5 text-muted-foreground" />
-                      <div>
+                <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-3">
+                      <FileText className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
+                      <div className="min-w-0">
                         <h3 className="font-semibold text-lg">{report.title}</h3>
                         {report.project && (
                           <p className="text-sm text-muted-foreground">
@@ -150,7 +150,7 @@ export default function ReportsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Badge className={getStatusColor(report.status)}>
                       {report.status}
                     </Badge>

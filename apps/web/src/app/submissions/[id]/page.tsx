@@ -902,7 +902,7 @@ export default function SubmissionDetailPage() {
           <TabsContent value="files" className="space-y-4">
             <Card className="border-2">
               <CardHeader className="border-b">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <CardTitle className="flex items-center gap-2">
                       <FileText className="h-5 w-5 text-muted-foreground" />
@@ -1111,21 +1111,21 @@ export default function SubmissionDetailPage() {
                     {files.map((file, index) => (
                       <div
                         key={file.id}
-                        className="group flex items-center justify-between p-4 rounded-lg border-2 border-transparent hover:border-primary/30 hover:bg-primary/5 transition-all duration-200"
+                        className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 rounded-lg border-2 border-transparent hover:border-primary/30 hover:bg-primary/5 transition-all duration-200"
                       >
                         <div
-                          className="flex items-center gap-4 flex-1 cursor-pointer"
+                          className="flex min-w-0 basis-full items-center gap-4 cursor-pointer sm:flex-1 sm:basis-0"
                           onClick={() => { setDetailsFileId(file.id); setActiveTab('details') }}
                         >
                           <div className="p-2 bg-primary/10 rounded-lg group-hover:bg-primary/20 transition-colors">
                             <FileText className="h-6 w-6 text-primary" />
                           </div>
-                          <div className="flex-1">
-                            <p className="font-semibold text-base group-hover:text-primary transition-colors">
+                          <div className="min-w-0 flex-1">
+                            <p className="break-words font-semibold text-base group-hover:text-primary transition-colors">
                               {file.filename}
                             </p>
-                            <div className="flex items-center gap-4 mt-1">
-                              <p className="text-sm text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
+                              <p className="whitespace-nowrap text-sm text-muted-foreground">
                                 {(file.size / 1024 / 1024).toFixed(2)} MB
                               </p>
                               <Badge 
@@ -1137,7 +1137,7 @@ export default function SubmissionDetailPage() {
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center gap-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                           <Button 
                             variant="ghost" 
                             size="icon"
@@ -1203,7 +1203,7 @@ export default function SubmissionDetailPage() {
               const warnings = findings.filter(f => f.severity === 'warning').length
               const info = findings.filter(f => f.severity === 'info').length
               return (
-                <div className="flex items-stretch divide-x divide-border rounded-lg border bg-muted/30 overflow-hidden">
+                <div className="grid grid-cols-2 gap-px rounded-lg border bg-border overflow-hidden [&>*]:bg-muted sm:flex sm:items-stretch sm:gap-0 sm:divide-x sm:divide-border sm:bg-muted/30 sm:[&>*]:bg-transparent">
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
                     <BarChart3 className="h-4 w-4 text-muted-foreground shrink-0" />
                     <div>
@@ -1237,9 +1237,9 @@ export default function SubmissionDetailPage() {
             })()}
 
             {/* Run Analysis Card */}
-            <div className="flex items-center justify-between px-5 py-4 rounded-lg border bg-muted/30">
+            <div className="flex flex-col gap-3 px-5 py-4 rounded-lg border bg-muted/30 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <Play className="h-5 w-5 text-primary" />
+                <Play className="h-5 w-5 shrink-0 text-primary" />
                 <div>
                   <p className="font-semibold text-sm">Compliance Analysis</p>
                   <p className="text-xs text-muted-foreground">AI-powered compliance checks against building codes and regulations</p>
@@ -1248,7 +1248,7 @@ export default function SubmissionDetailPage() {
               <Button
                 onClick={handleStartAnalysis}
                 disabled={files.length === 0 || !!runningAnalysisId}
-                className="shrink-0"
+                className="shrink-0 self-start sm:self-auto"
               >
                 <Play className="mr-2 h-4 w-4" />
                 {runningAnalysisId ? 'Analyzing…' : 'Run Analysis'}
@@ -1290,7 +1290,7 @@ export default function SubmissionDetailPage() {
                     {analysisRuns.map((run, index) => (
                       <div
                         key={run.id}
-                        className="group flex items-center justify-between p-4 rounded-lg border-2 border-transparent hover:border-primary/30 hover:bg-primary/5 cursor-pointer transition-all duration-200"
+                        className="group flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 rounded-lg border-2 border-transparent hover:border-primary/30 hover:bg-primary/5 cursor-pointer transition-all duration-200"
                         onClick={() => {
                           router.push(`/submissions/${params.id}/analysis/${run.id}`)
                         }}
@@ -1340,7 +1340,7 @@ export default function SubmissionDetailPage() {
                             )}
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center gap-2 transition-opacity focus-within:opacity-100 sm:opacity-0 sm:group-hover:opacity-100">
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1401,7 +1401,7 @@ export default function SubmissionDetailPage() {
                         }`}
                       >
                         {/* Header row */}
-                        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-inherit">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2.5 border-b border-inherit">
                           <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                             finding.severity === 'critical' ? 'bg-destructive' :
                             finding.severity === 'warning' ? 'bg-chart-5' : 'bg-info'

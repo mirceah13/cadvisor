@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { LoadingLink } from '@/components/loading-link'
 import { Logo } from '@/components/logo'
 import { usePathname } from 'next/navigation'
@@ -24,6 +25,17 @@ const navigation = [
 export function DashboardNav() {
   const pathname = usePathname()
   const { user, signOut } = useAuth()
+  const courseRef = useRef<HTMLElement>(null)
+
+  // Keep the current page's brick in view in the scrollable course below lg
+  useEffect(() => {
+    const course = courseRef.current
+    const active = course?.querySelector<HTMLElement>('[aria-current="page"]')
+    if (!course || !active) return
+    const offset =
+      active.getBoundingClientRect().left - course.getBoundingClientRect().left
+    course.scrollLeft += offset - (course.clientWidth - active.offsetWidth) / 2
+  }, [pathname])
 
   const links = navigation.map((item) => {
     const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
@@ -75,6 +87,7 @@ export function DashboardNav() {
       </div>
       {/* Below lg the links move to their own scrollable course */}
       <nav
+        ref={courseRef}
         aria-label="Main"
         className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-plate-foreground/25 bg-plate-deep/25 px-4 pb-1.5 pt-2.5 sm:px-6 lg:hidden"
       >

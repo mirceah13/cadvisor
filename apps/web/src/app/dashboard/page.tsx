@@ -129,12 +129,12 @@ export default function DashboardPage() {
         </ErrorBoundary>
 
         <div className="grid gap-6 lg:grid-cols-7 items-start">
-          <div className="lg:col-span-4">
+          <div className="min-w-0 lg:col-span-4">
             <ErrorBoundary>
               <RecentActivity />
             </ErrorBoundary>
           </div>
-          <div className="lg:col-span-3 space-y-6">
+          <div className="min-w-0 lg:col-span-3 space-y-6">
             <ErrorBoundary>
               {stats && (
                 <FindingSeverityChart

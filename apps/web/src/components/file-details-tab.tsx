@@ -353,16 +353,16 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
       {/* File toolbar */}
       <Card>
         <CardContent className="px-5 py-4">
-          <div className="flex items-center gap-6">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
 
             {/* Left: prominent file selector + metadata below */}
             <div className="flex flex-col gap-1.5 min-w-0">
               {filesWithMetadata.length > 1 ? (
                 <Select value={selectedFileId ?? undefined} onValueChange={setSelectedFileId}>
-                  <SelectTrigger className="h-10 w-[510px] bg-muted/60 font-medium text-sm border-border/80 hover:bg-muted transition-colors">
+                  <SelectTrigger className="h-10 w-full max-w-[510px] sm:w-[510px] bg-muted/60 font-medium text-sm border-border/80 hover:bg-muted transition-colors">
                     <SelectValue placeholder="Choose a file…" />
                   </SelectTrigger>
-                  <SelectContent className="w-[510px]">
+                  <SelectContent className="w-[min(510px,calc(100vw-2rem))]">
                     {filesWithMetadata.map((file) => (
                       <SelectItem key={file.id} value={file.id}>
                         <span className="flex items-center gap-2">
@@ -374,7 +374,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                   </SelectContent>
                 </Select>
               ) : selectedFile ? (
-                <div className="flex items-center gap-2 h-10 px-3 rounded-md bg-muted/60 border border-border/80 w-fit max-w-[510px]">
+                <div className="flex items-center gap-2 h-10 px-3 rounded-md bg-muted/60 border border-border/80 w-fit max-w-full sm:max-w-[510px]">
                   <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="text-sm font-medium truncate">{selectedFile.filename}</span>
                 </div>
@@ -384,11 +384,11 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
             </div>
 
             {/* Push search to the right */}
-            <div className="flex-1" />
+            <div className="hidden flex-1 sm:block" />
 
             {/* Search */}
-            <div className="flex flex-col items-end gap-1 shrink-0">
-              <div className="relative w-60">
+            <div className="flex flex-col gap-1 sm:shrink-0 sm:items-end">
+              <div className="relative w-full sm:w-60">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                 <Input
                   type="text"
@@ -477,7 +477,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
           <TabsContent value="overview" className="space-y-4">
             {/* Processing status */}
             {metadata.processing_status === 'completed' ? (
-              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-success/20 bg-success/5 text-sm">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 py-2.5 rounded-lg border border-success/20 bg-success/5 text-sm">
                 <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
                 <span className="font-medium text-success ">Processing complete</span>
                 {metadata.processing_started_at && metadata.processing_completed_at && (

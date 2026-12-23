@@ -128,7 +128,7 @@ export default function BillingPage() {
 
         {/* Current Plan */}
         <Card className="p-6">
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <h3 className="text-xl font-semibold">Current Plan</h3>

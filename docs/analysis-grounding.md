@@ -10,18 +10,25 @@ from the drawings, and words in a regulation from the knowledge base.
    written on the plan, annotated travel distances, stair and door notes. Each
    check sees only the kinds of fact that matter to it. The same drawing
    uploaded as DWG and DXF is counted once.
-2. **Regulations.** The knowledge base is searched for the check's topic and
-   category. The excerpts become `R1`, `R2`, ...
-3. **Fit.** `fit_to_budget` trims both lists to the model's context window
-   (`LLM_CONTEXT_WINDOW`, default 4096 tokens), least useful first.
-4. **Model.** The model answers in a fixed JSON shape (`schema_for`). It may
-   only cite ids it was given and must cite at least one fact per finding.
+2. **Regulations.** The knowledge base is searched once per kind of fact the
+   check holds, with a query that names the topic and quotes the drawing
+   (`retrieval_queries`). The merged excerpts become `R1`, `R2`, ...
+3. **Fit.** `fit_to_budget` trims both lists to what the model can hold, least
+   useful first. This only bites on a local model.
+4. **Model.** The model answers in a fixed JSON shape (`schema_for`) and may
+   only cite ids it was given.
 5. **Validation.** `validate_findings` keeps a finding only if
    - the cited excerpt exists,
    - the quoted words are really in that excerpt (spacing, diacritics and
      ellipses are forgiven; a different number is not),
-   - it points at a real fact.
-   Everything else is discarded, with the reason recorded.
+   - it points at a real fact,
+   - where the quote states one minimum or maximum length and the cited facts
+     carry one length, the comparison holds when done in code (`numeric_check`).
+     A "violation" whose numbers actually comply is discarded.
+   Everything else is discarded, with the reason recorded. A kept finding is
+   marked `verified: "numbers"` (comparison confirmed in code) or
+   `verified: "citation"` (fact and quote confirmed; the reasoning is the
+   model's and needs review).
 
 Fire safety does not use the model: it runs the rule checks in
 `fire_safety_analyzer.py`.
@@ -39,16 +46,39 @@ Fire safety does not use the model: it runs the rule checks in
 The submission screen shows this as "What was checked", so an empty findings
 list is never mistaken for a clean result.
 
+## The model
+
+`LLM_PROVIDER` chooses it:
+
+| value | what runs | what leaves the server |
+|---|---|---|
+| `openai` (default) | `OPENAI_MODEL` (default `gpt-6.2-sol`) at `OPENAI_EFFORT` (default `medium`). A check sees up to 150 facts and 12 excerpts | The facts read from the drawings (annotation texts, room names, dimensions; no file or layer names) and the regulation excerpts go to OpenAI's API. The drawing files themselves are not sent. Annotation text can include names from a title block. Needs `OPENAI_API_KEY` in the environment of the API and the worker |
+| `anthropic` | `ANTHROPIC_MODEL` (default `claude-opus-5-6`) at `ANTHROPIC_EFFORT`. Same reach | The same data goes to Anthropic's API instead. Needs `ANTHROPIC_API_KEY`. Claude Opus 5.6 requires 30-day data retention; under zero data retention set `ANTHROPIC_MODEL=claude-opus-5-5` |
+| `ollama` | `DEFAULT_LLM_MODEL` locally. A check sees about 20 facts and 2 to 3 excerpts in a 4096-token window, and little survives validation | Nothing |
+
+Without credentials a model-backed check ends as `failed` with that reason; it
+never passes silently.
+
+## Embeddings
+
+`EMBEDDING_PROVIDER` chooses the model that indexes regulation text and search
+queries: `openai` (default, `text-embedding-3-small` shortened to 768
+dimensions, multilingual) or `jina` (`jina-embeddings-v2-base-en`, English).
+Regulation text and queries are sent to that provider. Vectors from different
+models cannot be compared, so after changing it run
+`docker compose exec api python scripts/reembed_kb.py`, which replaces every
+stored vector or none. Image search in the knowledge base still uses Jina.
+
 ## Confidence
 
-Worked out from the checks (how exactly the quote was found, how close the
-excerpt was, how many facts back it), capped at 75%. It says how well a finding
-is anchored, not that its reasoning is right.
+90% when the numbers were compared in code and the limit is broken. Otherwise
+worked out from the citation (how exactly the quote was found, how close the
+excerpt was, how many facts back it), capped at 75%.
 
 ## Limits
 
-- The validation proves a finding's citation is real. It cannot prove the
-  model compared the fact and the rule correctly. That depends on the model.
-- With the default local 7B model and a 4096-token window, a check sees about
-  20 facts and 2 to 3 excerpts, and most model findings fail validation.
+- Outside the numeric case, validation proves a finding's citation is real,
+  not that the model compared fact and rule correctly.
+- The numeric check covers lengths only (mm, cm, m), one limit against one
+  measurement. Areas, counts and multi-value rules rest on the citation.
 - Tests: `cd services/api && python -m pytest` (no services needed).

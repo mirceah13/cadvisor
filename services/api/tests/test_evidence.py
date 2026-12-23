@@ -110,3 +110,28 @@ def test_format_fact():
     fact = build_evidence([DWG])[0]
     assert format_fact(fact) == "[E1] Lungime de evacuare = 21 m"
     assert format_fact(fact, where=True) == "[E1] Lungime de evacuare = 21 m — A.05 PLAN.dwg, layer text.arh"
+
+
+# ---- retrieval ----------------------------------------------------------------
+
+from app.grounding.evidence import merge_excerpts, retrieval_queries
+
+
+def test_retrieval_queries_quote_the_drawing():
+    facts = select_for_check(build_evidence([DWG]), "fire_safety")
+    queries = retrieval_queries("fire_safety", facts)
+    assert queries[0].startswith("lungimea căilor de evacuare") and "Lungime de evacuare = 21 m" in queries[0]
+    assert any("EI 90-C" in q for q in queries)
+    assert len(queries) <= 4
+
+
+def test_no_facts_no_queries():
+    assert retrieval_queries("fire_safety", []) == []
+
+
+def test_merge_excerpts_interleaves_and_removes_repeats():
+    a = [{"chunk_id": "1"}, {"chunk_id": "2"}, {"chunk_id": "3"}]
+    b = [{"chunk_id": "2"}, {"chunk_id": "9"}]
+    assert [c["chunk_id"] for c in merge_excerpts([a, b], 10)] == ["1", "2", "9", "3"]
+    assert len(merge_excerpts([a, b], 2)) == 2
+    assert merge_excerpts([], 5) == []

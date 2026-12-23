@@ -1,6 +1,7 @@
 'use client'
 
-import { CheckCircle2, CircleDashed, CircleSlash, XCircle } from 'lucide-react'
+import Link from 'next/link'
+import { CheckCircle2, CircleDashed, CircleSlash, Ruler, XCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -8,6 +9,8 @@ export interface CheckCoverage {
   status: 'assessed' | 'not_assessed' | 'failed'
   method?: 'rules' | 'model_grounded'
   reason?: string
+  action?: 'add_regulation'
+  provider?: 'openai' | 'anthropic' | 'ollama'
   model?: string
   findings?: number
   facts_read?: number
@@ -93,7 +96,17 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                 </div>
 
                 {c.status !== 'assessed' && c.reason && (
-                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">{c.reason}</p>
+                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">
+                    {c.reason}
+                    {c.action === 'add_regulation' && (
+                      <>
+                        {' '}
+                        <Link href="/knowledge-base" className="font-semibold text-primary underline underline-offset-2">
+                          Open the knowledge base
+                        </Link>
+                      </>
+                    )}
+                  </p>
                 )}
 
                 {c.status === 'assessed' && (
@@ -103,6 +116,7 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                       c.files_read != null && `${plural(c.files_read, 'drawing file')} read`,
                       c.regulations_used != null && `${plural(c.regulations_used, 'regulation excerpt')}`,
                       c.sources?.length && `from ${c.sources.join('; ')}`,
+                      c.model && `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : ''}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -173,9 +187,29 @@ export function FindingEvidence({ metadata }: { metadata?: any }) {
   const citation: Citation | undefined = metadata?.citation
   const facts: Fact[] = Array.isArray(metadata?.facts) ? metadata.facts : []
   if (!citation && facts.length === 0) return null
+  const numbers = metadata?.numeric_check as
+    | { kind: string; limit_m: number; measured_m: number; result: string }
+    | null
+    | undefined
 
   return (
     <div className="mt-1 grid gap-2 rounded-md border bg-muted/40 p-3 text-xs sm:grid-cols-2">
+      <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground sm:col-span-2">
+        {numbers ? (
+          <>
+            <Ruler className="h-3.5 w-3.5 shrink-0 text-primary" />
+            <span>
+              <span className="font-semibold text-foreground">Numbers checked:</span> {numbers.measured_m} m on the
+              drawing against a {numbers.kind} of {numbers.limit_m} m.
+            </span>
+          </>
+        ) : (
+          <span>
+            <span className="font-semibold text-foreground">Citation checked.</span> The drawing fact and the quoted
+            words are confirmed; the comparison between them is the model&apos;s and needs your review.
+          </span>
+        )}
+      </p>
       {facts.length > 0 && (
         <div>
           <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">On the drawing</p>

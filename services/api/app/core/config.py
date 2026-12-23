@@ -94,8 +94,22 @@ class Settings(BaseSettings):
     # Ollama (legacy local dev only)
     OLLAMA_BASE_URL: str = Field(default="http://ollama:11434", env="OLLAMA_BASE_URL")
     DEFAULT_LLM_MODEL: str = Field(default="mistral:7b-instruct", env="DEFAULT_LLM_MODEL")
-    # Tokens the model can hold at once. Raise it only if the model server has the memory:
-    # a 7B model at 8192 needs more than the default Docker setup gives it.
+    # Which model runs the compliance checks:
+    #   "anthropic" (default) - a hosted Claude model. Facts read from the drawings and the
+    #                           regulation excerpts are sent to Anthropic's API.
+    #   "ollama"              - the local model above. Nothing leaves the machine, but a small
+    #                           model on a small context window finds very little.
+    LLM_PROVIDER: str = Field(default="openai", env="LLM_PROVIDER")  # openai | anthropic | ollama
+    OPENAI_MODEL: str = Field(default="gpt-6.2-sol", env="OPENAI_MODEL")
+    OPENAI_EFFORT: str = Field(default="medium", env="OPENAI_EFFORT")
+    # Text embeddings for the knowledge base: openai | jina
+    EMBEDDING_PROVIDER: str = Field(default="openai", env="EMBEDDING_PROVIDER")
+    OPENAI_EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", env="OPENAI_EMBEDDING_MODEL")
+    ANTHROPIC_MODEL: str = Field(default="claude-opus-5-6", env="ANTHROPIC_MODEL")
+    # low | medium | high | xhigh | max: how hard the hosted model thinks before answering
+    ANTHROPIC_EFFORT: str = Field(default="high", env="ANTHROPIC_EFFORT")
+    # Tokens the local model can hold at once (ollama only). Raise it only if the model
+    # server has the memory.
     LLM_CONTEXT_WINDOW: int = Field(default=4096, env="LLM_CONTEXT_WINDOW")
 
     # Jina AI embeddings (free tier — https://jina.ai)

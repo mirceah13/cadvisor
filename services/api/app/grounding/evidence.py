@@ -208,3 +208,51 @@ def format_fact(fact: Dict[str, Any], where: bool = False) -> str:
     if where:
         line += " — " + fact["file"] + (f", layer {fact['layer']}" if fact.get("layer") else "")
     return line
+
+
+# What to look up in the regulations for each kind of fact. Romanian first, since
+# that is the language of the regulations in use; the English keeps other sources reachable.
+KIND_TOPICS: Dict[str, str] = {
+    "evacuation": "lungimea căilor de evacuare, numărul și amplasarea ieșirilor de evacuare (escape route length, exits)",
+    "fire_rating": "rezistența la foc a pereților, planșeelor și ușilor, clase EI REI (fire resistance of walls, floors, doors)",
+    "stairs": "scări de evacuare: lățimea rampei, trepte, balustradă (escape stairs: width, steps, handrail)",
+    "door": "uși de evacuare: lățime liberă, sens de deschidere, uși rezistente la foc (escape doors: clear width, opening direction)",
+    "room": "înălțimea liberă și destinația încăperilor, finisaje (clear height and use of rooms, finishes)",
+    "dimension": "dimensiuni minime: lățimi, înălțimi, parapet, balustradă (minimum dimensions: widths, heights, guard rails)",
+    "structure": "elemente structurale: grinzi, planșee, stâlpi (structural elements: beams, slabs, columns)",
+    "annotation": "cerințe generale pentru instalații și echipamente (general requirements for services and equipment)",
+}
+
+
+def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries: int = 4) -> List[str]:
+    """
+    One search per kind of fact the check holds, each naming the topic and
+    quoting what the drawing says. Searching for what is on the drawing finds
+    the rules that apply to it; a generic "requirements for buildings" query
+    mostly finds tables of contents.
+    """
+    queries = []
+    for kind in CHECK_KINDS.get(check_type, KINDS):
+        samples = [f["text"] for f in facts if f["kind"] == kind][:6]
+        if not samples:
+            continue
+        queries.append(f"{KIND_TOPICS[kind]}: " + "; ".join(samples)[:300])
+        if len(queries) == max_queries:
+            break
+    return queries
+
+
+def merge_excerpts(result_sets: List[List[Dict[str, Any]]], limit: int) -> List[Dict[str, Any]]:
+    """
+    Combine the results of several searches: no excerpt twice, and each search
+    gets its best hits in before any search gets its weaker ones.
+    """
+    seen, merged = set(), []
+    for rank in range(max((len(r) for r in result_sets), default=0)):
+        for results in result_sets:
+            if rank < len(results):
+                key = results[rank].get("chunk_id") or results[rank].get("content")
+                if key not in seen:
+                    seen.add(key)
+                    merged.append(results[rank])
+    return merged[:limit]

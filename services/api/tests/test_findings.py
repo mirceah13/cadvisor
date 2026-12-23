@@ -50,7 +50,7 @@ def test_a_grounded_finding_is_kept_with_its_citation_and_facts():
     assert k["citation"]["chunk_id"] == "c1"
     assert k["citation"]["quote_match"] == 1.0
     assert [f["id"] for f in k["facts"]] == ["E1"]
-    assert 0 < k["confidence"] <= 0.75
+    assert 0 < k["confidence"] <= 0.9
 
 
 def test_quote_without_diacritics_or_with_other_spacing_still_matches():
@@ -115,9 +115,13 @@ def test_duplicates_are_collapsed():
 
 
 def test_confidence_rewards_more_evidence_and_closer_excerpts():
-    one, _ = validate_findings([finding()], REGS, FACTS)
-    two, _ = validate_findings([finding(evidence_ids=["E1", "E2"])], REGS, FACTS)
+    # a quote with no limit in it, so both rest on the citation alone
+    quote = "Art. 4.2.50. Ușile de evacuare au lățimea liberă"
+    one, _ = validate_findings([finding(regulation_quote=quote)], REGS, FACTS)
+    two, _ = validate_findings([finding(regulation_quote=quote, evidence_ids=["E1", "E2"])], REGS, FACTS)
+    assert one[0]["verified"] == two[0]["verified"] == "citation"
     assert two[0]["confidence"] > one[0]["confidence"]
+    assert two[0]["confidence"] <= 0.75
 
 
 # ---- quote matching -----------------------------------------------------------
@@ -208,3 +212,75 @@ def test_fit_to_budget_trims_least_useful_first():
 def test_location_of():
     assert location_of(FACTS) == "plan.dwg · layer usi; plan.dwg"
     assert location_of([]) is None
+
+
+# ---- numeric comparison -------------------------------------------------------
+
+from app.grounding.findings import numeric_check
+
+
+def test_numeric_check_minimum_violated():
+    r = numeric_check(["Usa 0.80 m"], "Ușile de evacuare au lățimea liberă de minimum 0,90 m")
+    assert r == {"kind": "minimum", "limit_m": 0.9, "measured_m": 0.8, "result": "violates"}
+
+
+def test_numeric_check_converts_units():
+    assert numeric_check(["Balustrada h= 100 cm"], "balustradele au înălțimea de minimum 1,00 m")["result"] == "meets"
+    assert numeric_check(["Usa 800 mm"], "lățimea liberă de minimum 0,90 m")["result"] == "violates"
+
+
+def test_numeric_check_maximum():
+    quote = "Lungimea de evacuare este de maximum 25 m pentru clădirile civile"
+    assert numeric_check(["Lungime de evacuare = 21 m"], quote)["result"] == "meets"
+    assert numeric_check(["Lungime de evacuare = 31 m"], quote)["result"] == "violates"
+
+
+def test_numeric_check_declines_ambiguous_cases():
+    quote = "lățimea liberă de minimum 0,90 m"
+    assert numeric_check(["Usa 0.80 m", "Usa 1.00 m"], quote) is None          # two measurements
+    assert numeric_check(["Usa C"], quote) is None                             # nothing measured
+    assert numeric_check(["Usa 0.80 m"], "minimum 0,90 m și maximum 1,20 m") is None   # two limits
+    assert numeric_check(["Usa 0.80 m"], "ușile se deschid în sensul evacuării") is None
+    assert numeric_check(["Hol 12 mp"], "suprafața de minimum 10 m") is None   # an area is not a length
+
+
+def test_model_wrong_about_a_number_is_overruled():
+    # the model calls 21 m a violation of a 25 m maximum
+    wrong = finding(title="Travel distance too long", evidence_ids=["E2"],
+                    regulation_quote="Lungimea de evacuare într-o direcție este de maximum 25 m")
+    kept, discarded = validate_findings([wrong], REGS, FACTS)
+    assert kept == [] and "meets the quoted maximum" in reasons(discarded)[0]
+
+
+def test_confirmed_numeric_violation_is_marked_and_trusted_more():
+    kept, _ = validate_findings([finding()], REGS, FACTS)
+    assert kept[0]["verified"] == "numbers" and kept[0]["confidence"] == 0.9
+    assert kept[0]["numeric_check"]["result"] == "violates"
+
+
+def test_understated_numeric_violation_is_raised_from_info():
+    kept, _ = validate_findings([finding(severity="info")], REGS, FACTS)
+    assert kept[0]["severity"] == "warning"
+
+
+def test_finding_without_comparable_numbers_rests_on_its_citation():
+    kept, _ = validate_findings([finding(
+        title="Door opening direction", evidence_ids=["E2"],
+        regulation_quote="Lungimea de evacuare într-o direcție este de maximum 25 m pentru clădirile civile",
+        severity="info")], REGS, FACTS)
+    assert kept[0]["verified"] == "numbers"      # 21 m against a 25 m maximum: compared, and it meets
+    kept, _ = validate_findings([finding(evidence_ids=["E1", "E2"])], REGS, FACTS)
+    assert kept[0]["verified"] == "citation" and kept[0]["numeric_check"] is None
+
+
+# ---- hosted-model schema ------------------------------------------------------
+
+def test_strict_schema_is_plain_json_schema():
+    schema = schema_for(REGS, FACTS, strict=True)
+    text = json.dumps(schema)
+    for unsupported in ("maxLength", "minItems", "maxItems"):
+        assert unsupported not in text
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["findings"]["items"]["additionalProperties"] is False
+    assert schema["properties"]["not_assessed"]["items"]["additionalProperties"] is False
+    assert schema["properties"]["findings"]["items"]["properties"]["regulation_id"]["enum"] == ["R1", "R2"]

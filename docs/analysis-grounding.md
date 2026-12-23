@@ -51,6 +51,30 @@ check still counts as assessed by the rules and the reason is kept under
 The submission screen shows this as "What was checked", so an empty findings
 list is never mistaken for a clean result.
 
+## Sizes read from the drawing
+
+Annotations rarely state a door or stair width. For DXF files,
+`app/grounding/dxf_measures.py` reads them from where they actually are:
+
+| what | read from | fact |
+|---|---|---|
+| Door sizes | door tags placed inside wall blocks (`D Marker ...`: "Ui4", "1.00 x 2.10") | `Door Ui4: width 1.00 m as tagged on the plan, height 2.10, 3 on this drawing` |
+| Window sizes | window tags (`W Marker ...`), with sill height | `Window F9: tagged 1.80 x 2.10, sill height 0.90 m` |
+| Stairs | the tread lines of a stair block: their common length is the flight width, the short edges the tread depth | `Stair flight width 1.20 m, measured from the treads drawn on the plan` |
+| Building data | a known label (fire resistance grade, importance class, areas) and the text to its right on the same row | `Grad de rezistenta la foc: II` |
+
+Each fact carries one length with a unit, so `numeric_check` can compare it
+with a limit. Limits of this reader:
+
+- DXF only. A DWG read through Autodesk's service does not get these facts;
+  upload the DXF export as well.
+- Tags follow ArchiCAD's export naming. Other CAD packages need their own
+  patterns added to `dxf_measures.py`.
+- A door width is the size on its tag, not a measured clear opening, and no
+  door is marked as an evacuation door. Nothing is inferred from wall geometry.
+- Stair geometry is skipped when the drawing does not state its units.
+- Files parsed before this reader existed must be parsed again to gain the facts.
+
 ## The model
 
 `LLM_PROVIDER` chooses it:

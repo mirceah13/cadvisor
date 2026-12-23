@@ -11,17 +11,17 @@ from typing import Any, Dict, Iterable, List, Optional
 
 # Kinds of fact, in the order they are listed for the model.
 KINDS = (
-    "evacuation", "fire_rating", "stairs", "door", "room",
+    "building", "evacuation", "fire_rating", "stairs", "door", "room",
     "dimension", "structure", "annotation",
 )
 
 # Which kinds matter for which check. A check never sees unrelated facts.
 CHECK_KINDS: Dict[str, tuple] = {
-    "fire_safety": ("evacuation", "fire_rating", "stairs", "door", "room", "structure"),
-    "accessibility": ("door", "stairs", "room", "dimension", "evacuation"),
-    "general_compliance": ("room", "dimension", "stairs", "door", "structure"),
-    "residential_code": ("room", "dimension", "stairs", "door"),
-    "commercial_code": ("room", "dimension", "stairs", "door", "evacuation"),
+    "fire_safety": ("evacuation", "fire_rating", "stairs", "door", "room", "structure", "building"),
+    "accessibility": ("door", "stairs", "room", "dimension", "evacuation", "building"),
+    "general_compliance": ("room", "dimension", "stairs", "door", "structure", "building"),
+    "residential_code": ("room", "dimension", "stairs", "door", "building"),
+    "commercial_code": ("room", "dimension", "stairs", "door", "evacuation", "building"),
     "electrical_code": ("annotation", "room"),
     "plumbing_code": ("annotation", "room"),
     "mechanical_code": ("annotation", "room"),
@@ -120,6 +120,8 @@ def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]
         facts.append(_fact("room", ", ".join(parts), file_name, room.get("layer"),
                            value=room.get("height_m"), unit="m" if room.get("height_m") is not None else None))
 
+    facts.extend(_measure_facts(file_name, data.get("measures")))
+
     for item in _annotations(data):
         text = clean_cad_text(item.get("text"))
         # Skip empty labels and unfilled title-block placeholders such as "#LayID"
@@ -134,6 +136,62 @@ def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]
             count = block.get("count") if isinstance(block, dict) else (len(block) if isinstance(block, list) else block)
             if isinstance(count, (int, float)) and count:
                 facts.append(_fact("structure", f"{int(count)} {name} modelled", file_name, value=int(count)))
+
+    return facts
+
+
+def _times(count: Any) -> str:
+    return f", {int(count)} on this drawing" if isinstance(count, (int, float)) and count > 1 else ""
+
+
+def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
+    """
+    Sizes read from the drawing's own tags and geometry (app.grounding.dxf_measures).
+
+    Each fact states one length with its unit, so a regulation limit can be
+    compared with it in code; the other size of a door is given without a unit.
+    """
+    if not isinstance(measures, dict):
+        return []
+    facts: List[Dict[str, Any]] = []
+
+    for door in measures.get("doors") or []:
+        if not isinstance(door, dict) or door.get("width_m") is None:
+            continue
+        tag = f" {door['tag']}" if door.get("tag") else ""
+        height = f", height {door['height_m']:.2f}" if door.get("height_m") is not None else ""
+        facts.append(_fact(
+            "door", f"Door{tag}: width {door['width_m']:.2f} m as tagged on the plan{height}{_times(door.get('count'))}",
+            file_name, "door tags", value=door["width_m"], unit="m", measure="door_width",
+        ))
+
+    for stair in measures.get("stairs") or []:
+        if not isinstance(stair, dict) or stair.get("flight_width_m") is None:
+            continue
+        facts.append(_fact(
+            "stairs", f"Stair flight width {stair['flight_width_m']:.2f} m, measured from the treads drawn on the plan",
+            file_name, "stair geometry", value=stair["flight_width_m"], unit="m", measure="stair_flight_width",
+        ))
+        if stair.get("tread_depth_m"):
+            facts.append(_fact(
+                "stairs", f"Stair tread depth {stair['tread_depth_m'] * 100:.0f} cm, measured from the treads drawn on the plan",
+                file_name, "stair geometry", value=stair["tread_depth_m"], unit="m", measure="stair_tread_depth",
+            ))
+
+    for window in measures.get("windows") or []:
+        sizes = window.get("sizes_m") if isinstance(window, dict) else None
+        if not sizes or len(sizes) != 2:
+            continue
+        tag = f" {window['tag']}" if window.get("tag") else ""
+        sill = f", sill height {window['sill_m']:.2f} m" if window.get("sill_m") is not None else ""
+        facts.append(_fact(
+            "dimension", f"Window{tag}: tagged {sizes[0]:.2f} x {sizes[1]:.2f}{sill}{_times(window.get('count'))}",
+            file_name, "window tags",
+        ))
+
+    for row in measures.get("building_data") or []:
+        if isinstance(row, dict) and row.get("label") and row.get("value"):
+            facts.append(_fact("building", f"{row['label']}: {row['value']}", file_name, "building data table"))
 
     return facts
 
@@ -213,6 +271,7 @@ def format_fact(fact: Dict[str, Any], where: bool = False) -> str:
 # What to look up in the regulations for each kind of fact. Romanian first, since
 # that is the language of the regulations in use; the English keeps other sources reachable.
 KIND_TOPICS: Dict[str, str] = {
+    "building": "gradul de rezistență la foc, riscul de incendiu, categoria și clasa de importanță a construcției (fire resistance grade, fire risk, importance class of the building)",
     "evacuation": "lungimea căilor de evacuare, numărul și amplasarea ieșirilor de evacuare (escape route length, exits)",
     "fire_rating": "rezistența la foc a pereților, planșeelor și ușilor, clase EI REI (fire resistance of walls, floors, doors)",
     "stairs": "scări de evacuare: lățimea rampei, trepte, balustradă (escape stairs: width, steps, handrail)",

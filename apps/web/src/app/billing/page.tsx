@@ -36,6 +36,36 @@ export default function BillingPage() {
   const [subscription, setSubscription] = useState<Subscription | null>(null)
   const [usage, setUsage] = useState<Usage | null>(null)
   const [loading, setLoading] = useState(true)
+  const [upgrading, setUpgrading] = useState(false)
+  const [upgradeError, setUpgradeError] = useState('')
+
+  // Plans in upgrade order; the API refuses downgrades
+  const nextPlan: Record<string, { id: string; name: string }> = {
+    trial: { id: 'pro', name: 'Professional' },
+    pro: { id: 'enterprise', name: 'Enterprise' },
+  }
+  const upgradeTarget = subscription ? nextPlan[subscription.plan] : undefined
+  const trialExpired =
+    subscription?.status === 'trial' &&
+    !!subscription.trial_ends_at &&
+    new Date(subscription.trial_ends_at) < new Date()
+
+  const upgrade = async () => {
+    if (!upgradeTarget) return
+    setUpgrading(true)
+    setUpgradeError('')
+    try {
+      const res = await apiClient.post<{ subscription: Subscription }>('/billing/upgrade', {
+        tier: upgradeTarget.id,
+      })
+      setSubscription(res.subscription)
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail
+      setUpgradeError(typeof detail === 'string' ? detail : 'Could not change the plan. Please try again.')
+    } finally {
+      setUpgrading(false)
+    }
+  }
 
   useEffect(() => {
     const fetchBillingInfo = async () => {
@@ -114,9 +144,16 @@ export default function BillingPage() {
               </div>
               {subscription?.trial_ends_at && (
                 <p className="text-sm text-muted-foreground">
-                  Trial ends on {format(new Date(subscription.trial_ends_at), 'PPP')}
+                  Trial {trialExpired ? 'ended' : 'ends'} on {format(new Date(subscription.trial_ends_at), 'PPP')}
                 </p>
               )}
+              {trialExpired && (
+                <p className="text-sm text-destructive mt-1">
+                  Your trial has ended. You can still view everything, but creating projects, submissions
+                  and analyses needs a paid plan.
+                </p>
+              )}
+              {upgradeError && <p className="text-sm text-destructive mt-1">{upgradeError}</p>}
               {subscription?.current_period_end && (
                 <p className="text-sm text-muted-foreground">
                   <Calendar className="inline h-3 w-3 mr-1" />
@@ -125,11 +162,12 @@ export default function BillingPage() {
               )}
             </div>
             <div className="flex gap-2">
-              <Button variant="outline">Change Plan</Button>
-              <Button>
-                <CreditCard className="mr-2 h-4 w-4" />
-                Update Payment Method
-              </Button>
+              {upgradeTarget && (
+                <Button onClick={upgrade} disabled={upgrading}>
+                  <CreditCard className="mr-2 h-4 w-4" />
+                  {upgrading ? 'Upgrading…' : `Upgrade to ${upgradeTarget.name}`}
+                </Button>
+              )}
             </div>
           </div>
         </Card>

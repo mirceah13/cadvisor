@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.rbac import require
 from app.core.org import get_current_org_id, get_submission_for_org
 from app.models import User, Submission
 from app.tasks.cad import generate_submission_profile, reprocess_all_files
@@ -82,7 +83,7 @@ def get_submission_profile(
     )
 
 
-@router.post("/{submission_id}/regenerate-profile", response_model=RegenerateProfileResponse)
+@router.post("/{submission_id}/regenerate-profile", dependencies=[Depends(require("submission:update"))], response_model=RegenerateProfileResponse)
 def regenerate_submission_profile(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),

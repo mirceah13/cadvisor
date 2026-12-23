@@ -297,6 +297,21 @@ class SubscriptionService:
             return False, f"File size exceeds limit: {file_size_mb:.1f}MB (max: {max_size_mb}MB)"
         return True, None
 
+    def check_storage_limit(
+        self,
+        org_id: UUID,
+        additional_bytes: int = 0
+    ) -> tuple[bool, Optional[str]]:
+        """Whether storing `additional_bytes` more keeps the organization within its storage limit."""
+        limits = self.get_limits(self.get_subscription(org_id))
+        max_gb = limits.get("max_storage_gb", 1)
+        if max_gb == -1:  # unlimited
+            return True, None
+        used = self._storage_bytes(org_id)
+        if used + additional_bytes > max_gb * (1024 ** 3):
+            return False, f"Storage limit exceeded: {used / (1024 ** 3):.2f}GB used of {max_gb}GB"
+        return True, None
+
     # ------------------------------------------------------------------ #
     # Usage events
     # ------------------------------------------------------------------ #

@@ -69,8 +69,7 @@ app.add_middleware(
 )
 
 # Usage limit enforcement middleware
-from app.middleware.usage_limits import UsageLimitMiddleware
-app.add_middleware(UsageLimitMiddleware)
+# Plan limits and roles are enforced per route: see app.core.rbac.require
 
 # Trusted host middleware (production)
 if not settings.DEBUG:

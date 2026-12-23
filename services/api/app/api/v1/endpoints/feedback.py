@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.org import get_current_org_id, get_finding_for_org
 from app.core.security import get_current_user
+from app.core.rbac import require
 from app.models import (
     AnalysisRun, FeedbackAction, Finding, FindingFeedback, FindingSeverity,
     FindingStatus, Project, Submission, User,
@@ -82,7 +83,7 @@ def _feedback_response(fb: FindingFeedback, reviewer: Optional[User], finding: O
     )
 
 
-@router.post("/feedback", response_model=FeedbackResponse, status_code=201)
+@router.post("/feedback", dependencies=[Depends(require("finding:review"))], response_model=FeedbackResponse, status_code=201)
 def submit_feedback(
     feedback: FeedbackCreate,
     current_user: User = Depends(get_current_user),
@@ -137,7 +138,7 @@ def get_user_feedback(
     return [_feedback_response(fb, current_user) for fb in feedback_list]
 
 
-@router.put("/findings/{finding_id}/status")
+@router.put("/findings/{finding_id}/status", dependencies=[Depends(require("finding:review"))])
 def update_finding_status(
     finding_id: UUID,
     update: FindingStatusUpdate,
@@ -161,7 +162,7 @@ def update_finding_status(
     }
 
 
-@router.post("/findings/bulk-update")
+@router.post("/findings/bulk-update", dependencies=[Depends(require("finding:review"))])
 def bulk_update_findings(
     update: BulkUpdateRequest,
     current_user: User = Depends(get_current_user),

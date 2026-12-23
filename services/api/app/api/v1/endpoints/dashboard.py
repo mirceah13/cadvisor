@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.models import Project, Submission, User, OrgMember, File, Finding, AnalysisRun
 from app.core.security import get_current_user
+from app.core.org import get_current_membership
 
 router = APIRouter()
 
@@ -73,9 +74,7 @@ async def get_dashboard_stats(
 ):
     """Get aggregate statistics for dashboard"""
     # Get user's organization
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id
-    ).first()
+    org_member = get_current_membership(current_user, db)
     
     if not org_member:
         raise HTTPException(
@@ -262,9 +261,7 @@ async def get_recent_activity(
 ):
     """Get recent activity for dashboard"""
     # Get user's organization
-    org_member = db.query(OrgMember).filter(
-        OrgMember.user_id == current_user.id
-    ).first()
+    org_member = get_current_membership(current_user, db)
     
     if not org_member:
         raise HTTPException(
@@ -448,7 +445,7 @@ async def get_dashboard_trends(
     db: Session = Depends(get_db),
 ):
     """Return period-over-period trends for key metrics."""
-    org_member = db.query(OrgMember).filter(OrgMember.user_id == current_user.id).first()
+    org_member = get_current_membership(current_user, db)
     if not org_member:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not a member of any organization")
     org_id = org_member.org_id
@@ -542,7 +539,7 @@ async def get_submission_trend(
     db: Session = Depends(get_db),
 ):
     """Return daily submission counts for the last N days."""
-    org_member = db.query(OrgMember).filter(OrgMember.user_id == current_user.id).first()
+    org_member = get_current_membership(current_user, db)
     if not org_member:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not a member of any organization")
     org_id = org_member.org_id

@@ -11,6 +11,8 @@ from datetime import datetime
 from app.core.database import get_db
 from app.models import Project, Submission, User, OrgMember, Finding, AnalysisRun
 from app.core.security import get_current_user
+from app.core.rbac import require
+from app.core.org import get_current_membership
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -102,7 +104,7 @@ def _build_project_dict(project: Project, db: Session) -> dict:
 
 
 def _get_org_or_404(current_user: User, db: Session):
-    org_member = db.query(OrgMember).filter(OrgMember.user_id == current_user.id).first()
+    org_member = get_current_membership(current_user, db)
     if not org_member:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not a member of any organization")
     return org_member.org_id
@@ -155,7 +157,7 @@ async def list_projects(
     return result
 
 
-@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", dependencies=[Depends(require("project:create", limit="projects"))], response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 async def create_project(
     project_data: ProjectCreate,
     current_user: User = Depends(get_current_user),
@@ -198,7 +200,7 @@ async def get_project(
     return _build_project_dict(project, db)
 
 
-@router.put("/{project_id}")
+@router.put("/{project_id}", dependencies=[Depends(require("project:update"))])
 async def update_project(
     project_id: UUID,
     project_data: ProjectUpdate,
@@ -229,7 +231,7 @@ async def update_project(
     return _build_project_dict(project, db)
 
 
-@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{project_id}", dependencies=[Depends(require("project:delete"))], status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(
     project_id: UUID,
     current_user: User = Depends(get_current_user),

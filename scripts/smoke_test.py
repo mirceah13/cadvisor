@@ -35,8 +35,8 @@ def cleanup():
     """Delete the throwaway organizations and users, even if a check crashed."""
     like = f"smoke-_-{tag}@example.com"
     subprocess.run(["docker","exec","cadvisor-postgres","sh","-c",
-        "psql -q -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -c \"delete from organizations where id in "
-        f"(select om.org_id from org_members om join users u on u.id=om.user_id where u.email like '{like}'); "
+        "psql -q -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -c \""
+        f"delete from organizations where name like 'Smoke _ {tag}'; "
         f"delete from users where email like '{like}';\""], check=False)
 
 import atexit
@@ -60,7 +60,8 @@ s,d=call("POST","/auth/refresh",body={"refresh_token":users["a"]["refresh_token"
 # multipart upload
 def upload(tok, sub_id, fname=b"..%2F../evil name?.txt"):
     bd="----b"+tag
-    body=(f"--{bd}\r\nContent-Disposition: form-data; name=\"submission_id\"\r\n\r\n{sub_id}\r\n--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../../evil name?.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--{bd}--\r\n").encode()
+    sub_part = f"--{bd}\r\nContent-Disposition: form-data; name=\"submission_id\"\r\n\r\n{sub_id}\r\n" if sub_id else ""
+    body=(f"{sub_part}--{bd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"../../evil name?.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--{bd}--\r\n").encode()
     return call("POST","/files/upload",tok,raw=body,headers={"Content-Type":"multipart/form-data; boundary="+bd})
 check("B cannot upload into A's submission", upload(Bt,sid)[0], 404)
 s,f=upload(A,sid); check("A uploads to own submission", s, 200)
@@ -172,5 +173,59 @@ check("profile: get", call("GET",f"/submission-profiles/{sid}/profile",A)[0], 20
 check("profile: processing status", call("GET",f"/submission-profiles/{sid}/processing-status",A)[0], 200)
 check("profile: B cannot read A's profile", call("GET",f"/submission-profiles/{sid}/profile",Bt)[0], 404)
 check("profile: B cannot regenerate A's profile", call("POST",f"/submission-profiles/{sid}/regenerate-profile",Bt)[0], 404)
+
+# ---- Roles -------------------------------------------------------------------
+# Two more users, moved into org A as viewer and contributor (there is no invite endpoint yet).
+role_users={}
+for u,role in (("v","viewer"),("c","contributor")):
+    s_,d_=call("POST","/auth/register",body={"email":f"smoke-{u}-{tag}@example.com","password":pw,"full_name":"Smoke "+u,"organization_name":f"Smoke {u} {tag}"})
+    if s_ == 429:
+        sys.exit("Registration is rate limited (RATE_LIMIT_AUTH_PER_MINUTE). Wait a minute and run again.")
+    role_users[u]=d_["access_token"]
+    r=psql(f"""update org_members set role='{role}', org_id=(select om.org_id from org_members om join users u on u.id=om.user_id where u.email='smoke-a-{tag}@example.com')
+               where user_id=(select id from users where email='smoke-{u}-{tag}@example.com');""")
+    check(f"roles: seed {role}", r.returncode, 0)
+V,C=role_users["v"],role_users["c"]
+same("roles: A's founder is owner", call("GET","/auth/me",A)[1].get("role"), "owner")
+same("roles: viewer can read projects", (call("GET","/projects",V)[0], len(call("GET","/projects",V)[1])), (200, 1))
+check("roles: viewer can download a report", raw(f"/reports/{run_id}/download",V)[0], 200)
+check("roles: viewer cannot create a project", call("POST","/projects",V,{"name":"nope"})[0], 403)
+check("roles: viewer cannot create a submission", call("POST","/submissions",V,{"name":"nope","project_id":p["id"]})[0], 403)
+check("roles: viewer cannot upload", upload(V,sid)[0], 403)
+check("roles: viewer cannot delete a file", call("DELETE",f"/files/{f['id']}",V)[0], 403)
+check("roles: viewer cannot start analysis", call("POST","/analysis/start",V,{"submission_id":sid})[0], 403)
+check("roles: viewer cannot review a finding", call("POST","/feedback/feedback",V,{"finding_id":f1,"action":"accept"})[0], 403)
+check("roles: viewer cannot add KB sources", call("POST","/kb/sources",V,{"title":"t","source_type":"text","category":"standard","content":"x"})[0], 403)
+check("roles: viewer cannot change billing", call("POST","/billing/upgrade",V,{"tier":"enterprise"})[0], 403)
+s_,p2=call("POST","/projects",C,{"name":"Contributor project"}); check("roles: contributor can create a project", s_, [200,201])
+check("roles: contributor can upload", upload(C,sid)[0], 200)
+check("roles: contributor cannot delete a project", call("DELETE",f"/projects/{p2['id']}",C)[0], 403)
+check("roles: contributor cannot delete a submission", call("DELETE",f"/submissions/{sid}",C)[0], 403)
+check("roles: contributor cannot review a finding", call("PUT",f"/feedback/findings/{f1}/status",C,{"status":"accepted"})[0], 403)
+check("roles: contributor cannot add KB sources", call("POST","/kb/sources",C,{"title":"t","source_type":"text","category":"standard","content":"x"})[0], 403)
+check("roles: contributor cannot change billing", call("POST","/billing/cancel",C)[0], 403)
+check("roles: owner can delete the project", call("DELETE",f"/projects/{p2['id']}",A)[0], [200,204])
+psql(f"update org_members set status='suspended' where user_id=(select id from users where email='smoke-v-{tag}@example.com');")
+check("roles: suspended member loses read access", call("GET","/projects",V)[0], [403,404])
+check("roles: suspended member loses write access", call("POST","/projects",V,{"name":"nope"})[0], 403)
+
+# ---- Plan limits (org B is on the trial plan: 3 projects) -------------------------
+for i in range(3):
+    check(f"limits: project {i+1} of 3", call("POST","/projects",Bt,{"name":f"B project {i+1}"})[0], [200,201])
+s_,d_=call("POST","/projects",Bt,{"name":"B project 4"}); check("limits: 4th project refused", s_, 402)
+print("   message:", d_.get("detail") if isinstance(d_,dict) else d_)
+same("limits: check-limit agrees", call("GET","/billing/check-limit/projects",Bt)[1].get("allowed"), False)
+check("limits: reading still works at the limit", call("GET","/projects",Bt)[0], 200)
+b_org=f"(select om.org_id from org_members om join users u on u.id=om.user_id where u.email='smoke-b-{tag}@example.com')"
+psql(f"update subscriptions set limits = limits || '{{\"max_storage_gb\": 0}}'::jsonb where org_id={b_org};")
+check("limits: upload refused when storage is full", upload(Bt,"")[0], 402)
+psql(f"update subscriptions set limits = limits || '{{\"max_storage_gb\": 5, \"max_projects\": 10}}'::jsonb where org_id={b_org};")
+check("limits: upload works again with room", upload(Bt,"")[0], 200)
+psql(f"update subscriptions set trial_ends_at = now() - interval '1 day' where org_id={b_org};")
+s_,d_=call("POST","/projects",Bt,{"name":"after trial"}); check("limits: expired trial blocks creating", s_, 402)
+print("   message:", d_.get("detail") if isinstance(d_,dict) else d_)
+check("limits: expired trial can still read", call("GET","/projects",Bt)[0], 200)
+check("limits: expired trial can upgrade", call("POST","/billing/upgrade",Bt,{"tier":"pro"})[0], 200)
+check("limits: upgraded org can create again", call("POST","/projects",Bt,{"name":"after upgrade"})[0], [200,201])
 
 print("ALL PASSED" if ok else "FAILURES ABOVE"); sys.exit(0 if ok else 1)

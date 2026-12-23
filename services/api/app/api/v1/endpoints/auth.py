@@ -6,6 +6,7 @@ import secrets
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -335,7 +336,8 @@ async def refresh_token(request: RefreshRequest, db: Session = Depends(get_db)):
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    org_member = get_current_membership(user, db)
+    # Stay in the organization the refresh token was issued for
+    org_member = get_current_membership(user, db, preferred_org_id=payload.get("org_id"))
     if not org_member:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No active org membership")
 
@@ -344,6 +346,33 @@ async def refresh_token(request: RefreshRequest, db: Session = Depends(get_db)):
         access_token=create_access_token(data),
         refresh_token=create_refresh_token(data),
         user=_user_payload(user, org_member),
+    )
+
+
+class SwitchOrganizationRequest(BaseModel):
+    organization_id: UUID
+
+
+@router.post("/switch-organization", response_model=TokenResponse)
+async def switch_organization(
+    body: SwitchOrganizationRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """New tokens for another organization the user is an active member of."""
+    org_member = db.query(OrgMember).filter(
+        OrgMember.user_id == current_user.id,
+        OrgMember.org_id == body.organization_id,
+        OrgMember.status == OrgMemberStatus.ACTIVE,
+    ).first()
+    if not org_member:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
+
+    data = _token_data(current_user, org_member.org_id)
+    return TokenResponse(
+        access_token=create_access_token(data),
+        refresh_token=create_refresh_token(data),
+        user=_user_payload(current_user, org_member),
     )
 
 

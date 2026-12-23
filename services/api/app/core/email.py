@@ -5,6 +5,7 @@ No additional dependencies required (uses stdlib smtplib).
 import asyncio
 import logging
 import smtplib
+from html import escape
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
@@ -121,3 +122,22 @@ async def send_password_changed_email(email: str) -> None:
       <p class="small"><strong>Did not make this change?</strong> Your account may be compromised. Please <a href="{settings.FRONTEND_URL}/auth/forgot-password" style="color:#C96442;">reset your password immediately</a> and contact support.</p>
     """
     await send_email(email, subject, _render(subject, content))
+
+
+# ---------------------------------------------------------------------------
+# Team emails
+# ---------------------------------------------------------------------------
+
+async def send_invitation_email(email: str, token: str, org_name: str, inviter_name: str, role: str) -> None:
+    link = f"{settings.FRONTEND_URL}/auth/accept-invite?token={token}"
+    # Organization and inviter names are user-supplied: escape them for HTML
+    org, inviter = escape(org_name), escape(inviter_name)
+    subject = f"You have been invited to {org_name} on CADVisor"
+    content = f"""
+      <p><strong>{inviter}</strong> invited you to join <strong>{org}</strong> on CADVisor as <strong>{escape(role)}</strong>.</p>
+      <a href="{link}" class="btn">Accept invitation</a>
+      <hr class="divider" />
+      <p class="small">This invitation expires in <strong>7 days</strong>. If you were not expecting it, you can safely ignore this email.</p>
+      <p class="small">If the button above doesn't work, paste this link into your browser:<br /><a href="{link}" style="color:#C96442;">{link}</a></p>
+    """
+    await send_email(email, subject, _render(escape(subject), content))

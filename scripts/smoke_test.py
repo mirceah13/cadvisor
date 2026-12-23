@@ -2,7 +2,8 @@
 End-to-end smoke test for a running local stack (make up, then: make smoke).
 
 Registers two throwaway organizations and checks that the API works and that
-tenant isolation, upload validation, SSRF protection and password reset hold.
+tenant isolation, upload validation, SSRF protection, password reset, roles,
+invitations and plan limits hold. Needs the local mail catcher (Mailpit).
 The throwaway accounts are deleted at the end. Local development only.
 """
 import json, sys, urllib.request, urllib.error, uuid, subprocess, secrets
@@ -175,17 +176,82 @@ check("profile: B cannot read A's profile", call("GET",f"/submission-profiles/{s
 check("profile: B cannot regenerate A's profile", call("POST",f"/submission-profiles/{sid}/regenerate-profile",Bt)[0], 404)
 
 # ---- Roles -------------------------------------------------------------------
-# Two more users, moved into org A as viewer and contributor (there is no invite endpoint yet).
-role_users={}
-for u,role in (("v","viewer"),("c","contributor")):
-    s_,d_=call("POST","/auth/register",body={"email":f"smoke-{u}-{tag}@example.com","password":pw,"full_name":"Smoke "+u,"organization_name":f"Smoke {u} {tag}"})
-    if s_ == 429:
-        sys.exit("Registration is rate limited (RATE_LIMIT_AUTH_PER_MINUTE). Wait a minute and run again.")
-    role_users[u]=d_["access_token"]
-    r=psql(f"""update org_members set role='{role}', org_id=(select om.org_id from org_members om join users u on u.id=om.user_id where u.email='smoke-a-{tag}@example.com')
-               where user_id=(select id from users where email='smoke-{u}-{tag}@example.com');""")
-    check(f"roles: seed {role}", r.returncode, 0)
-V,C=role_users["v"],role_users["c"]
+# Two more users join org A through real invitations (the link is read from the local mail catcher).
+import re, time, urllib.parse
+O="/organizations"
+def invite_token(addr):
+    """The token from the newest invitation email to addr (Mailpit, local only)."""
+    for _ in range(20):
+        q=urllib.parse.quote(f'to:{addr} subject:"invited"')
+        with urllib.request.urlopen(f"http://localhost:8025/api/v1/search?query={q}&limit=1", timeout=10) as x:
+            msgs=json.loads(x.read())["messages"]
+        if msgs and msgs[0]["ID"] not in seen_mail:
+            seen_mail.add(msgs[0]["ID"])
+            with urllib.request.urlopen(f"http://localhost:8025/api/v1/message/{msgs[0]['ID']}", timeout=10) as x:
+                return re.search(r"accept-invite\?token=([\w-]+)", json.loads(x.read())["HTML"]).group(1)
+        time.sleep(0.5)
+    sys.exit(f"No invitation email arrived for {addr} (is Mailpit running?)")
+seen_mail=set()
+def login(addr, password):
+    s_,d_=call("POST","/auth/login",body={"email":addr,"password":password})
+    if s_ == 429: sys.exit("Login is rate limited (RATE_LIMIT_AUTH_PER_MINUTE). Wait a minute and run again.")
+    return d_
+def member_id(tok, addr):
+    return next(m["id"] for m in call("GET",O+"/members",tok)[1] if m["email"]==addr)
+Vmail,Cmail,Bmail=(f"smoke-{u}-{tag}@example.com" for u in "vcb")
+check("team: invite needs a valid email", call("POST",O+"/invitations",A,{"email":"nope","role":"viewer"})[0], 422)
+check("team: nobody can be invited as owner", call("POST",O+"/invitations",A,{"email":Vmail,"role":"owner"})[0], 403)
+s_,inv=call("POST",O+"/invitations",A,{"email":Vmail.upper().replace("EXAMPLE.COM","example.com"),"role":"contributor"}); check("team: owner invites", s_, 201)
+same("team: invitation response has no token", [k for k in inv if "token" in k], [])
+old=invite_token(Vmail)
+s_,inv2=call("POST",O+"/invitations",A,{"email":Vmail,"role":"viewer"}); check("team: inviting again renews", s_, 201)
+same("team: renewal reuses the invitation", inv2["id"], inv["id"])
+vtok=invite_token(Vmail)
+check("team: the old link stops working", call("GET",O+"/invitations/lookup?token="+old)[0], 400)
+s_,d_=call("GET",O+"/invitations/lookup?token="+vtok); check("team: lookup shows the invitation", s_, 200)
+same("team: lookup details", (d_.get("organization"),d_.get("email"),d_.get("role"),d_.get("has_account")), (f"Smoke a {tag}",Vmail,"viewer",False))
+check("team: a new account needs name and password", call("POST",O+"/invitations/accept",body={"token":vtok})[0], 400)
+check("team: weak password refused", call("POST",O+"/invitations/accept",body={"token":vtok,"full_name":"Smoke v","password":"weakpassword"})[0], 422)
+s_,d_=call("POST",O+"/invitations/accept",body={"token":vtok,"full_name":"Smoke v","password":pw}); check("team: accept creates the account", s_, 200)
+same("team: accept issues no session", [k for k in d_ if "token" in k], [])
+check("team: a used link stops working", call("GET",O+"/invitations/lookup?token="+vtok)[0], 400)
+check("team: inviting a member again is refused", call("POST",O+"/invitations",A,{"email":Vmail,"role":"viewer"})[0], 409)
+check("team: invite contributor", call("POST",O+"/invitations",A,{"email":Cmail,"role":"contributor"})[0], 201)
+check("team: accept contributor", call("POST",O+"/invitations/accept",body={"token":invite_token(Cmail),"full_name":"Smoke c","password":pw})[0], 200)
+V,C=login(Vmail,pw)["access_token"],login(Cmail,pw)["access_token"]
+same("team: invited user lands in org A as viewer", (call("GET","/auth/me",V)[1].get("role"), call("GET","/auth/me",V)[1].get("organization_id")), ("viewer", users["a"]["user"]["organization_id"]))
+s_,d_=call("GET",O+"/members",V); check("team: any member can list members", s_, 200)
+same("team: three members", sorted(m["role"] for m in d_), ["contributor","owner","viewer"])
+check("team: viewer cannot list invitations", call("GET",O+"/invitations",V)[0], 403)
+check("team: contributor cannot invite", call("POST",O+"/invitations",C,{"email":f"smoke-x-{tag}@example.com","role":"viewer"})[0], 403)
+check("team: contributor cannot change roles", call("PATCH",f"{O}/members/{member_id(A,Vmail)}",C,{"role":"reviewer"})[0], 403)
+# pending, revoked and expired invitations
+s_,xinv=call("POST",O+"/invitations",A,{"email":f"smoke-x-{tag}@example.com","role":"reviewer"}); xtok=invite_token(f"smoke-x-{tag}@example.com")
+same("team: pending invitation is listed", [i["email"] for i in call("GET",O+"/invitations",A)[1]], [f"smoke-x-{tag}@example.com"])
+same("team: pending invitation is not a member", len(call("GET",O+"/members",A)[1]), 3)
+check("team: B cannot revoke A's invitation", call("DELETE",f"{O}/invitations/{xinv['id']}",Bt)[0], 404)
+psql(f"update org_members set invite_expires_at = now() - interval '1 minute' where id='{xinv['id']}';")
+check("team: an expired link stops working", call("GET",O+"/invitations/lookup?token="+xtok)[0], 400)
+same("team: expired invitation is flagged", call("GET",O+"/invitations",A)[1][0]["expired"], True)
+check("team: owner revokes the invitation", call("DELETE",f"{O}/invitations/{xinv['id']}",A)[0], 204)
+same("team: no pending invitations left", call("GET",O+"/invitations",A)[1], [])
+# someone who already has an account (B) joins a second organization
+check("team: invite an existing user", call("POST",O+"/invitations",A,{"email":Bmail,"role":"reviewer"})[0], 201)
+btok=invite_token(Bmail)
+same("team: lookup knows the account exists", call("GET",O+"/invitations/lookup?token="+btok)[1].get("has_account"), True)
+check("team: existing user accepts with the link alone", call("POST",O+"/invitations/accept",body={"token":btok})[0], 200)
+same("team: B's session stays in B's own org", call("GET","/auth/me",Bt)[1].get("organization_id"), users["b"]["user"]["organization_id"])
+s_,d_=call("GET",O,Bt); check("team: B lists organizations", s_, 200)
+same("team: B is in both, with the right roles", sorted((o["name"],o["role"],o["is_current"]) for o in d_), [(f"Smoke a {tag}","reviewer",False),(f"Smoke b {tag}","owner",True)])
+check("team: cannot switch to a foreign org", call("POST","/auth/switch-organization",Bt,{"organization_id":str(uuid.uuid4())})[0], 404)
+s_,sw=call("POST","/auth/switch-organization",Bt,{"organization_id":users["a"]["user"]["organization_id"]}); check("team: B switches to org A", s_, 200)
+BA=sw["access_token"]
+same("team: B is a reviewer in org A", (call("GET","/auth/me",BA)[1].get("role"), len(call("GET","/projects",BA)[1])), ("reviewer", 1))
+same("team: B's old token still sees only org B", len(call("GET","/projects",Bt)[1]), 0)
+s_,d_=call("POST","/auth/refresh",body={"refresh_token":sw["refresh_token"]}); check("team: refresh after switching", s_, 200)
+same("team: refresh stays in org A", d_["user"]["organization_id"], users["a"]["user"]["organization_id"])
+check("team: B (reviewer) cannot delete A's project", call("DELETE",f"/projects/{p['id']}",BA)[0], 403)
+check("team: B from org B cannot change A's members", call("PATCH",f"{O}/members/{member_id(A,Vmail)}",Bt,{"role":"admin"})[0], 404)
 same("roles: A's founder is owner", call("GET","/auth/me",A)[1].get("role"), "owner")
 same("roles: viewer can read projects", (call("GET","/projects",V)[0], len(call("GET","/projects",V)[1])), (200, 1))
 check("roles: viewer can download a report", raw(f"/reports/{run_id}/download",V)[0], 200)
@@ -205,9 +271,46 @@ check("roles: contributor cannot review a finding", call("PUT",f"/feedback/findi
 check("roles: contributor cannot add KB sources", call("POST","/kb/sources",C,{"title":"t","source_type":"text","category":"standard","content":"x"})[0], 403)
 check("roles: contributor cannot change billing", call("POST","/billing/cancel",C)[0], 403)
 check("roles: owner can delete the project", call("DELETE",f"/projects/{p2['id']}",A)[0], [200,204])
-psql(f"update org_members set status='suspended' where user_id=(select id from users where email='smoke-v-{tag}@example.com');")
+s_,d_=call("PATCH",f"{O}/members/{member_id(A,Vmail)}",A,{"status":"suspended"}); check("roles: owner suspends the viewer", s_, 200)
 check("roles: suspended member loses read access", call("GET","/projects",V)[0], [403,404])
 check("roles: suspended member loses write access", call("POST","/projects",V,{"name":"nope"})[0], 403)
+
+# ---- Changing roles ----------------------------------------------------------
+vid,cid,aid=member_id(A,Vmail),member_id(A,Cmail),member_id(A,f"smoke-a-{tag}@example.com")
+check("rank: owner cannot change their own role", call("PATCH",f"{O}/members/{aid}",A,{"role":"viewer"})[0], 400)
+check("rank: owner cannot remove themselves", call("DELETE",f"{O}/members/{aid}",A)[0], 400)
+check("rank: an empty change is refused", call("PATCH",f"{O}/members/{cid}",A,{})[0], 400)
+check("rank: unknown role is refused", call("PATCH",f"{O}/members/{cid}",A,{"role":"superuser"})[0], 422)
+check("rank: status 'invited' is refused", call("PATCH",f"{O}/members/{cid}",A,{"status":"invited"})[0], 400)
+s_,d_=call("PATCH",f"{O}/members/{cid}",A,{"role":"admin"}); check("rank: owner makes the contributor an admin", s_, 200)
+same("rank: role changed", d_.get("role"), "admin")
+check("rank: the new role applies at once", call("DELETE",f"/projects/{uuid.uuid4()}",C)[0], 404)
+check("rank: admin can invite a reviewer", call("POST",O+"/invitations",C,{"email":f"smoke-y-{tag}@example.com","role":"reviewer"})[0], 201)
+check("rank: admin cannot invite an admin", call("POST",O+"/invitations",C,{"email":f"smoke-z-{tag}@example.com","role":"admin"})[0], 403)
+check("rank: admin cannot change the owner", call("PATCH",f"{O}/members/{aid}",C,{"role":"viewer"})[0], 403)
+check("rank: admin cannot suspend the owner", call("PATCH",f"{O}/members/{aid}",C,{"status":"suspended"})[0], 403)
+check("rank: admin cannot promote to admin", call("PATCH",f"{O}/members/{vid}",C,{"role":"admin"})[0], 403)
+check("rank: admin cannot promote to owner", call("PATCH",f"{O}/members/{vid}",C,{"role":"owner"})[0], 403)
+s_,d_=call("PATCH",f"{O}/members/{vid}",C,{"role":"reviewer","status":"active"}); check("rank: admin reactivates and promotes the viewer", s_, 200)
+same("rank: viewer is now an active reviewer", (d_.get("role"),d_.get("status")), ("reviewer","active"))
+check("rank: the reviewer can review a finding", call("PUT",f"/feedback/findings/{f1}/status",V,{"status":"accepted"})[0], 200)
+check("rank: admin cannot remove members", call("DELETE",f"{O}/members/{vid}",C)[0], 403)
+check("rank: owner hands ownership to the admin", call("PATCH",f"{O}/members/{cid}",A,{"role":"owner"})[0], 200)
+check("rank: the new owner demotes the founder", call("PATCH",f"{O}/members/{aid}",C,{"role":"admin"})[0], 200)
+check("rank: the former owner lost billing", call("POST","/billing/cancel",A)[0], 403)
+check("rank: the former owner cannot take it back", call("PATCH",f"{O}/members/{cid}",A,{"role":"admin"})[0], 403)
+check("rank: the only owner cannot step down", call("PATCH",f"{O}/members/{cid}",C,{"role":"admin"})[0], 400)
+check("rank: owner removes a member", call("DELETE",f"{O}/members/{vid}",C)[0], 204)
+check("rank: the removed member has no access", call("GET","/projects",V)[0], [403,404])
+same("rank: the removed member's account still exists", psql(f"select count(*) from users where email='{Vmail}';").stdout.strip(), "1")
+
+# ---- Team size (org B is on the trial plan: 3 people including pending invitations) ----
+s_,b1=call("POST",O+"/invitations",Bt,{"email":f"smoke-p-{tag}@example.com","role":"viewer"}); check("team size: 2 of 3", s_, 201)
+check("team size: 3 of 3", call("POST",O+"/invitations",Bt,{"email":f"smoke-q-{tag}@example.com","role":"viewer"})[0], 201)
+s_,d_=call("POST",O+"/invitations",Bt,{"email":f"smoke-r-{tag}@example.com","role":"viewer"}); check("team size: a 4th person is refused", s_, 402)
+print("   message:", d_.get("detail") if isinstance(d_,dict) else d_)
+check("team size: renewing a pending invitation is still allowed", call("POST",O+"/invitations",Bt,{"email":f"smoke-p-{tag}@example.com","role":"contributor"})[0], 201)
+check("team size: revoking frees the seat", (call("DELETE",f"{O}/invitations/{b1['id']}",Bt)[0], call("POST",O+"/invitations",Bt,{"email":f"smoke-r-{tag}@example.com","role":"viewer"})[0]), [(204,201)])
 
 # ---- Plan limits (org B is on the trial plan: 3 projects) -------------------------
 for i in range(3):
@@ -216,7 +319,7 @@ s_,d_=call("POST","/projects",Bt,{"name":"B project 4"}); check("limits: 4th pro
 print("   message:", d_.get("detail") if isinstance(d_,dict) else d_)
 same("limits: check-limit agrees", call("GET","/billing/check-limit/projects",Bt)[1].get("allowed"), False)
 check("limits: reading still works at the limit", call("GET","/projects",Bt)[0], 200)
-b_org=f"(select om.org_id from org_members om join users u on u.id=om.user_id where u.email='smoke-b-{tag}@example.com')"
+b_org=f"(select id from organizations where name='Smoke b {tag}')"
 psql(f"update subscriptions set limits = limits || '{{\"max_storage_gb\": 0}}'::jsonb where org_id={b_org};")
 check("limits: upload refused when storage is full", upload(Bt,"")[0], 402)
 psql(f"update subscriptions set limits = limits || '{{\"max_storage_gb\": 5, \"max_projects\": 10}}'::jsonb where org_id={b_org};")

@@ -1,19 +1,124 @@
-import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/theme-toggle'
+import {
+  ArrowRight,
+  Building2,
+  FileSearch,
+  FileText,
+  ScanSearch,
+  ShieldCheck,
+  AlertTriangle,
+  Upload,
+  Users,
+} from 'lucide-react'
+
+/* The review pipeline, bottom course first. Each step is one brick in the hero stack. */
+const pipeline = [
+  {
+    step: '01',
+    title: 'Upload the package',
+    detail: 'IFC, DXF, PDF, DOCX',
+    icon: Upload,
+    face: 'bg-tan text-plate-foreground [--lip-color:var(--tan-deep)]',
+    shift: 'sm:mr-10',
+    studs: 6,
+  },
+  {
+    step: '02',
+    title: 'Extract what matters',
+    detail: 'Geometry, rooms, text',
+    icon: ScanSearch,
+    face: 'bg-card text-card-foreground',
+    shift: 'sm:ml-14',
+    studs: 5,
+  },
+  {
+    step: '03',
+    title: 'Check against the codes',
+    detail: 'RAG + rules engine',
+    icon: FileSearch,
+    face: 'bg-primary-deep text-primary-foreground [--lip-color:var(--primary-lip)]',
+    shift: 'sm:mr-16',
+    studs: 5,
+  },
+  {
+    step: '04',
+    title: 'Review the findings',
+    detail: 'Human in the loop',
+    icon: Users,
+    face: 'bg-brown text-brown-foreground [--lip-color:var(--edge)] dark:[--lip-color:var(--input)]',
+    shift: 'sm:ml-8',
+    studs: 4,
+  },
+  {
+    step: '05',
+    title: 'Issue the report',
+    detail: 'Citations and evidence',
+    icon: FileText,
+    face: 'bg-tan text-plate-foreground [--lip-color:var(--tan-deep)]',
+    shift: 'sm:ml-24 sm:mr-6',
+    studs: 3,
+  },
+]
+
+/* Features laid as a wall in running bond: spans alternate so seams never line up. */
+const features = [
+  {
+    title: 'Multi-Tenant SaaS',
+    body: 'Organizations, Projects, and Submissions with role-based access control',
+    icon: Building2,
+    span: 'md:col-span-5',
+    face: 'bg-tan text-plate-foreground [--lip-color:var(--tan-deep)]',
+  },
+  {
+    title: 'CAD & Document Analysis',
+    body: 'Support for IFC, DXF, PDF, DOCX with intelligent extraction',
+    icon: ScanSearch,
+    span: 'md:col-span-7',
+    face: 'bg-card text-card-foreground',
+  },
+  {
+    title: 'AI-Powered Validation',
+    body: 'RAG + rules engine with local LLMs for compliance checking',
+    icon: FileSearch,
+    span: 'md:col-span-7',
+    face: 'bg-primary-deep text-primary-foreground [--lip-color:var(--primary-lip)]',
+  },
+  {
+    title: 'Human-in-the-Loop',
+    body: 'Review workflow with feedback learning for continuous improvement',
+    icon: Users,
+    span: 'md:col-span-5',
+    face: 'bg-card text-card-foreground',
+  },
+  {
+    title: 'Compliance Reports',
+    body: 'PDF reports with citations, evidence, and detailed findings',
+    icon: FileText,
+    span: 'md:col-span-4',
+    face: 'bg-card text-card-foreground',
+  },
+  {
+    title: 'Enterprise Security',
+    body: 'RBAC, audit logs, secure file handling, and data isolation',
+    icon: ShieldCheck,
+    span: 'md:col-span-8',
+    face: 'bg-brown text-brown-foreground [--lip-color:var(--edge)] dark:[--lip-color:var(--input)]',
+  },
+]
 
 export default function Home() {
   return (
     <div className="flex min-h-screen flex-col">
       {/* Header */}
-      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-        <div className="container flex h-16 items-center justify-between">
-          <LoadingLink href="/" className="flex items-center">
-            <Logo width={36} height={36} showText={true} />
+      <header className="sticky top-0 z-50 w-full border-b border-border bg-background">
+        <div className="container flex h-16 items-center justify-between px-4 sm:px-8">
+          <LoadingLink href="/" className="flex items-center rounded-[4px]">
+            <Logo width={34} height={34} showText={true} compact />
           </LoadingLink>
-          <nav className="flex items-center gap-4">
+          <nav className="flex items-center gap-1.5 sm:gap-3">
             <ThemeToggle />
             <Button variant="ghost" asChild>
               <LoadingLink href="/auth/login">Login</LoadingLink>
@@ -25,148 +130,125 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero Section */}
       <main className="flex-1">
-        <section className="container py-24 md:py-32 lg:py-40">
-          <div className="mx-auto max-w-4xl text-center">
-            <div className="flex justify-center mb-8">
-              <Logo width={80} height={80} showText={false} />
-            </div>
-            <div className="mb-8 inline-flex items-center rounded-full border px-4 py-1.5 text-sm font-medium">
-              🚀 AI-Powered Building Compliance Platform
-            </div>
-            <h2 className="text-4xl font-bold tracking-tight sm:text-6xl lg:text-7xl">
-              Validate Building Submissions with AI
-            </h2>
-            <p className="mt-6 text-lg leading-8 text-muted-foreground md:text-xl">
-              CADVisor helps construction companies validate building submission 
-              packages against standards, legal norms, and internal guidelines using AI-powered 
-              analysis and human-in-the-loop review.
-            </p>
-            <div className="mt-10 flex items-center justify-center gap-4">
-              <Button size="lg" asChild className="h-12 px-8">
-                <LoadingLink href="/auth/signup">Start Free Trial</LoadingLink>
-              </Button>
-              <Button size="lg" variant="outline" asChild className="h-12 px-8">
-                <LoadingLink href="#features">Learn More</LoadingLink>
-              </Button>
-            </div>
-            <p className="mt-6 text-sm text-muted-foreground">
-              14-day free trial • No credit card required • Cancel anytime
-            </p>
-          </div>
-        </section>
-
-        {/* Disclaimer */}
-        <section className="border-t py-12">
-          <div className="container">
-            <div className="mx-auto max-w-4xl rounded-md border p-6">
-              <div className="flex gap-4">
-                <div className="flex-shrink-0">
-                  <svg className="h-5 w-5 text-muted-foreground mt-0.5" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="font-semibold mb-1">Important Disclaimer</h3>
-                  <p className="text-sm text-muted-foreground">
-                    CADVisor provides decision-support suggestions and does not replace 
-                    certified engineering or legal review. This system is not a legal authority 
-                    or certified compliance body. Always consult with qualified professionals for 
-                    final approval.
-                  </p>
-                </div>
+        {/* Hero: copy on the left, the pipeline built as a stack on the right */}
+        <section className="container px-4 pb-16 pt-12 sm:px-8 md:pt-20 lg:pb-24">
+          <div className="grid items-end gap-14 lg:grid-cols-[1.05fr_1fr] lg:gap-10">
+            <div className="assemble max-w-xl">
+              <p className="mb-6 inline-flex items-center gap-2 rounded-[3px] border border-tan-deep bg-secondary px-2.5 py-1 text-xs font-bold uppercase tracking-[0.12em] text-secondary-foreground">
+                <span className="h-2 w-2 rounded-full bg-plate" aria-hidden="true" />
+                AI-Powered Building Compliance Platform
+              </p>
+              <h1 className="font-display text-[2.6rem] font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-[4.25rem]">
+                Validate building submissions,{' '}
+                <span className="relative whitespace-nowrap">
+                  <span className="relative z-10">piece by piece</span>
+                  <span
+                    className="absolute inset-x-[-0.12em] bottom-[0.06em] z-0 h-[0.34em] rounded-[3px] bg-plate"
+                    aria-hidden="true"
+                  />
+                </span>
+                .
+              </h1>
+              <p className="mt-6 text-lg leading-8 text-muted-foreground">
+                CADVisor helps construction companies validate building submission packages
+                against standards, legal norms, and internal guidelines using AI-powered analysis
+                and human-in-the-loop review.
+              </p>
+              <div className="mt-9 flex flex-wrap items-center gap-4">
+                <Button size="lg" asChild>
+                  <LoadingLink href="/auth/signup">
+                    Start Free Trial
+                    <ArrowRight />
+                  </LoadingLink>
+                </Button>
+                <Button size="lg" variant="outline" asChild>
+                  <LoadingLink href="#features">Learn More</LoadingLink>
+                </Button>
               </div>
+              <p className="mt-6 text-sm text-muted-foreground">
+                14-day free trial · No credit card required · Cancel anytime
+              </p>
+            </div>
+
+            {/* The stack */}
+            <div className="mx-auto w-full max-w-lg lg:mx-0 lg:justify-self-end">
+              <ol className="assemble flex flex-col-reverse gap-[9px]">
+                {pipeline.map(({ step, title, detail, icon: Icon, face, shift, studs }) => (
+                  <li
+                    key={step}
+                    className={`brick brick-thick studs relative flex items-center gap-3 rounded-md px-4 py-3.5 ${face} ${shift}`}
+                    style={{ ['--stud-count' as string]: studs, ['--stud-inset' as string]: '18px' }}
+                  >
+                    <span className="font-display text-sm font-bold tabular opacity-60">{step}</span>
+                    <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0">
+                      <span className="block font-display text-base font-bold leading-tight">{title}</span>
+                      <span className="block text-xs font-medium opacity-75">{detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {/* the orange plate everything sits on */}
+              <div
+                className="baseplate-strong mt-[9px] h-7 rounded-md border border-plate-deep bg-plate shadow-[inset_0_1px_0_0_hsl(0_0%_100%/0.4),0_5px_0_0_hsl(var(--plate-deep))]"
+                aria-hidden="true"
+              />
             </div>
           </div>
         </section>
 
-        {/* Features */}
-        <section id="features" className="container py-24 lg:py-32">
-          <div className="text-center mb-16">
-            <h3 className="text-3xl font-bold lg:text-4xl">Powerful Features</h3>
-            <p className="mt-4 text-lg text-muted-foreground max-w-2xl mx-auto">
+        {/* Disclaimer: a plain plate, no drama */}
+        <section className="border-y border-tan-deep bg-secondary text-secondary-foreground">
+          <div className="container flex gap-4 px-4 py-6 sm:px-8">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div className="max-w-4xl">
+              <h2 className="mb-1 font-display text-base font-bold">Important Disclaimer</h2>
+              <p className="text-sm leading-relaxed opacity-90">
+                CADVisor provides decision-support suggestions and does not replace certified
+                engineering or legal review. This system is not a legal authority or certified
+                compliance body. Always consult with qualified professionals for final approval.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Features: a wall */}
+        <section id="features" className="container scroll-mt-20 px-4 py-20 sm:px-8 lg:py-28">
+          <div className="mb-10 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight lg:text-5xl">
+              Powerful Features
+            </h2>
+            <p className="max-w-md text-base text-muted-foreground md:text-right">
               Everything you need to streamline building compliance validation
             </p>
           </div>
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">Multi-Tenant SaaS</h4>
-              <p className="text-muted-foreground">
-                Organizations, Projects, and Submissions with role-based access control
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">CAD &amp; Document Analysis</h4>
-              <p className="text-muted-foreground">
-                Support for IFC, DXF, PDF, DOCX with intelligent extraction
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456zM16.894 20.567L16.5 21.75l-.394-1.183a2.25 2.25 0 00-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 001.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 001.423 1.423l1.183.394-1.183.394a2.25 2.25 0 00-1.423 1.423z" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">AI-Powered Validation</h4>
-              <p className="text-muted-foreground">
-                RAG + rules engine with local LLMs for compliance checking
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">Human-in-the-Loop</h4>
-              <p className="text-muted-foreground">
-                Review workflow with feedback learning for continuous improvement
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">Compliance Reports</h4>
-              <p className="text-muted-foreground">
-                PDF reports with citations, evidence, and detailed findings
-              </p>
-            </div>
-            <div className="rounded-xl border bg-card p-8">
-              <div className="mb-4">
-                <svg className="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-                </svg>
-              </div>
-              <h4 className="font-semibold text-xl mb-2">Enterprise Security</h4>
-              <p className="text-muted-foreground">
-                RBAC, audit logs, secure file handling, and data isolation
-              </p>
-            </div>
+          <div className="grid gap-x-[5px] gap-y-[10px] md:grid-cols-12">
+            {features.map(({ title, body, icon: Icon, span, face }, i) => (
+              <article
+                key={title}
+                className={`brick brick-thick relative flex gap-4 rounded-md p-6 lg:p-7 ${face} ${span} ${
+                  i < 2 ? 'studs [--stud-count:5] [--stud-inset:20px]' : ''
+                }`}
+              >
+                <Icon className="mt-1 h-6 w-6 shrink-0 opacity-80" aria-hidden="true" />
+                <div>
+                  <h3 className="mb-1.5 font-display text-xl font-bold leading-tight">{title}</h3>
+                  <p className="text-sm leading-relaxed opacity-80">{body}</p>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer className="border-t py-8">
-        <div className="container text-center text-sm text-muted-foreground">
+      <footer className="border-t border-plate-deep bg-plate py-6 text-plate-foreground">
+        <div className="container flex flex-col items-center justify-between gap-2 px-4 text-sm font-medium sm:flex-row sm:px-8">
+          <Logo width={24} height={24} showText={false} tone="plate" />
           <p>&copy; {new Date().getFullYear()} CADVisor. All rights reserved.</p>
         </div>
       </footer>
     </div>
   )
 }
-

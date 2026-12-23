@@ -740,7 +740,7 @@ export default function SubmissionDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <Skeleton className="h-10 w-64 mb-6" />
           <Skeleton className="h-96" />
         </div>
@@ -752,7 +752,7 @@ export default function SubmissionDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center max-w-md">
             <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-3" />
             <p className="text-sm text-destructive mb-4">{error || 'Submission not found'}</p>
@@ -768,7 +768,7 @@ export default function SubmissionDetailPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-6 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         {/* Hero Section */}
         <PageHeader
           title={submission.name}
@@ -859,39 +859,39 @@ export default function SubmissionDetailPage() {
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <div className="border-b">
-            <TabsList className="h-auto w-full rounded-none bg-transparent p-0">
+          <div>
+            <TabsList className="w-full">
               <TabsTrigger
                 value="files"
-                className="flex flex-1 items-center justify-center gap-2 rounded-none border-b-2 border-transparent px-4 py-3 font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
+                className="flex-1"
               >
                 <FileText className="h-4 w-4" />
                 Files
-                <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{files.length}</span>
+                <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{files.length}</span>
               </TabsTrigger>
               <TabsTrigger
                 value="details"
-                className="flex flex-1 items-center justify-center gap-2 rounded-none border-b-2 border-transparent px-4 py-3 font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
+                className="flex-1"
               >
                 <BarChart3 className="h-4 w-4" />
                 CAD Metadata
               </TabsTrigger>
               <TabsTrigger
                 value="analysis"
-                className="flex flex-1 items-center justify-center gap-2 rounded-none border-b-2 border-transparent px-4 py-3 font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
+                className="flex-1"
               >
                 <Play className="h-4 w-4" />
                 Analysis
                 {analysisRuns.length > 0 && (
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{analysisRuns.length}</span>
+                  <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{analysisRuns.length}</span>
                 )}
                 {findings.length > 0 && (
-                  <span className="rounded-full bg-destructive/10 text-destructive px-1.5 py-0.5 text-xs font-semibold tabular-nums">{findings.length}</span>
+                  <span className="rounded-[3px] bg-destructive/10 text-destructive px-1.5 py-0.5 text-xs font-semibold tabular-nums">{findings.length}</span>
                 )}
               </TabsTrigger>
               <TabsTrigger
                 value="settings"
-                className="flex flex-1 items-center justify-center gap-2 rounded-none border-b-2 border-transparent px-4 py-3 font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
+                className="flex-1"
               >
                 <Settings className="h-4 w-4" />
                 Settings
@@ -922,7 +922,7 @@ export default function SubmissionDetailPage() {
                       className="hidden"
                       disabled={uploading || isParsingFiles}
                     />
-                    <Button asChild disabled={uploading || isParsingFiles} className="shadow-sm">
+                    <Button asChild disabled={uploading || isParsingFiles} className="">
                       <label htmlFor="file-upload-button" className={uploading || isParsingFiles ? 'cursor-not-allowed' : 'cursor-pointer'}>
                         <Upload className="mr-2 h-4 w-4" />
                         {uploading ? 'Uploading...' : isParsingFiles ? 'Processing...' : 'Upload Files'}
@@ -951,7 +951,7 @@ export default function SubmissionDetailPage() {
                           const elapsedDisplay = elapsedSeconds > 0 ? `${elapsedSeconds}s` : '0s'
                           
                           return (
-                            <div key={index} className="rounded-lg border bg-white dark:bg-blue-950 p-4 space-y-3">
+                            <div key={index} className="rounded-lg border bg-card p-4 space-y-3">
                               <div className="flex items-start gap-3">
                                 <FileText className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
                                 <div className="flex-1 min-w-0 space-y-2">
@@ -968,7 +968,7 @@ export default function SubmissionDetailPage() {
                                         </div>
                                       )}
                                       {file.status === 'stuck' && (
-                                        <div className="flex items-center gap-1.5 text-xs text-amber-600">
+                                        <div className="flex items-center gap-1.5 text-xs text-warning">
                                           <AlertCircle className="h-3 w-3" />
                                           {elapsedDisplay}
                                         </div>
@@ -978,10 +978,10 @@ export default function SubmissionDetailPage() {
                                           <Clock className="h-4 w-4 animate-spin text-primary" />
                                         )}
                                         {file.status === 'stuck' && (
-                                          <AlertCircle className="h-4 w-4 text-amber-500" />
+                                          <AlertCircle className="h-4 w-4 text-warning" />
                                         )}
                                         {file.status === 'completed' && (
-                                          <CheckCircle2 className="h-4 w-4 text-green-500" />
+                                          <CheckCircle2 className="h-4 w-4 text-success" />
                                         )}
                                         {file.status === 'failed' && (
                                           <AlertCircle className="h-4 w-4 text-destructive" />
@@ -1005,9 +1005,9 @@ export default function SubmissionDetailPage() {
                                     <div className="space-y-2">
                                       {/* Animated progress bar */}
                                       <div className="flex items-center gap-2">
-                                        <div className="h-2 flex-1 bg-muted rounded-full overflow-hidden relative">
+                                        <div className="h-2 flex-1 bg-muted rounded-[3px] overflow-hidden relative">
                                           <div 
-                                            className="h-full rounded-full absolute inset-0 bg-primary animate-indeterminate"
+                                            className="brick-seams h-full rounded-[1px] absolute inset-0 bg-plate animate-indeterminate"
                                           />
                                         </div>
                                       </div>
@@ -1060,7 +1060,7 @@ export default function SubmissionDetailPage() {
                                   
                                   {/* Completion Status */}
                                   {file.status === 'completed' && file.metadata && (
-                                    <p className="text-xs text-green-600 font-medium">
+                                    <p className="text-xs text-success font-medium">
                                       ✓ {file.metadata.processing_status === 'partial' 
                                         ? 'Parsed with warnings' 
                                         : 'Successfully parsed'}
@@ -1085,7 +1085,7 @@ export default function SubmissionDetailPage() {
                 )}
                 
                 {files.length === 0 ? (
-                  <div className="rounded-md border border-dashed p-12 text-center">
+                  <div className="well p-12">
                     <FileText className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                     <h3 className="text-sm font-semibold mb-1">No files uploaded</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">
@@ -1203,7 +1203,7 @@ export default function SubmissionDetailPage() {
               const warnings = findings.filter(f => f.severity === 'warning').length
               const info = findings.filter(f => f.severity === 'info').length
               return (
-                <div className="flex items-stretch divide-x divide-border rounded-xl border bg-muted/30 overflow-hidden">
+                <div className="flex items-stretch divide-x divide-border rounded-lg border bg-muted/30 overflow-hidden">
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
                     <BarChart3 className="h-4 w-4 text-muted-foreground shrink-0" />
                     <div>
@@ -1212,23 +1212,23 @@ export default function SubmissionDetailPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
-                    <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
                     <div>
-                      <p className={`text-xl font-bold leading-none ${critical > 0 ? 'text-red-500' : 'text-muted-foreground'}`}>{critical}</p>
+                      <p className={`text-xl font-bold leading-none ${critical > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>{critical}</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">Critical</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
-                    <AlertCircle className="h-4 w-4 text-yellow-500 shrink-0" />
+                    <AlertCircle className="h-4 w-4 text-warning shrink-0" />
                     <div>
-                      <p className={`text-xl font-bold leading-none ${warnings > 0 ? 'text-yellow-500' : 'text-muted-foreground'}`}>{warnings}</p>
+                      <p className={`text-xl font-bold leading-none ${warnings > 0 ? 'text-warning' : 'text-muted-foreground'}`}>{warnings}</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">Warnings</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
-                    <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-info shrink-0" />
                     <div>
-                      <p className={`text-xl font-bold leading-none ${info > 0 ? 'text-blue-500' : 'text-muted-foreground'}`}>{info}</p>
+                      <p className={`text-xl font-bold leading-none ${info > 0 ? 'text-info' : 'text-muted-foreground'}`}>{info}</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">Info</p>
                     </div>
                   </div>
@@ -1248,7 +1248,7 @@ export default function SubmissionDetailPage() {
               <Button
                 onClick={handleStartAnalysis}
                 disabled={files.length === 0 || !!runningAnalysisId}
-                className="shadow-sm shrink-0"
+                className="shrink-0"
               >
                 <Play className="mr-2 h-4 w-4" />
                 {runningAnalysisId ? 'Analyzing…' : 'Run Analysis'}
@@ -1351,7 +1351,7 @@ export default function SubmissionDetailPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="hover:bg-red-100 dark:hover:bg-red-950"
+                            className="hover:bg-destructive/10 "
                             onClick={async (e) => {
                               e.stopPropagation()
                               if (!confirm('Delete this analysis run and all its findings?')) return
@@ -1371,7 +1371,7 @@ export default function SubmissionDetailPage() {
                               }
                             }}
                           >
-                            <Trash2 className="h-4 w-4 text-red-600" />
+                            <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
                       </div>
@@ -1395,20 +1395,23 @@ export default function SubmissionDetailPage() {
                     {findings.map((finding, index) => (
                       <div
                         key={finding.id}
-                        className="rounded-lg border transition-all duration-200"
+                        className={`rounded-md border border-l-[6px] bg-card transition-all duration-200 ${
+                          finding.severity === 'critical' ? 'border-l-destructive' :
+                          finding.severity === 'warning' ? 'border-l-chart-5' : 'border-l-info'
+                        }`}
                       >
                         {/* Header row */}
                         <div className="flex items-center gap-2 px-4 py-2.5 border-b border-inherit">
                           <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            finding.severity === 'critical' ? 'bg-red-500' :
-                            finding.severity === 'warning' ? 'bg-yellow-500' : 'bg-blue-500'
+                            finding.severity === 'critical' ? 'bg-destructive' :
+                            finding.severity === 'warning' ? 'bg-chart-5' : 'bg-info'
                           }`} />
                           <Badge
                             className={`text-[10px] px-1.5 h-4 ${
-                              finding.severity === 'critical' ? 'bg-red-600 hover:bg-red-700' :
-                              finding.severity === 'warning' ? 'bg-yellow-600 hover:bg-yellow-700' :
-                              'bg-blue-600 hover:bg-blue-700'
-                            } text-white`}
+                              finding.severity === 'critical' ? 'bg-destructive text-destructive-foreground' :
+                              finding.severity === 'warning' ? 'bg-chart-5 text-plate-foreground' :
+                              'bg-info/15 text-info'
+                            }`}
                           >
                             {finding.severity}
                           </Badge>
@@ -1424,7 +1427,7 @@ export default function SubmissionDetailPage() {
                           <Badge
                             variant="outline"
                             className={`text-[10px] px-1.5 h-4 ${
-                              finding.status === 'resolved' ? 'border-green-600 text-green-500' : ''
+                              finding.status === 'resolved' ? 'border-success/40 text-success' : ''
                             }`}
                           >
                             {finding.status}
@@ -1447,9 +1450,9 @@ export default function SubmissionDetailPage() {
                 </CardContent>
               </Card>
             ) : analysisRuns.length === 0 ? (
-              <Card className="border-2 border-dashed">
+              <Card className="brick-flat border-transparent bg-transparent">
                 <CardContent className="pt-6">
-                  <div className="rounded-md border border-dashed p-12 text-center">
+                  <div className="well p-12">
                     <Play className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                     <h3 className="text-sm font-semibold mb-1">Ready to analyze</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">

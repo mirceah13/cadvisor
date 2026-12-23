@@ -35,11 +35,9 @@ export function LoadingBar() {
 
   return (
     <div
-      className="fixed top-0 left-0 right-0 h-1 z-50 transition-all duration-300 ease-out"
-      style={{
-        width: `${progress}%`,
-        background: '#C96442',
-      }}
+      aria-hidden="true"
+      className="brick-seams fixed left-0 top-0 z-[60] h-1.5 border-b border-brown/40 bg-primary transition-[width] duration-300 ease-out"
+      style={{ width: `${progress}%` }}
     />
   )
 }

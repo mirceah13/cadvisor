@@ -1,9 +1,6 @@
 'use client'
 
+/** Page content assembles: each direct child snaps into place in turn. */
 export function PageTransition({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="animate-in fade-in duration-300 slide-in-from-bottom-4">
-      {children}
-    </div>
-  )
+  return <div className="assemble">{children}</div>
 }

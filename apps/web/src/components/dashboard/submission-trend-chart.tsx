@@ -72,19 +72,21 @@ export function SubmissionTrendChart({ days }: SubmissionTrendChartProps) {
               labelFormatter={(label: string) => label}
               contentStyle={{
                 fontSize: 12,
-                borderRadius: 6,
+                borderRadius: 4,
                 border: '1px solid hsl(var(--border))',
                 background: 'hsl(var(--card))',
                 color: 'hsl(var(--foreground))',
               }}
               cursor={{ fill: 'hsl(var(--muted))' }}
             />
-            <Bar dataKey="count" radius={[3, 3, 0, 0]}>
+            <Bar dataKey="count" radius={[2, 2, 0, 0]}>
               {chartData.map((entry, index) => (
                 <Cell
                   key={`cell-${index}`}
                   fill={entry.count > 0 ? 'hsl(var(--primary))' : 'hsl(var(--muted))'}
-                  fillOpacity={entry.count > 0 ? 0.85 : 0.3}
+                  fillOpacity={entry.count > 0 ? 1 : 0.5}
+                  stroke={entry.count > 0 ? 'hsl(var(--primary-lip))' : 'none'}
+                  strokeWidth={1}
                 />
               ))}
             </Bar>

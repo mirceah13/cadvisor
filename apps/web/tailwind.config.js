@@ -23,6 +23,8 @@ module.exports = {
   			foreground: 'hsl(var(--foreground))',
   			primary: {
   				DEFAULT: 'hsl(var(--primary))',
+  				deep: 'hsl(var(--primary-deep))',
+  				lip: 'hsl(var(--primary-lip))',
   				foreground: 'hsl(var(--primary-foreground))'
   			},
   			secondary: {
@@ -31,6 +33,7 @@ module.exports = {
   			},
   			destructive: {
   				DEFAULT: 'hsl(var(--destructive))',
+  				lip: 'hsl(var(--destructive-lip))',
   				foreground: 'hsl(var(--destructive-foreground))'
   			},
   			muted: {
@@ -49,6 +52,23 @@ module.exports = {
   				DEFAULT: 'hsl(var(--card))',
   				foreground: 'hsl(var(--card-foreground))'
   			},
+  			plate: {
+  				DEFAULT: 'hsl(var(--plate))',
+  				deep: 'hsl(var(--plate-deep))',
+  				foreground: 'hsl(var(--plate-foreground))'
+  			},
+  			tan: {
+  				DEFAULT: 'hsl(var(--tan))',
+  				deep: 'hsl(var(--tan-deep))'
+  			},
+  			brown: {
+  				DEFAULT: 'hsl(var(--brown))',
+  				foreground: 'hsl(var(--brown-foreground))'
+  			},
+  			edge: 'hsl(var(--edge))',
+  			success: 'hsl(var(--success))',
+  			warning: 'hsl(var(--warning))',
+  			info: 'hsl(var(--info))',
   			chart: {
   				'1': 'hsl(var(--chart-1))',
   				'2': 'hsl(var(--chart-2))',
@@ -56,6 +76,17 @@ module.exports = {
   				'4': 'hsl(var(--chart-4))',
   				'5': 'hsl(var(--chart-5))'
   			}
+  		},
+  		textColor: {
+  			primary: {
+  				DEFAULT: 'hsl(var(--primary-text))',
+  				deep: 'hsl(var(--primary-deep))',
+  				foreground: 'hsl(var(--primary-foreground))'
+  			}
+  		},
+  		fontFamily: {
+  			sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+  			display: ['var(--font-display)', 'var(--font-sans)', 'system-ui', 'sans-serif']
   		},
   		borderRadius: {
   			lg: 'var(--radius)',
@@ -71,22 +102,10 @@ module.exports = {
   				from: { height: 'var(--radix-accordion-content-height)' },
   				to: { height: 0 }
   			},
-  			'indeterminate': {
-  				'0%':   { transform: 'translateX(-100%) scaleX(0.4)' },
-  				'40%':  { transform: 'translateX(0%)    scaleX(0.4)' },
-  				'60%':  { transform: 'translateX(60%)   scaleX(0.6)' },
-  				'100%': { transform: 'translateX(100%)  scaleX(0.4)' },
-  			},
-  			'shimmer': {
-  				'0%':   { transform: 'translateX(-100%)' },
-  				'100%': { transform: 'translateX(200%)' },
-  			}
   		},
   		animation: {
   			'accordion-down': 'accordion-down 0.2s ease-out',
   			'accordion-up': 'accordion-up 0.2s ease-out',
-  			'indeterminate': 'indeterminate 1.5s ease-in-out infinite',
-  			'shimmer': 'shimmer 2s linear infinite',
   		}
   	}
   },

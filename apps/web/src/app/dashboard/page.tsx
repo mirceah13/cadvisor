@@ -22,7 +22,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   render() {
     if (this.state.error) {
       return (
-        <div className="rounded-md border bg-card p-6 text-center text-sm text-muted-foreground">
+        <div className="brick rounded-md bg-card p-6 text-center text-sm text-muted-foreground">
           Something went wrong loading this section.
         </div>
       )
@@ -79,22 +79,23 @@ export default function DashboardPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-8 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-8 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title="Dashboard"
           description="CAD compliance analysis for your architectural projects"
           actions={
             <>
               {/* Date range selector */}
-              <div className="flex items-center gap-1 rounded-md border bg-muted/40 p-1">
+              <div className="flex items-end gap-1 rounded-md border border-tan-deep bg-secondary px-1 pb-[6px] pt-1 shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]" role="group" aria-label="Date range">
                 {RANGES.map(({ label, value }) => (
                   <button
                     key={value}
                     onClick={() => setRange(value)}
-                    className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    aria-pressed={range === value}
+                    className={`rounded-[3px] border px-2.5 py-0.5 text-xs font-semibold tabular transition-[transform,background-color,box-shadow] duration-100 ${
                       range === value
-                        ? 'bg-background text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
+                        ? '-translate-y-px border-edge bg-card text-foreground shadow-[0_2px_0_0_hsl(var(--tan-deep))] dark:border-input dark:shadow-[0_2px_0_0_hsl(var(--edge))]'
+                        : 'border-transparent text-secondary-foreground/75 hover:text-secondary-foreground'
                     }`}
                   >
                     {label}
@@ -164,14 +165,14 @@ export default function DashboardPage() {
                   <Button
                     key={href}
                     variant="ghost"
-                    className="w-full justify-start h-auto py-2.5 px-3 hover:bg-muted"
+                    className="w-full justify-start h-auto py-2.5 px-3 font-medium"
                     asChild
                     onClick={() => triggerLoading()}
                   >
                     <LoadingLink href={href}>
-                      <Icon className="h-4 w-4 mr-3 text-muted-foreground shrink-0" />
+                      <span className="mr-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-tan-deep bg-secondary text-secondary-foreground"><Icon className="h-4 w-4" /></span>
                       <div className="text-left">
-                        <div className="text-sm font-medium">{label}</div>
+                        <div className="text-sm font-semibold">{label}</div>
                         <div className="text-xs text-muted-foreground">{desc}</div>
                       </div>
                     </LoadingLink>

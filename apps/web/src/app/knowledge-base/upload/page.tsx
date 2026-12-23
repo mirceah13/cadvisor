@@ -138,7 +138,7 @@ export default function UploadKnowledgePage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-2xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
           title="Upload Knowledge Document"
           description="Add compliance documents, building codes, and standards to enhance AI analysis"
@@ -155,9 +155,9 @@ export default function UploadKnowledgePage() {
                 <span className="font-medium">Uploading...</span>
                 <span className="text-muted-foreground">{uploadProgress}%</span>
               </div>
-              <div className="w-full bg-gray-200 rounded-full h-2 dark:bg-gray-700">
+              <div className="w-full bg-muted rounded-[3px] h-2 ">
                 <div
-                  className="bg-primary h-2 rounded-full transition-all duration-300"
+                  className="brick-seams bg-plate h-2 rounded-[1px] transition-all duration-300"
                   style={{ width: `${uploadProgress}%` }}
                 ></div>
               </div>
@@ -217,7 +217,7 @@ export default function UploadKnowledgePage() {
 
             <div className="space-y-2">
               <Label htmlFor="file">Upload Document *</Label>
-              <div className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-foreground/30 transition-colors">
+              <div className="well border-2 p-8 transition-colors hover:border-plate">
                 <input
                   type="file"
                   id="file"

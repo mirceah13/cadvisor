@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { PageHeader } from '@/components/page-header'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -70,42 +71,40 @@ export default function ReportsPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed':
-        return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+        return 'bg-success/10 text-success  '
       case 'generating':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
+        return 'bg-info/10 text-info  '
       case 'failed':
-        return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+        return 'bg-destructive/10 text-destructive  '
       default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200'
+        return 'bg-muted text-foreground  '
     }
   }
 
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-8 p-8 pt-6 container">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-3xl font-bold tracking-tight">Reports</h2>
-            <p className="text-muted-foreground">
-              Generate and download compliance analysis reports
-            </p>
-          </div>
-          <Button asChild>
-            <Link href="/submissions">
-              <Plus className="mr-2 h-4 w-4" />
-              Analyze a Submission
-            </Link>
-          </Button>
-        </div>
+      <div className="assemble flex-1 space-y-8 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
+        <PageHeader
+          title="Reports"
+          description="Generate and download compliance analysis reports"
+          actions={
+            <Button asChild>
+              <Link href="/submissions">
+                <Plus className="mr-2 h-4 w-4" />
+                Analyze a Submission
+              </Link>
+            </Button>
+          }
+        />
 
         {loading ? (
           <div className="space-y-4">
             {[...Array(5)].map((_, i) => (
               <Card key={i} className="p-6">
                 <div className="animate-pulse space-y-3">
-                  <div className="h-5 bg-gray-200 rounded w-1/3"></div>
-                  <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+                  <div className="h-5 bg-muted rounded w-1/3"></div>
+                  <div className="h-4 bg-muted rounded w-1/2"></div>
                 </div>
               </Card>
             ))}
@@ -129,7 +128,7 @@ export default function ReportsPage() {
         ) : (
           <div className="space-y-4">
             {reports.map((report) => (
-              <Card key={report.id} className="p-6 hover:shadow-lg transition-shadow">
+              <Card key={report.id} className="p-6 transition-shadow">
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-3">

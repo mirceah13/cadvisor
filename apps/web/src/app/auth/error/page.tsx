@@ -4,8 +4,8 @@ import { Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
-import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { AuthShell } from '@/components/auth-shell'
 import { AlertCircle } from 'lucide-react'
 
 const errorMessages: Record<string, string> = {
@@ -29,8 +29,7 @@ function AuthErrorPageInner() {
   const error = searchParams.get('error') || 'default'
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md space-y-6 p-8">
+    <AuthShell className="space-y-6">
         <div className="text-center">
           <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-4" />
           <h2 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -61,8 +60,7 @@ function AuthErrorPageInner() {
             Contact support
           </LoadingLink>
         </p>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }
 

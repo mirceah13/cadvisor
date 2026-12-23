@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { DM_Sans } from 'next/font/google'
+import { Bricolage_Grotesque, DM_Sans } from 'next/font/google'
 import './globals.css'
 import { Toaster } from '@/components/ui/toaster'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -14,6 +14,13 @@ const dmSans = DM_Sans({
   variable: '--font-sans',
 })
 
+// Display face for headings: chunky and slightly quirky, like moulded lettering
+const bricolage = Bricolage_Grotesque({
+  subsets: ['latin'],
+  weight: ['600', '700', '800'],
+  variable: '--font-display',
+})
+
 export const metadata: Metadata = {
   title: 'CADVisor',
   description: 'Building submission validation and compliance checking platform',
@@ -26,7 +33,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${dmSans.className} antialiased`}>
+      <body className={`${dmSans.className} ${dmSans.variable} ${bricolage.variable} antialiased`}>
         <AuthProvider>
           <ThemeProvider
             attribute="class"

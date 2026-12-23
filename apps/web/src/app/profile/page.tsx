@@ -1,5 +1,6 @@
 'use client'
 
+import { BrickLoader } from '@/components/brick-loader'
 import { useState } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { Card } from '@/components/ui/card'
@@ -19,7 +20,7 @@ export default function ProfilePage() {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+          <BrickLoader />
           <p className="mt-2 text-sm text-muted-foreground">Loading profile...</p>
         </div>
       </div>
@@ -34,7 +35,7 @@ export default function ProfilePage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-3xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-3xl">
         <PageHeader
           title="Profile Settings"
           description="Manage your account information and preferences"
@@ -63,7 +64,7 @@ export default function ProfilePage() {
                     type="text"
                     value={formData.fullName}
                     onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    className="w-full rounded-md border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                    className="field"
                   />
                 ) : (
                   <p className="text-sm text-foreground">{user?.name}</p>

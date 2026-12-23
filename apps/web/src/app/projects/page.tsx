@@ -55,7 +55,7 @@ export default function ProjectsPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title="Projects"
           description="Manage compliance projects and track submissions"
@@ -113,7 +113,7 @@ export default function ProjectsPage() {
                 <div className="space-y-3">
                   <div className="flex items-start justify-between">
                     <Skeleton className="h-6 w-32" />
-                    <Skeleton className="h-5 w-16 rounded-full" />
+                    <Skeleton className="h-5 w-16 rounded-[3px]" />
                   </div>
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-2/3" />
@@ -131,7 +131,7 @@ export default function ProjectsPage() {
             <Button variant="outline" size="sm" onClick={fetchProjects}>Retry</Button>
           </div>
         ) : projects.length === 0 ? (
-          <div className="rounded-md border border-dashed p-12 text-center">
+          <div className="well p-12">
             <FolderOpen className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">
               {debouncedSearch || buildingType ? 'No projects match your filters' : 'No projects yet'}
@@ -175,7 +175,7 @@ export default function ProjectsPage() {
                       </span>
                       {total > 0 && (
                         <span className="flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3 text-green-500" />
+                          <CheckCircle2 className="h-3 w-3 text-success" />
                           {analyzed}/{total} analyzed
                         </span>
                       )}

@@ -1,5 +1,6 @@
 'use client'
 
+import { BrickLoader } from '@/components/brick-loader'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -97,7 +98,7 @@ function LazyJsonViewer({ data }: { data: any }) {
   if (loadState === 'loading') {
     return (
       <div className="flex items-center justify-center py-12 gap-3">
-        <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full" />
+        <BrickLoader size="sm" />
         <span className="text-sm text-muted-foreground">Parsing JSON…</span>
       </div>
     )
@@ -216,8 +217,8 @@ function DataGrid({ data }: { data: Record<string, any> }) {
 
 // ---------------------------------------------------------------------------
 // Color helpers
-//   layer.rgb  = [r,g,b] list (preferred — set by updated parser)
-//   layer.color = ACI integer (fallback)
+// layer.rgb  = [r,g,b] list (preferred — set by updated parser)
+// layer.color = ACI integer (fallback)
 // ---------------------------------------------------------------------------
 function rgbToHex(rgb: number[] | null | undefined): string {
   if (!rgb || rgb.length < 3) return '#888888'
@@ -337,7 +338,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-12">
-          <AlertCircle className="h-12 w-12 text-yellow-500 mb-4" />
+          <AlertCircle className="h-12 w-12 text-warning mb-4" />
           <p className="text-muted-foreground text-center">
             No CAD metadata extracted yet.<br />
             {files.length > 0 ? 'Files are being processed or no parseable CAD files were found.' : 'Upload CAD files (DXF, DWG, IFC) to see extracted details.'}
@@ -437,41 +438,35 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
       ) : (
         /* Full Details View */
         <Tabs defaultValue="overview" className="w-full">
-        <div className="border-b">
-          <TabsList className="h-auto w-full rounded-none bg-transparent p-0">
+        <div>
+          <TabsList className="w-full">
             <TabsTrigger
               value="overview"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               Overview
             </TabsTrigger>
             <TabsTrigger
               value="building"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               Building
             </TabsTrigger>
             <TabsTrigger
               value="geometry"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               Geometry
             </TabsTrigger>
             <TabsTrigger
               value="parsing"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               Parsing Report
             </TabsTrigger>
             <TabsTrigger
               value="raw"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               Raw Data
             </TabsTrigger>
             <TabsTrigger
               value="aps-raw"
-              className="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors"
             >
               APS Raw
             </TabsTrigger>
@@ -482,9 +477,9 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
           <TabsContent value="overview" className="space-y-4">
             {/* Processing status */}
             {metadata.processing_status === 'completed' ? (
-              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-green-500/20 bg-green-500/5 text-sm">
-                <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
-                <span className="font-medium text-green-700 dark:text-green-400">Processing complete</span>
+              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-success/20 bg-success/5 text-sm">
+                <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
+                <span className="font-medium text-success ">Processing complete</span>
                 {metadata.processing_started_at && metadata.processing_completed_at && (
                   <span className="text-muted-foreground">
                     · Completed in {((new Date(metadata.processing_completed_at).getTime() - new Date(metadata.processing_started_at).getTime()) / 1000).toFixed(1)}s
@@ -497,9 +492,9 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                 )}
               </div>
             ) : metadata.processing_status === 'partial' ? (
-              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-yellow-500/20 bg-yellow-500/5 text-sm">
-                <AlertCircle className="h-4 w-4 text-yellow-500 shrink-0" />
-                <span className="font-medium text-yellow-700 dark:text-yellow-400">Partial parse</span>
+              <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg border border-warning/20 bg-warning/5 text-sm">
+                <AlertCircle className="h-4 w-4 text-warning shrink-0" />
+                <span className="font-medium text-warning ">Partial parse</span>
                 <span className="text-muted-foreground">· Some content was extracted; analysis can proceed</span>
               </div>
             ) : metadata.processing_status === 'failed' ? (
@@ -511,7 +506,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
             ) : null}
 
             {/* Key metrics */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-border rounded-xl overflow-hidden border">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-card rounded-md overflow-hidden border [&>*]:shadow-[0_0_0_1px_hsl(var(--border))]">
               {/* File Size — always shown */}
               <div className="bg-card px-4 py-4 space-y-1.5">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
@@ -592,7 +587,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
 
             {/* Entity breakdown */}
             {metadata.entities?.by_type && Object.keys(metadata.entities.by_type).length > 0 && (
-              <div className="rounded-xl border overflow-hidden">
+              <div className="rounded-lg border overflow-hidden">
                 <div className="px-4 py-3 border-b bg-muted/30 flex items-center gap-2">
                   <Grid className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Entity breakdown</span>
@@ -622,13 +617,13 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
             {metadata.dxf_version && (metadata.blocks?.count || metadata.text?.count) && (
               <div className="grid grid-cols-2 gap-3">
                 {metadata.blocks?.count ? (
-                  <div className="rounded-lg border bg-card px-4 py-4 space-y-1.5">
+                  <div className="brick rounded-lg bg-card px-4 py-4 space-y-1.5">
                     <p className="text-xs text-muted-foreground">Blocks</p>
                     <p className="text-2xl font-semibold tabular-nums">{metadata.blocks.count}</p>
                   </div>
                 ) : null}
                 {metadata.text?.count ? (
-                  <div className="rounded-lg border bg-card px-4 py-4 space-y-1.5">
+                  <div className="brick rounded-lg bg-card px-4 py-4 space-y-1.5">
                     <p className="text-xs text-muted-foreground">Text Objects</p>
                     <p className="text-2xl font-semibold tabular-nums">{metadata.text.count}</p>
                   </div>
@@ -640,13 +635,13 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
             {metadata.file_schema && (metadata.spaces?.count || metadata.building?.name) && (
               <div className="grid grid-cols-2 gap-3">
                 {metadata.spaces?.count ? (
-                  <div className="rounded-lg border bg-card px-4 py-4 space-y-1.5">
+                  <div className="brick rounded-lg bg-card px-4 py-4 space-y-1.5">
                     <p className="text-xs text-muted-foreground">Spaces</p>
                     <p className="text-2xl font-semibold tabular-nums">{metadata.spaces.count}</p>
                   </div>
                 ) : null}
                 {metadata.building?.name ? (
-                  <div className="rounded-lg border bg-card px-4 py-4 space-y-1.5">
+                  <div className="brick rounded-lg bg-card px-4 py-4 space-y-1.5">
                     <p className="text-xs text-muted-foreground">Building Name</p>
                     <p className="text-base font-semibold truncate">{metadata.building.name}</p>
                   </div>
@@ -762,7 +757,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                       <div key={idx} className="flex items-start gap-3 p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors">
                         {swatchHex && (
                           <div
-                            className="w-2.5 self-stretch rounded-full shrink-0"
+                            className="w-2.5 self-stretch rounded-[3px] shrink-0"
                             style={{ backgroundColor: swatchHex }}
                             title={room.layer}
                           />
@@ -822,7 +817,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
               return (
                 <CollapsibleSection
                   title="Fire Safety Specifications"
-                  icon={<Flame className="h-5 w-5 text-red-500" />}
+                  icon={<Flame className="h-5 w-5 text-destructive" />}
                   badge={metadata.fire_elements.count}
                   defaultOpen={true}
                 >
@@ -861,7 +856,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                                   </Badge>
                                   {/* ratings */}
                                   {el.rating && (
-                                    <Badge className="bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200 font-mono text-[10px] px-1.5 h-4 shrink-0">
+                                    <Badge className="bg-destructive/10 text-destructive font-mono text-[10px] px-1.5 h-4 shrink-0">
                                       {el.rating}
                                     </Badge>
                                   )}
@@ -889,18 +884,18 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
             {metadata.evacuation && metadata.evacuation.length > 0 && (
               <CollapsibleSection
                 title="Evacuation Data"
-                icon={<Navigation className="h-5 w-5 text-orange-500" />}
+                icon={<Navigation className="h-5 w-5 text-plate-deep dark:text-plate" />}
                 badge={metadata.evacuation.length}
                 defaultOpen={true}
               >
                 <div className="space-y-2">
                   {metadata.evacuation.map((ev: any, idx: number) => (
-                    <div key={idx} className="flex items-center justify-between p-3 border rounded-lg bg-orange-50 dark:bg-orange-950/30">
+                    <div key={idx} className="flex items-center justify-between p-3 border rounded-lg bg-plate/10 ">
                       <div>
                         <p className="text-sm font-medium capitalize">{ev.type?.replace(/_/g, ' ')}</p>
                         <p className="text-xs text-muted-foreground">{ev.text}</p>
                       </div>
-                      <Badge className="bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-100 text-base px-3">
+                      <Badge className="bg-plate/10 text-plate-deep dark:text-plate text-base px-3">
                         {ev.value} {ev.unit}
                       </Badge>
                     </div>
@@ -920,7 +915,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
 
           {/* Geometry Tab */}
           <TabsContent value="geometry" className="space-y-4">
-            <Card className="bg-gradient-to-r from-primary/5 to-primary/10 border-primary/20">
+            <Card className="bg-secondary/50 [--lip-color:var(--tan-deep)]">
               <CardContent className="pt-6">
                 <div className="flex items-start gap-3">
                   <Info className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
@@ -1106,15 +1101,15 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                 {/* Status Overview */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className={`p-4 border rounded-lg ${
-                    metadata.processing_status === 'completed' ? 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800' :
-                    metadata.processing_status === 'partial' ? 'bg-yellow-50 dark:bg-yellow-950/30 border-yellow-200 dark:border-yellow-800' :
-                    metadata.processing_status === 'failed' ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800' :
-                    'bg-gray-50 dark:bg-gray-900/30'
+                    metadata.processing_status === 'completed' ? 'bg-success/10 border-success/40 ' :
+                    metadata.processing_status === 'partial' ? 'bg-warning/10 border-warning/40 ' :
+                    metadata.processing_status === 'failed' ? 'bg-destructive/10 border-destructive/40 ' :
+                    'bg-muted '
                   }`}>
                     <div className="flex items-center gap-2 mb-2">
-                      {metadata.processing_status === 'completed' && <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />}
-                      {metadata.processing_status === 'partial' && <AlertCircle className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />}
-                      {metadata.processing_status === 'failed' && <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400" />}
+                      {metadata.processing_status === 'completed' && <CheckCircle2 className="h-5 w-5 text-success " />}
+                      {metadata.processing_status === 'partial' && <AlertCircle className="h-5 w-5 text-warning " />}
+                      {metadata.processing_status === 'failed' && <AlertCircle className="h-5 w-5 text-destructive " />}
                       <span className="font-semibold text-foreground">Status</span>
                     </div>
                     <Badge 
@@ -1173,36 +1168,36 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                     <h3 className="font-semibold">Messages</h3>
                     
                     {metadata.message && (
-                      <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                      <div className="p-4 bg-info/10 border border-info/40 rounded-lg">
                         <div className="flex items-start gap-2">
-                          <Info className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                          <Info className="h-5 w-5 text-info flex-shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-medium text-blue-900">Information</p>
-                            <p className="text-sm text-blue-700 mt-1">{metadata.message}</p>
+                            <p className="font-medium text-info">Information</p>
+                            <p className="text-sm text-info mt-1">{metadata.message}</p>
                           </div>
                         </div>
                       </div>
                     )}
 
                     {metadata.error && (
-                      <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+                      <div className="p-4 bg-destructive/10 border border-destructive/40 rounded-lg">
                         <div className="flex items-start gap-2">
-                          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                          <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-medium text-red-900">Parsing Error</p>
-                            <p className="text-sm text-red-700 mt-1 font-mono break-all">{metadata.error}</p>
+                            <p className="font-medium text-destructive">Parsing Error</p>
+                            <p className="text-sm text-destructive mt-1 font-mono break-all">{metadata.error}</p>
                           </div>
                         </div>
                       </div>
                     )}
 
                     {metadata.recovery_error && (
-                      <div className="p-4 bg-orange-50 border border-orange-200 rounded-lg">
+                      <div className="p-4 bg-plate/10 border border-plate/40 rounded-lg">
                         <div className="flex items-start gap-2">
-                          <AlertCircle className="h-5 w-5 text-orange-600 flex-shrink-0 mt-0.5" />
+                          <AlertCircle className="h-5 w-5 text-plate-deep dark:text-plate flex-shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-medium text-orange-900">Recovery Attempt Failed</p>
-                            <p className="text-sm text-orange-700 mt-1 font-mono break-all">{metadata.recovery_error}</p>
+                            <p className="font-medium text-plate-deep dark:text-plate">Recovery Attempt Failed</p>
+                            <p className="text-sm text-plate-deep dark:text-plate mt-1 font-mono break-all">{metadata.recovery_error}</p>
                           </div>
                         </div>
                       </div>
@@ -1226,17 +1221,17 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                 {metadata.parsing_log && metadata.parsing_log.length > 0 && (
                   <div className="space-y-3">
                     <h3 className="font-semibold">Detailed Parsing Log</h3>
-                    <div className="p-4 bg-slate-900 text-slate-100 rounded-lg overflow-auto max-h-[400px]">
+                    <div className="p-4 bg-brown text-brown-foreground rounded-md overflow-auto max-h-[400px]">
                       <div className="space-y-1 font-mono text-xs">
                         {metadata.parsing_log.map((log: string, index: number) => (
                           <div key={index} className={`${
-                            log.includes('ERROR') ? 'text-red-400' :
-                            log.includes('failed') && !log.includes('Recovery') ? 'text-orange-400' :
-                            log.includes('successful') || log.includes('complete') ? 'text-green-400' :
-                            log.includes('Attempting') ? 'text-blue-400' :
-                            'text-slate-300'
+                            log.includes('ERROR') ? 'text-destructive' :
+                            log.includes('failed') && !log.includes('Recovery') ? 'text-plate-deep dark:text-plate' :
+                            log.includes('successful') || log.includes('complete') ? 'text-success' :
+                            log.includes('Attempting') ? 'text-info' :
+                            'text-muted-foreground'
                           }`}>
-                            <span className="text-slate-500 mr-2">[{String(index + 1).padStart(2, '0')}]</span>
+                            <span className="text-muted-foreground mr-2">[{String(index + 1).padStart(2, '0')}]</span>
                             {log}
                           </div>
                         ))}
@@ -1250,12 +1245,12 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
 
                 {/* Recommendations */}
                 {metadata.processing_status !== 'completed' && (
-                  <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div className="p-4 bg-info/10 border border-info/40 rounded-lg">
                     <div className="flex items-start gap-2">
-                      <Info className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                      <Info className="h-5 w-5 text-info flex-shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-medium text-blue-900">Understanding MTEXT Parsing Errors</p>
-                        <div className="text-sm text-blue-700 mt-2 space-y-2">
+                        <p className="font-medium text-info">Understanding MTEXT Parsing Errors</p>
+                        <div className="text-sm text-info mt-2 space-y-2">
                           <p>
                             The MTEXT errors you're seeing are a <strong>known limitation of LibreDWG</strong>, the open-source DWG converter we use.
                             While your file is perfectly valid and opens fine in AutoCAD/Autodesk viewers, LibreDWG struggles with complex MTEXT formatting codes.
@@ -1266,12 +1261,12 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                               <>
                                 <li>The system successfully extracted some content and analysis can proceed</li>
                                 <li>For better results, export your DWG as DXF directly from AutoCAD (File → Save As → DXF format)</li>
-                                <li>Alternatively, use <a href="https://www.opendesign.com/guestfiles/oda_file_converter" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-900">ODA File Converter</a> (free) to convert DWG to DXF before uploading</li>
+                                <li>Alternatively, use <a href="https://www.opendesign.com/guestfiles/oda_file_converter" target="_blank" rel="noopener noreferrer" className="underline hover:text-info">ODA File Converter</a> (free) to convert DWG to DXF before uploading</li>
                               </>
                             )}
                             {metadata.processing_status === 'failed' && (
                               <>
-                                <li>Convert to DXF format using AutoCAD or <a href="https://www.opendesign.com/guestfiles/oda_file_converter" target="_blank" rel="noopener noreferrer" className="underline hover:text-blue-900">ODA File Converter</a></li>
+                                <li>Convert to DXF format using AutoCAD or <a href="https://www.opendesign.com/guestfiles/oda_file_converter" target="_blank" rel="noopener noreferrer" className="underline hover:text-info">ODA File Converter</a></li>
                                 <li>Open the DWG in AutoCAD and use AUDIT command to repair any issues</li>
                                 <li>Simplify complex MTEXT formatting before exporting</li>
                                 <li>Save as an older DXF version (R2000 or R2004) for better compatibility</li>
@@ -1318,19 +1313,19 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
               <CardContent>
                 {metadata?.aps_raw_responses?.available ? (
                   <div className="space-y-4">
-                    <div className="p-4 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
+                    <div className="p-4 bg-info/10 border border-info/40 rounded-lg">
                       <div className="flex items-start gap-3">
-                        <Info className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5" />
+                        <Info className="h-5 w-5 text-info mt-0.5" />
                         <div>
-                          <p className="font-semibold text-blue-900 dark:text-blue-100 mb-1">
+                          <p className="font-semibold text-info mb-1">
                             Complete Unfiltered Data Available
                           </p>
-                          <p className="text-sm text-blue-800 dark:text-blue-200">
+                          <p className="text-sm text-info ">
                             Complete APS API responses with ALL objects and properties (unfiltered and untruncated).
                             Contains {metadata.aps_raw_responses.response_count} complete API response(s).
                           </p>
                           {metadata.aps_raw_responses.responses && (
-                            <p className="text-sm text-blue-800 dark:text-blue-200 mt-2">
+                            <p className="text-sm text-info mt-2">
                               <strong>Total objects:</strong> {
                                 metadata.aps_raw_responses.responses.reduce((sum: number, resp: any) => {
                                   return sum + (resp.object_count || 0)
@@ -1369,7 +1364,7 @@ export function FileDetailsTab({ profile, files, initialFileId }: FileDetailsTab
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center py-12">
-                    <AlertCircle className="h-12 w-12 text-yellow-500 mb-4" />
+                    <AlertCircle className="h-12 w-12 text-warning mb-4" />
                     <p className="text-muted-foreground text-center">
                       APS raw responses not available for this file.<br />
                       Upload a new CAD file to process it with the enhanced APS extraction.

@@ -15,28 +15,28 @@ function StatusBadge({ type }: { type: string }) {
   switch (type) {
     case 'analysis_completed':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-green-500/10 px-2 py-0.5 text-xs font-medium text-green-600 dark:text-green-400 shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[3px] bg-success/10 px-2 py-0.5 text-xs font-medium text-success shrink-0">
           <CheckCircle2 className="h-3 w-3" />
           Analyzed
         </span>
       )
     case 'analysis_in_progress':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400 shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[3px] bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning shrink-0">
           <Loader2 className="h-3 w-3 animate-spin" />
           Analyzing
         </span>
       )
     case 'analysis_failed':
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[3px] bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive shrink-0">
           <AlertCircle className="h-3 w-3" />
           Failed
         </span>
       )
     default:
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary shrink-0">
+        <span className="inline-flex items-center gap-1 rounded-[3px] bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary shrink-0">
           <Upload className="h-3 w-3" />
           Uploaded
         </span>
@@ -45,12 +45,12 @@ function StatusBadge({ type }: { type: string }) {
 }
 
 function ActivityIcon({ type }: { type: string }) {
-  const base = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full'
+  const base = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] border border-current/20'
   switch (type) {
     case 'analysis_completed':
-      return <div className={`${base} bg-green-500/10 text-green-500`}><CheckCircle2 className="h-4 w-4" /></div>
+      return <div className={`${base} bg-success/10 text-success`}><CheckCircle2 className="h-4 w-4" /></div>
     case 'analysis_in_progress':
-      return <div className={`${base} bg-amber-400/10 text-amber-500`}><Loader2 className="h-4 w-4 animate-spin" /></div>
+      return <div className={`${base} bg-warning/10 text-warning`}><Loader2 className="h-4 w-4 animate-spin" /></div>
     case 'analysis_failed':
       return <div className={`${base} bg-destructive/10 text-destructive`}><AlertCircle className="h-4 w-4" /></div>
     default:
@@ -125,12 +125,12 @@ export function RecentActivity() {
           <div className="space-y-3">
             {[...Array(4)].map((_, i) => (
               <div key={i} className="flex items-center gap-3">
-                <Skeleton className="h-8 w-8 rounded-full shrink-0" />
+                <Skeleton className="h-8 w-8 rounded-[3px] shrink-0" />
                 <div className="flex-1 space-y-1.5">
                   <Skeleton className="h-3.5 w-3/4" />
                   <Skeleton className="h-3 w-1/2" />
                 </div>
-                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-5 w-16 rounded-[3px]" />
               </div>
             ))}
           </div>

@@ -125,9 +125,9 @@ export function AnalysisProgress({ runId, onComplete, onError }: AnalysisProgres
 
   if (error) {
     return (
-      <Card className="border-red-200 bg-red-50">
+      <Card className="border-destructive/40 bg-destructive/10">
         <CardContent className="pt-6">
-          <div className="flex items-center gap-2 text-red-600">
+          <div className="flex items-center gap-2 text-destructive">
             <AlertCircle className="h-5 w-5" />
             <span className="font-medium">{error}</span>
           </div>
@@ -154,10 +154,10 @@ export function AnalysisProgress({ runId, onComplete, onError }: AnalysisProgres
     : 'Initializing...'
 
   return (
-    <Card className="border-blue-300 bg-gradient-to-br from-blue-50 to-blue-100/50">
+    <Card className="on-plate bg-secondary text-secondary-foreground [--lip-color:var(--tan-deep)]">
       <CardHeader className="pb-4">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-lg font-semibold text-gray-900">Analysis in Progress</CardTitle>
+          <CardTitle className="text-lg font-semibold text-foreground">Analysis in Progress</CardTitle>
           <Badge variant={progressData.status === 'running' ? 'default' : 'secondary'} className="font-medium">
             {progressData.status === 'running' ? (
               <>
@@ -174,7 +174,7 @@ export function AnalysisProgress({ runId, onComplete, onError }: AnalysisProgres
             )}
           </Badge>
         </div>
-        <CardDescription className="text-gray-700 font-medium mt-2">
+        <CardDescription className="text-foreground font-medium mt-2">
           {progressData.status === 'running' ? (
             <>
               Running compliance checks - {progressData.checks_completed} of {progressData.total_checks} completed
@@ -189,25 +189,25 @@ export function AnalysisProgress({ runId, onComplete, onError }: AnalysisProgres
       <CardContent className="space-y-4">
         <div className="space-y-3">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-gray-700 font-medium">
+            <span className="text-foreground font-medium">
               {progressData.status === 'running' ? 'Current check:' : 'Status:'}
             </span>
-            <span className="font-semibold text-gray-900">{currentStepName}</span>
+            <span className="font-semibold text-foreground">{currentStepName}</span>
           </div>
           
           <div className="space-y-2">
             <Progress value={progressData.progress} className="h-3" />
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">Progress</span>
-              <span className="text-lg font-bold text-blue-700">{progressData.progress}%</span>
+              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Progress</span>
+              <span className="font-display text-lg font-bold tabular text-foreground">{progressData.progress}%</span>
             </div>
           </div>
         </div>
 
         {progressData.status === 'running' && (
-          <div className="flex items-center gap-2 text-sm bg-white/60 rounded-md p-3 border border-blue-200">
-            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-            <span className="text-gray-800 font-medium">Analyzing building compliance requirements...</span>
+          <div className="flex items-center gap-2 text-sm rounded-md border border-tan-deep bg-card/70 p-3">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+            <span className="text-foreground font-medium">Analyzing building compliance requirements...</span>
           </div>
         )}
       </CardContent>

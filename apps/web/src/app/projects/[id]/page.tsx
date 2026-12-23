@@ -44,10 +44,10 @@ import { LoadingSkeleton } from '@/components/loading-skeleton'
 import { triggerLoading } from '@/components/global-loading-spinner'
 
 const SEVERITY_CONFIG = [
-  { key: 'critical' as const, label: 'Critical', color: 'bg-red-500' },
-  { key: 'high' as const, label: 'High', color: 'bg-orange-500' },
-  { key: 'medium' as const, label: 'Medium', color: 'bg-yellow-500' },
-  { key: 'low' as const, label: 'Low', color: 'bg-blue-400' },
+  { key: 'critical' as const, label: 'Critical', color: 'bg-destructive' },
+  { key: 'high' as const, label: 'High', color: 'bg-plate' },
+  { key: 'medium' as const, label: 'Medium', color: 'bg-chart-5' },
+  { key: 'low' as const, label: 'Low', color: 'bg-info' },
 ]
 
 export default function ProjectDetailPage() {
@@ -129,7 +129,7 @@ export default function ProjectDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <LoadingSkeleton />
         </div>
       </>
@@ -140,7 +140,7 @@ export default function ProjectDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <Card className="p-12 text-center">
             <h3 className="text-lg font-semibold mb-2">Project not found</h3>
             <Button asChild>
@@ -158,7 +158,7 @@ export default function ProjectDetailPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title={project.name}
           description={project.description ?? undefined}
@@ -198,7 +198,7 @@ export default function ProjectDetailPage() {
           </span>
           {total > 0 && (
             <span className="flex items-center gap-1">
-              <CheckCircle2 className="h-4 w-4 text-green-500" />
+              <CheckCircle2 className="h-4 w-4 text-success" />
               {analyzed} analyzed
             </span>
           )}
@@ -217,7 +217,7 @@ export default function ProjectDetailPage() {
 
           <TabsContent value="submissions" className="space-y-4">
             {submissions.length === 0 ? (
-              <div className="rounded-md border border-dashed p-12 text-center">
+              <div className="well p-12">
                 <h3 className="text-sm font-medium mb-1">No submissions yet</h3>
                 <p className="text-xs text-muted-foreground mb-4">Upload a CAD file to start generating compliance insights</p>
                 <Button size="sm" asChild onClick={() => triggerLoading()}>
@@ -262,7 +262,7 @@ export default function ProjectDetailPage() {
                 <p className="text-sm text-muted-foreground">Loading findings…</p>
               </Card>
             ) : findingsSummary.total === 0 ? (
-              <div className="rounded-md border border-dashed p-12 text-center">
+              <div className="well p-12">
                 <BarChart3 className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                 <p className="text-sm text-muted-foreground">No findings yet. Run an analysis first.</p>
               </div>
@@ -280,8 +280,8 @@ export default function ProjectDetailPage() {
                       return (
                         <div key={key} className="flex items-center gap-3">
                           <span className="w-16 text-xs text-muted-foreground">{label}</span>
-                          <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-                            <div className={`h-full ${color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                          <div className="flex-1 h-2 bg-muted rounded-[3px] overflow-hidden">
+                            <div className={`h-full ${color} rounded-[3px] transition-all`} style={{ width: `${pct}%` }} />
                           </div>
                           <span className="w-8 text-xs text-right tabular-nums">{count}</span>
                         </div>

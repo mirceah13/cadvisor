@@ -11,8 +11,8 @@ const POLL_INTERVAL_MS = 30_000
 
 function statusColor(status: ServiceHealth['status']) {
   switch (status) {
-    case 'healthy': return 'bg-green-500'
-    case 'degraded': return 'bg-amber-400'
+    case 'healthy': return 'bg-success'
+    case 'degraded': return 'bg-chart-5'
     case 'unavailable': return 'bg-destructive'
   }
 }
@@ -27,8 +27,8 @@ function statusLabel(status: ServiceHealth['status']) {
 
 function statusTextColor(status: ServiceHealth['status']) {
   switch (status) {
-    case 'healthy': return 'text-green-600 dark:text-green-400'
-    case 'degraded': return 'text-amber-600 dark:text-amber-400'
+    case 'healthy': return 'text-success '
+    case 'degraded': return 'text-warning '
     case 'unavailable': return 'text-destructive'
   }
 }

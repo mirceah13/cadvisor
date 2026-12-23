@@ -78,12 +78,12 @@ const categoryLabels: Record<string, string> = {
 }
 
 const statusColors: Record<string, string> = {
-  uploaded: 'bg-blue-500',
-  processing: 'bg-yellow-500',
-  indexed: 'bg-green-500',
-  ready: 'bg-green-500',
-  completed: 'bg-green-500',
-  failed: 'bg-red-500'
+  uploaded: 'bg-info',
+  processing: 'bg-chart-5',
+  indexed: 'bg-success',
+  ready: 'bg-success',
+  completed: 'bg-success',
+  failed: 'bg-destructive'
 }
 
 export default function KnowledgeBaseDetailPage() {
@@ -182,7 +182,7 @@ export default function KnowledgeBaseDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="container mx-auto p-6">
+        <div className="container mx-auto px-4 py-6 sm:px-8">
           <div className="mb-6">
             <Skeleton className="h-10 w-48 mb-4" />
             <Skeleton className="h-6 w-96" />
@@ -205,7 +205,7 @@ export default function KnowledgeBaseDetailPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 space-y-6 p-8 pt-6 container max-w-4xl">
+        <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
           <Button variant="ghost" size="sm" onClick={() => router.push('/knowledge-base')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Back to Knowledge Base
@@ -222,7 +222,7 @@ export default function KnowledgeBaseDetailPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-4xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
           title={source.title}
           description={`${categoryLabels[source.category] || source.category} · ${source.status === 'indexed' || source.status === 'ready' ? 'Ready' : source.status.charAt(0).toUpperCase() + source.status.slice(1)}`}
@@ -302,14 +302,14 @@ export default function KnowledgeBaseDetailPage() {
                       </span>
                     )}
                   </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                  <div className="w-full bg-muted rounded-[3px] h-2 overflow-hidden">
                     {isIndeterminate ? (
-                      <div className="h-2 w-full relative overflow-hidden rounded-full">
+                      <div className="h-2 w-full relative overflow-hidden rounded-[3px]">
                         <div className="absolute inset-0 bg-primary animate-indeterminate" />
                       </div>
                     ) : (
                       <div
-                        className="bg-primary h-2 rounded-full transition-[width] duration-700 ease-out"
+                        className="brick-seams bg-plate h-2 rounded-[1px] transition-[width] duration-700 ease-out"
                         style={{ width: `${Math.min(pct!, 100)}%` }}
                       />
                     )}
@@ -421,9 +421,9 @@ export default function KnowledgeBaseDetailPage() {
                       {source.chunks_with_embeddings?.toLocaleString()} / {source.chunks_count?.toLocaleString()} embedded
                     </span>
                   </div>
-                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
                     <div
-                      className="h-full bg-primary rounded-full transition-all duration-1000"
+                      className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-1000"
                       style={{ width: `${source.chunks_count ? ((source.chunks_with_embeddings || 0) / source.chunks_count * 100) : 0}%` }}
                     />
                   </div>
@@ -437,9 +437,9 @@ export default function KnowledgeBaseDetailPage() {
                         {source.images_with_embeddings?.toLocaleString()} / {source.images_count?.toLocaleString()} embedded
                       </span>
                     </div>
-                    <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
                       <div
-                        className="h-full bg-primary rounded-full transition-all duration-1000"
+                        className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-1000"
                         style={{ width: `${source.images_count ? ((source.images_with_embeddings || 0) / source.images_count * 100) : 0}%` }}
                       />
                     </div>

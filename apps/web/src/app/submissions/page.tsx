@@ -22,12 +22,12 @@ import { triggerLoading } from '@/components/global-loading-spinner'
 import { useDebounce } from '@/hooks/use-debounce'
 
 const STATUS_STYLES: Record<string, string> = {
-  reviewed: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-  approved: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-  analyzing: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-  submitted: 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200',
-  draft: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-200',
-  rejected: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
+  reviewed: 'bg-success/10 text-success  ',
+  approved: 'bg-success/10 text-success  ',
+  analyzing: 'bg-info/10 text-info  ',
+  submitted: 'bg-info/10 text-info  ',
+  draft: 'bg-warning/10 text-warning  ',
+  rejected: 'bg-destructive/10 text-destructive  ',
 }
 
 const STATUS_ICONS: Record<string, React.ReactNode> = {
@@ -45,13 +45,13 @@ function SeverityBar({ summary }: { summary: SubmissionListItem['findings_summar
   const pct = (n: number) => `${Math.max((n / total) * 100, 0)}%`
   return (
     <div
-      className="flex h-1.5 w-20 rounded-full overflow-hidden"
+      className="flex h-1.5 w-20 rounded-[3px] overflow-hidden"
       title={`${critical} critical · ${high} high · ${medium} medium · ${low} low`}
     >
-      {critical > 0 && <div className="bg-red-500" style={{ width: pct(critical) }} />}
-      {high > 0 && <div className="bg-orange-500" style={{ width: pct(high) }} />}
-      {medium > 0 && <div className="bg-yellow-500" style={{ width: pct(medium) }} />}
-      {low > 0 && <div className="bg-blue-400" style={{ width: pct(low) }} />}
+      {critical > 0 && <div className="bg-destructive" style={{ width: pct(critical) }} />}
+      {high > 0 && <div className="bg-plate" style={{ width: pct(high) }} />}
+      {medium > 0 && <div className="bg-chart-5" style={{ width: pct(medium) }} />}
+      {low > 0 && <div className="bg-info" style={{ width: pct(low) }} />}
     </div>
   )
 }
@@ -100,7 +100,7 @@ export default function SubmissionsPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title="Submissions"
           description="Track CAD file submissions for compliance analysis"
@@ -159,11 +159,11 @@ export default function SubmissionsPage() {
                   <div className="flex-1 space-y-2">
                     <div className="flex items-center gap-2">
                       <Skeleton className="h-5 w-48" />
-                      <Skeleton className="h-4 w-20 rounded-full" />
+                      <Skeleton className="h-4 w-20 rounded-[3px]" />
                     </div>
                     <Skeleton className="h-3 w-64" />
                   </div>
-                  <Skeleton className="h-1.5 w-20 rounded-full" />
+                  <Skeleton className="h-1.5 w-20 rounded-[3px]" />
                 </div>
               </Card>
             ))}
@@ -174,7 +174,7 @@ export default function SubmissionsPage() {
             <Button variant="outline" size="sm" onClick={fetchSubmissions}>Retry</Button>
           </div>
         ) : submissions.length === 0 ? (
-          <div className="rounded-md border border-dashed p-12 text-center">
+          <div className="well p-12">
             <Upload className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">No submissions yet</h3>
             <p className="text-sm text-muted-foreground mb-4">Upload a CAD file for compliance analysis</p>
@@ -183,7 +183,7 @@ export default function SubmissionsPage() {
             </Button>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-md border border-dashed p-8 text-center">
+          <div className="well p-8">
             <p className="text-sm font-medium mb-1">No submissions match your filters</p>
             <p className="text-xs text-muted-foreground">Try adjusting your search or status filter</p>
           </div>
@@ -191,7 +191,7 @@ export default function SubmissionsPage() {
           <div className="space-y-2">
             {filtered.map((submission) => {
               const statusStyle = STATUS_STYLES[submission.status.toLowerCase()] ||
-                'bg-gray-100 text-gray-800 dark:bg-gray-800/50 dark:text-gray-200'
+                'bg-muted text-foreground  '
               const statusIcon = STATUS_ICONS[submission.status.toLowerCase()] || <FileText className="h-3 w-3" />
               return (
                 <LoadingLink key={submission.id} href={`/submissions/${submission.id}`} className="block">
@@ -202,7 +202,7 @@ export default function SubmissionsPage() {
                           <h3 className="text-sm font-medium group-hover:text-primary transition-colors truncate">
                             {submission.name}
                           </h3>
-                          <span className={`inline-flex items-center gap-1 shrink-0 text-xs px-1.5 py-0.5 rounded-full font-medium ${statusStyle}`}>
+                          <span className={`inline-flex items-center gap-1 shrink-0 text-xs px-1.5 py-0.5 rounded-[3px] font-medium ${statusStyle}`}>
                             {statusIcon}
                             {submission.status.replace(/_/g, ' ')}
                           </span>

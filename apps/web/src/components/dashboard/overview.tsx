@@ -1,6 +1,7 @@
 'use client'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { BrickLoader } from '@/components/brick-loader'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   FileText,
@@ -32,7 +33,7 @@ function TrendBadge({ changePct }: { changePct: number | null }) {
   if (changePct === null) return null
   const abs = Math.abs(changePct)
   if (abs < 0.5) return <span className="flex items-center gap-0.5 text-xs text-muted-foreground"><Minus className="h-3 w-3" /> {abs}%</span>
-  if (changePct > 0) return <span className="flex items-center gap-0.5 text-xs text-green-600 dark:text-green-400"><TrendingUp className="h-3 w-3" /> {abs}%</span>
+  if (changePct > 0) return <span className="flex items-center gap-0.5 text-xs text-success "><TrendingUp className="h-3 w-3" /> {abs}%</span>
   return <span className="flex items-center gap-0.5 text-xs text-destructive"><TrendingDown className="h-3 w-3" /> {abs}%</span>
 }
 
@@ -59,12 +60,12 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
 
   if (error || !stats) {
     return (
-      <div className="rounded-md border bg-card p-6 text-center py-8">
+      <div className="brick rounded-md bg-card p-6 text-center py-8">
         <AlertTriangle className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
         <p className="text-sm text-muted-foreground mb-3">
           {error || 'Failed to load dashboard statistics'}
         </p>
-        <button onClick={onRetry} className="text-sm text-primary hover:underline">
+        <button onClick={onRetry} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
           Try again
         </button>
       </div>
@@ -74,11 +75,9 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
   // Empty state for new users
   if (stats.projects.total === 0) {
     return (
-      <div className="rounded-lg border bg-card p-8">
+      <div className="brick on-plate studs relative rounded-lg bg-card p-8 [--stud-color:var(--tan-deep)] [--stud-count:6] [--stud-inset:24px]">
         <div className="mx-auto max-w-sm text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
-            <Zap className="h-7 w-7 text-primary" />
-          </div>
+          <BrickLoader className="mb-4" label="Nothing built yet" />
           <h3 className="text-lg font-semibold mb-1">Get started with CADVisor</h3>
           <p className="text-sm text-muted-foreground mb-6">
             Create your first project and upload CAD files to begin compliance analysis.
@@ -176,17 +175,17 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
           return (
             <Card
               key={card.title}
-              className="cursor-pointer hover:border-border/80 transition-colors"
+              className={`studs relative cursor-pointer brick-press [--stud-count:2] ${card.alert ? '[--lip-color:var(--destructive-lip)] [--stud-color:var(--destructive)]' : '[--stud-color:var(--tan-deep)]'}`}
               onClick={() => router.push(card.link)}
             >
               <CardHeader className="flex flex-row items-center justify-between pb-1 space-y-0">
-                <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                <CardTitle className="font-sans text-xs font-bold text-muted-foreground uppercase tracking-[0.1em]">
                   {card.title}
                 </CardTitle>
-                <Icon className={`h-4 w-4 ${card.alert ? 'text-destructive' : 'text-muted-foreground'}`} />
+                <Icon className={`h-4 w-4 ${card.alert ? 'text-destructive' : 'text-tan-deep'}`} />
               </CardHeader>
               <CardContent>
-                <div className={`text-3xl font-semibold ${card.alert ? 'text-destructive' : 'text-foreground'}`}>
+                <div className={`font-display text-4xl font-bold tabular ${card.alert ? 'text-destructive' : 'text-foreground'}`}>
                   {card.value}
                 </div>
                 <div className="flex items-center justify-between mt-1">
@@ -205,17 +204,17 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
           const inner = (
             <Card
               key={card.title}
-              className={card.link ? 'cursor-pointer hover:border-border/80 transition-colors' : ''}
+              className={card.link ? 'cursor-pointer brick-press' : ''}
               onClick={card.link ? () => router.push(card.link!) : undefined}
             >
               <CardHeader className="flex flex-row items-center justify-between pb-1 space-y-0">
-                <CardTitle className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                <CardTitle className="font-sans text-xs font-bold text-muted-foreground uppercase tracking-[0.1em]">
                   {card.title}
                 </CardTitle>
-                <Icon className="h-4 w-4 text-muted-foreground" />
+                <Icon className="h-4 w-4 text-tan-deep" />
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-semibold text-foreground">{card.value}</div>
+                <div className="font-display text-4xl font-bold tabular text-foreground">{card.value}</div>
                 <p className="text-xs text-muted-foreground mt-1">{card.sub}</p>
               </CardContent>
             </Card>

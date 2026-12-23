@@ -30,7 +30,7 @@ export function IdleWarningDialog() {
         <AlertDialogFooter>
           <AlertDialogAction
             onClick={() => signOut({ callbackUrl: '/auth/login?reason=idle' })}
-            className="border border-border bg-background text-foreground hover:bg-muted"
+            className="[--lip-color:var(--edge)] bg-card text-foreground hover:bg-accent"
           >
             Sign out
           </AlertDialogAction>

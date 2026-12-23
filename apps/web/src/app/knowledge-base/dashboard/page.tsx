@@ -96,7 +96,7 @@ export default function KnowledgeBaseDashboardPage() {
     return (
       <>
         <DashboardNav />
-        <div className="flex-1 p-8 pt-6 container max-w-7xl">
+        <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             {[...Array(4)].map((_, i) => (
               <Card key={i}>
@@ -117,7 +117,7 @@ export default function KnowledgeBaseDashboardPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 space-y-6 p-8 pt-6 container max-w-7xl">
+      <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
           title="Knowledge Base Dashboard"
           description="Overview of your AI training data and vector embeddings"
@@ -229,9 +229,9 @@ export default function KnowledgeBaseDashboardPage() {
                       {stats.chunks_with_embeddings.toLocaleString()} / {stats.total_chunks.toLocaleString()}
                     </span>
                   </div>
-                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
                     <div
-                      className="h-full bg-primary rounded-full transition-all duration-1000"
+                      className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-1000"
                       style={{ width: `${stats.total_chunks > 0 ? (stats.chunks_with_embeddings / stats.total_chunks * 100) : 0}%` }}
                     />
                   </div>
@@ -243,9 +243,9 @@ export default function KnowledgeBaseDashboardPage() {
                       {stats.images_with_embeddings.toLocaleString()} / {stats.total_images.toLocaleString()}
                     </span>
                   </div>
-                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
                     <div
-                      className="h-full bg-primary rounded-full transition-all duration-1000"
+                      className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-1000"
                       style={{ width: `${stats.total_images > 0 ? (stats.images_with_embeddings / stats.total_images * 100) : 0}%` }}
                     />
                   </div>
@@ -260,9 +260,9 @@ export default function KnowledgeBaseDashboardPage() {
                       : 0}%
                   </span>
                 </div>
-                <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
                   <div
-                    className="h-full bg-primary rounded-full transition-all duration-1000"
+                    className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-1000"
                     style={{ width: `${((stats.total_chunks + stats.total_images) > 0) ? ((stats.chunks_with_embeddings + stats.images_with_embeddings) / (stats.total_chunks + stats.total_images) * 100) : 0}%` }}
                   />
                 </div>
@@ -289,9 +289,9 @@ export default function KnowledgeBaseDashboardPage() {
                       <span>{categoryLabels[category] || category}</span>
                       <span className="tabular-nums text-muted-foreground">{count}</span>
                     </div>
-                    <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                    <div className="h-1.5 bg-muted rounded-[3px] overflow-hidden">
                       <div
-                        className="h-full bg-primary rounded-full transition-all duration-500"
+                        className="brick-seams h-full bg-plate rounded-[1px] transition-all duration-500"
                         style={{ width: `${(count / (stats?.total_sources || 1)) * 100}%` }}
                       />
                     </div>

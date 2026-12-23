@@ -7,7 +7,7 @@ import { useLoadingRouter } from '@/hooks/use-loading-router'
 import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { AuthShell } from '@/components/auth-shell'
 
 function LoginPageInner() {
   const router = useLoadingRouter()
@@ -58,22 +58,21 @@ function LoginPageInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-md space-y-8 p-8">
+    <AuthShell>
         <div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-foreground">
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
             Sign in to CADVisor
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             Or{' '}
-            <LoadingLink href="/auth/signup" className="font-medium text-primary hover:text-primary/80 transition-colors">
+            <LoadingLink href="/auth/signup" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
               create a new account
             </LoadingLink>
           </p>
         </div>
 
         {(error || authError) && (
-          <div className="rounded-md bg-destructive/10 border border-destructive/20 p-4">
+          <div className="notice border-destructive/40 bg-destructive/10">
             <p className="text-sm text-destructive">
               {authError || 'Authentication failed. Please try again.'}
             </p>
@@ -94,7 +93,7 @@ function LoginPageInner() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="field"
                 placeholder="you@example.com"
               />
             </div>
@@ -110,7 +109,7 @@ function LoginPageInner() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm transition-colors"
+                className="field"
                 placeholder="••••••••"
               />
             </div>
@@ -124,7 +123,7 @@ function LoginPageInner() {
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-4 w-4 rounded border-input text-primary focus:ring-primary/20"
+                className="h-4 w-4 rounded-[3px] border-input"
               />
               <label htmlFor="remember-me" className="ml-2 block text-sm text-foreground">
                 Remember me
@@ -132,7 +131,7 @@ function LoginPageInner() {
             </div>
 
             <div className="text-sm">
-              <LoadingLink href="/auth/forgot-password" className="font-medium text-primary hover:text-primary/80 transition-colors">
+              <LoadingLink href="/auth/forgot-password" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
                 Forgot your password?
               </LoadingLink>
             </div>
@@ -155,7 +154,7 @@ function LoginPageInner() {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-background px-2 text-muted-foreground">Or continue with</span>
+              <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
             </div>
           </div>
 
@@ -220,8 +219,7 @@ function LoginPageInner() {
           </div>
         </div>
         )}
-      </Card>
-    </div>
+      </AuthShell>
   )
 }
 

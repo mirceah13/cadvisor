@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+import { AuthShell } from '@/components/auth-shell'
 
 export default function Error({
   error,
@@ -19,10 +19,9 @@ export default function Error({
   }, [error])
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <Card className="w-full max-w-2xl space-y-8 p-8 shadow-xl">
+    <AuthShell className="max-w-2xl">
         <div>
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[3px] bg-destructive/10">
             <svg
               className="h-6 w-6 text-destructive"
               fill="none"
@@ -37,7 +36,7 @@ export default function Error({
               />
             </svg>
           </div>
-          <h2 className="mt-6 text-center text-3xl font-bold tracking-tight text-foreground">
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
             Something went wrong
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
@@ -45,11 +44,11 @@ export default function Error({
           </p>
         </div>
 
-        <div className="rounded-md bg-yellow-500/10 border border-yellow-500/20 p-4">
+        <div className="rounded-md bg-warning/10 border border-warning/20 p-4">
           <div className="flex">
             <div className="flex-shrink-0">
               <svg
-                className="h-5 w-5 text-yellow-600 dark:text-yellow-400"
+                className="h-5 w-5 text-warning "
                 viewBox="0 0 20 20"
                 fill="currentColor"
               >
@@ -61,15 +60,15 @@ export default function Error({
               </svg>
             </div>
             <div className="ml-3">
-              <h3 className="text-sm font-medium text-yellow-800 dark:text-yellow-400">
+              <h3 className="text-sm font-medium text-warning ">
                 Error Details
               </h3>
-              <div className="mt-2 text-sm text-yellow-700 dark:text-yellow-300">
+              <div className="mt-2 text-sm text-warning ">
                 <p className="font-mono text-xs break-all">
                   {error.message || 'An unexpected error occurred'}
                 </p>
                 {error.digest && (
-                  <p className="mt-2 text-xs text-yellow-600 dark:text-yellow-400">
+                  <p className="mt-2 text-xs text-warning ">
                     Error ID: {error.digest}
                   </p>
                 )}
@@ -101,13 +100,12 @@ export default function Error({
         <div className="mt-6 text-center">
           <p className="text-sm text-muted-foreground">
             If this problem persists, please{' '}
-            <LoadingLink href="/support" className="font-medium text-primary hover:text-primary/80 transition-colors">
+            <LoadingLink href="/support" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
               contact support
             </LoadingLink>
           </p>
         </div>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }
 

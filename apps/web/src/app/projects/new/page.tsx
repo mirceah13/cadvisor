@@ -71,7 +71,7 @@ export default function NewProjectPage() {
   return (
     <>
       <DashboardNav />
-      <div className="flex-1 p-8 pt-6 container max-w-2xl">
+      <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
           title="Create New Project"
           description="Set up a compliance project to manage your submissions"

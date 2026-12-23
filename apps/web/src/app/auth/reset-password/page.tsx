@@ -5,8 +5,8 @@ import { useSearchParams } from 'next/navigation'
 import { useLoadingRouter } from '@/hooks/use-loading-router'
 import Link from 'next/link'
 import axios from 'axios'
-import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { AuthShell } from '@/components/auth-shell'
 
 function ResetPasswordForm() {
   const router = useLoadingRouter()
@@ -65,7 +65,7 @@ function ResetPasswordForm() {
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
       {error && (
-        <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3">
+        <div className="notice border-destructive/40 bg-destructive/10">
           <p className="text-sm text-destructive">{error}</p>
         </div>
       )}
@@ -78,7 +78,7 @@ function ResetPasswordForm() {
           minLength={8}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm"
+          className="field"
           placeholder="••••••••"
         />
       </div>
@@ -90,7 +90,7 @@ function ResetPasswordForm() {
           required
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
-          className="block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground placeholder:text-muted-foreground shadow-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:text-sm"
+          className="field"
           placeholder="••••••••"
         />
       </div>
@@ -106,10 +106,9 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <Card className="w-full max-w-md space-y-8 p-8">
+    <AuthShell>
         <div>
-          <h2 className="text-center text-3xl font-bold tracking-tight text-foreground">Set new password</h2>
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">Set new password</h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
             Choose a strong password with uppercase, lowercase, a number and a special character.
           </p>
@@ -117,7 +116,6 @@ export default function ResetPasswordPage() {
         <Suspense fallback={null}>
           <ResetPasswordForm />
         </Suspense>
-      </Card>
-    </div>
+      </AuthShell>
   )
 }

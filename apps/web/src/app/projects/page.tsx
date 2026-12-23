@@ -21,6 +21,7 @@ import { projectsApi, type Project } from '@/lib/api-client'
 import { formatDistanceToNow } from 'date-fns'
 import { triggerLoading } from '@/components/global-loading-spinner'
 import { useDebounce } from '@/hooks/use-debounce'
+import { EmptyScene } from '@/components/landing/brick-scene'
 
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([])
@@ -132,6 +133,7 @@ export default function ProjectsPage() {
           </div>
         ) : projects.length === 0 ? (
           <div className="well p-12">
+            <EmptyScene />
             <FolderOpen className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">
               {debouncedSearch || buildingType ? 'No projects match your filters' : 'No projects yet'}

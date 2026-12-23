@@ -42,6 +42,7 @@ import { Upload, Trash2, Pencil, FileText, Calendar, CheckCircle2, BarChart3, Ex
 import { formatDistanceToNow } from 'date-fns'
 import { LoadingSkeleton } from '@/components/loading-skeleton'
 import { triggerLoading } from '@/components/global-loading-spinner'
+import { EmptyScene } from '@/components/landing/brick-scene'
 
 const SEVERITY_CONFIG = [
   { key: 'critical' as const, label: 'Critical', color: 'bg-destructive' },
@@ -218,6 +219,7 @@ export default function ProjectDetailPage() {
           <TabsContent value="submissions" className="space-y-4">
             {submissions.length === 0 ? (
               <div className="well p-12">
+                <EmptyScene />
                 <h3 className="text-sm font-medium mb-1">No submissions yet</h3>
                 <p className="text-xs text-muted-foreground mb-4">Upload a CAD file to start generating compliance insights</p>
                 <Button size="sm" asChild onClick={() => triggerLoading()}>
@@ -263,6 +265,7 @@ export default function ProjectDetailPage() {
               </Card>
             ) : findingsSummary.total === 0 ? (
               <div className="well p-12">
+                <EmptyScene />
                 <BarChart3 className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
                 <p className="text-sm text-muted-foreground">No findings yet. Run an analysis first.</p>
               </div>

@@ -2,6 +2,8 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { BrickLoader } from '@/components/brick-loader'
+import { Tilt } from '@/components/landing/motion'
+import { EmptyScene } from '@/components/landing/brick-scene'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   FileText,
@@ -77,7 +79,7 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
     return (
       <div className="brick on-plate studs relative rounded-lg bg-card p-8 [--stud-color:var(--tan-deep)] [--stud-count:6] [--stud-inset:24px]">
         <div className="mx-auto max-w-sm text-center">
-          <BrickLoader className="mb-4" label="Nothing built yet" />
+          <EmptyScene />
           <h3 className="text-lg font-semibold mb-1">Get started with CADVisor</h3>
           <p className="text-sm text-muted-foreground mb-6">
             Create your first project and upload CAD files to begin compliance analysis.
@@ -173,9 +175,9 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
         {statCards.map((card) => {
           const Icon = card.icon
           return (
+            <Tilt key={card.title}>
             <Card
-              key={card.title}
-              className={`studs relative cursor-pointer brick-press [--stud-count:2] ${card.alert ? '[--lip-color:var(--destructive-lip)] [--stud-color:var(--destructive)]' : '[--stud-color:var(--tan-deep)]'}`}
+              className={`h-full studs relative cursor-pointer brick-press [--stud-count:2] ${card.alert ? '[--lip-color:var(--destructive-lip)] [--stud-color:var(--destructive)]' : '[--stud-color:var(--tan-deep)]'}`}
               onClick={() => router.push(card.link)}
             >
               <CardHeader className="flex flex-row items-center justify-between pb-1 space-y-0">
@@ -194,6 +196,7 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
                 </div>
               </CardContent>
             </Card>
+            </Tilt>
           )
         })}
       </div>

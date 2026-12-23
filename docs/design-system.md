@@ -63,3 +63,20 @@ those primitives inherits the system. `Button` gains a `plate` variant and
 - Do not add `shadow-*` to cards (it replaces the lip) and avoid raw palette
   utilities such as `bg-blue-500`; use the tokens above.
 - Dots and studs are round; everything else uses the small radius.
+
+## 3D bricks (`apps/web/src/app/brick3d.css`, `components/landing/*`)
+
+Real 3D, used on the landing page and in small doses inside the app. It is CSS
+transforms on plain elements: no canvas, no library.
+
+| Piece | What it is |
+| --- | --- |
+| `Stage`, `Piece` (`brick-scene.tsx`) | A camera plus an orange plate, and a cuboid made of three faces and studs. Footprints are in studs (30px), heights in px |
+| `HeroScene`, `FormatsScene` | The building that assembles itself, and the row of file-format bricks |
+| `Reveal`, `Tilt` (`motion.tsx`) | Entrance on scroll (`.l3d-rise` children, staggered by `--i`), and a piece that leans toward the pointer |
+| `MiniScene`, `EmptyScene`, `LoaderScene` | In the app: the small build beside every `PageHeader` title, the scene in empty states (`.well`), and `BrickLoader` |
+| `.l3d-slab`, `.l3d-rail` | Step slabs lying back in perspective, the moving stud rail |
+
+Never animate `opacity` (or add `filter`, `overflow`, `clip-path`) on anything
+between `.l3d-world` and a face: those properties flatten the 3D children. The
+drop-in uses `visibility` for that reason.

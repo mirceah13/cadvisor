@@ -13,6 +13,7 @@ import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
 import { Input } from '@/components/ui/input'
 import { formatDistanceToNow } from 'date-fns'
+import { EmptyScene } from '@/components/landing/brick-scene'
 
 interface KnowledgeSource {
   id: number
@@ -105,6 +106,7 @@ export default function KnowledgeBasePage() {
           </div>
         ) : filteredSources.length === 0 && searchQuery === '' ? (
           <div className="well p-12">
+            <EmptyScene />
             <BookOpen className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">No documents yet</h3>
             <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto">
@@ -119,6 +121,7 @@ export default function KnowledgeBasePage() {
           </div>
         ) : filteredSources.length === 0 ? (
           <div className="well p-12">
+            <EmptyScene />
             <Search className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
             <h3 className="text-sm font-medium mb-1">No results found</h3>
             <p className="text-sm text-muted-foreground">

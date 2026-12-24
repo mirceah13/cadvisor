@@ -1,0 +1,319 @@
+{
+  "id": "ro-fire-p118",
+  "title": "Fire safety, Romania",
+  "jurisdiction": "RO",
+  "regulation": "P 118-1/2025",
+  "version": "1.0.0",
+  "released": "2026-12-24",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-24",
+      "changes": [
+        "First rulebook. The eleven checks that were written into the fire analyzer are now rules RO-FIRE-001 to 040.",
+        "They are marked as house rules: none of them rests on a clause, and their old references to sections and tables of the regulation were removed.",
+        "A house rule can be a warning at most, so four findings that used to be critical are now warnings.",
+        "New rules based on clauses of P 118-1/2025, using the sizes read from the drawing and the declared building details: RO-FIRE-101, 102, 110, 111 and 112."
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "RO-FIRE-001",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "legend_missing",
+      "title": "Fire resistance legend missing",
+      "severity": "warning",
+      "confidence": 0.9,
+      "basis": "practice",
+      "description": "No fire resistance legend (\"Legenda rezistenta la foc\") and no fire resistance rating was found in any drawing.",
+      "recommendation": "Add a legend that lists the fire resistance classes used on the plan, with the colour of each.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-002",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "legend_ratings_only",
+      "title": "Fire resistance ratings found without a legend",
+      "severity": "info",
+      "confidence": 0.75,
+      "basis": "practice",
+      "description": "Fire resistance ratings appear in the drawing annotations ({ratings}), but no legend heading was found.",
+      "recommendation": "Check that a legend titled \"Legenda rezistenta la foc\" is visible on the plan.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-003",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "evacuation_distance_noted",
+      "title": "Evacuation distance annotated",
+      "severity": "info",
+      "confidence": 0.9,
+      "basis": "practice",
+      "description": "The drawing states an evacuation distance of {value} {unit}.",
+      "recommendation": "Check this length against the maximum travel distance the regulation allows for the building's use and fire stability level.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-004",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "legend_incomplete",
+      "title": "Fire resistance legend looks incomplete",
+      "severity": "warning",
+      "confidence": 0.75,
+      "basis": "practice",
+      "params": {
+        "min_classes": 2
+      },
+      "description": "The legend in {file} lists {count} fire resistance class(es); fewer than {min_classes} is unusual for a building plan.",
+      "recommendation": "Make sure the legend lists every fire resistance class used on the plan.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-005",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "legend_colours_unread",
+      "title": "Legend colours could not be read",
+      "severity": "info",
+      "confidence": 0.6,
+      "basis": "practice",
+      "description": "The colours of the fire resistance legend in {file} could not be read from the drawing.",
+      "recommendation": "Check by eye that each fire resistance class has its own colour on the plan.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-010",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "compartmentation_missing",
+      "title": "No fire compartmentation found",
+      "severity": "warning",
+      "confidence": 0.85,
+      "basis": "practice",
+      "params": {
+        "floors_over": 2,
+        "area_over_m2": 1000,
+        "fire_elements_over": 5
+      },
+      "description": "The building has {floors} floor(s) and {area} m², which normally calls for fire compartments, but no fire-rated separation was found in the drawings.",
+      "recommendation": "Show the fire compartment boundaries and their fire-rated walls on the plans.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-020",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "stairs_missing",
+      "title": "No stair found in the drawings",
+      "severity": "warning",
+      "confidence": 0.9,
+      "basis": "practice",
+      "params": {
+        "floors_over": 1,
+        "rooms_over": 3
+      },
+      "description": "The building has {floors} floor(s), but no stair is named or annotated in any drawing.",
+      "recommendation": "Show the escape stairs on the plans and label them.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-030",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "fire_resistance_low",
+      "title": "Highest fire resistance rating looks low",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "practice",
+      "params": {
+        "minutes_by_floors": [
+          [
+            10,
+            120
+          ],
+          [
+            5,
+            90
+          ],
+          [
+            3,
+            60
+          ],
+          [
+            2,
+            45
+          ],
+          [
+            1,
+            30
+          ]
+        ]
+      },
+      "description": "For a building with {floors} floor(s) we expect ratings of at least {required} minutes, and the highest rating found is {found} minutes. The expected value is a rule of thumb by number of floors, not a clause of the regulation.",
+      "recommendation": "Check the fire resistance of the structure against the building's required fire stability level.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-031",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "fire_resistance_mixed",
+      "title": "Some structural ratings are below the expected minimum",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "practice",
+      "params": {
+        "minutes_by_floors": [
+          [
+            10,
+            120
+          ],
+          [
+            5,
+            90
+          ],
+          [
+            3,
+            60
+          ],
+          [
+            2,
+            45
+          ],
+          [
+            1,
+            30
+          ]
+        ]
+      },
+      "description": "For a building with {floors} floor(s) we expect structural ratings of at least {required} minutes, and these are lower: {classes}. The expected value is a rule of thumb by number of floors, not a clause of the regulation.",
+      "recommendation": "Confirm that the elements marked {classes} carry no load, or are protected to the required rating.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-032",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "fire_resistance_summary",
+      "title": "Fire resistance ratings on the plan",
+      "severity": "info",
+      "confidence": 0.85,
+      "basis": "practice",
+      "description": "The drawing uses {count} fire resistance class(es): {classes}. The highest is {found} minutes.",
+      "recommendation": "Cross-check these ratings with the fire resistance schedule in the structural drawings.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-040",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "separation_to_verify",
+      "title": "Fire separation between zones to verify",
+      "severity": "info",
+      "confidence": 0.7,
+      "basis": "practice",
+      "description": "The building has {floors} floor(s){with_elements}; the fire rating of floor slabs and of openings through them cannot be read from a plan.",
+      "recommendation": "Check that floor slabs and the penetrations through them have the required fire rating.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-101",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "single_route_over_limit",
+      "title": "One escape route for {people} people on the floor",
+      "severity": "critical",
+      "confidence": 0.9,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.3.1. (2) b)",
+        "quote": "numărul simultan de utilizatori este mai mare de 10 și mai mic de 100 de utilizatori"
+      },
+      "params": {
+        "limit": 100
+      },
+      "description": "The submitter declares {people} people on the floor and {exits} exit from it. A single escape route is allowed only for fewer than {limit} people on a floor.",
+      "recommendation": "Provide a second, independent escape route from the floor, or reduce the number of people it holds.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-102",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "single_route_conditional",
+      "title": "A single escape route depends on the travel distance",
+      "severity": "info",
+      "confidence": 0.85,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.3.1. (2) b)",
+        "quote": "numărul simultan de utilizatori este mai mare de 10 și mai mic de 100 de utilizatori și lungimea de evacuare asigurată se înscrie în valoarea admisă pentru evacuarea într-o singură direcţie"
+      },
+      "params": {
+        "free_up_to": 10,
+        "limit": 100
+      },
+      "description": "The submitter declares {people} people on the floor and {exits} exit from it. With more than {free_up_to} and fewer than {limit} people, one escape route is allowed only if the travel distance fits the limit for evacuation in one direction.",
+      "recommendation": "Check the travel distance against the one-direction (dead-end corridor) limit for the building's use, fire risk and fire stability level.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-110",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "escape_door_narrow",
+      "title": "Escape door {tag} is narrower than one flow unit",
+      "severity": "critical",
+      "confidence": 0.9,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.11.1. (1) a)",
+        "quote": "80 cm pentru o unitate de trecere (flux) de evacuare"
+      },
+      "params": {
+        "min_width_m": 0.8
+      },
+      "description": "Door {tag} is on the escape route according to the submitter and is tagged {width} m wide on the plan. One evacuation flow unit needs a clear width of {minimum} m.",
+      "recommendation": "Widen door {tag} to give at least {minimum} m of clear width, or take it off the escape route.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-111",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "escape_door_low",
+      "title": "Escape door {tag} is lower than the minimum clear height",
+      "severity": "critical",
+      "confidence": 0.9,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.15.2.1. (1)",
+        "quote": "Înălţimea liberă a căilor de evacuare a utilizatorilor construcţiilor trebuie să fie de minimum 2,10 m"
+      },
+      "params": {
+        "min_height_m": 2.1
+      },
+      "description": "Door {tag} is on the escape route according to the submitter and is tagged {height} m high on the plan. Escape routes need a clear height of {minimum} m.",
+      "recommendation": "Raise the opening of door {tag} to at least {minimum} m clear, or take it off the escape route.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-112",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "escape_door_unknown",
+      "title": "Escape door {tag} was not found on the plan",
+      "severity": "info",
+      "confidence": 0.8,
+      "basis": "practice",
+      "description": "The submitter names door {tag} as part of the escape route, but no door with that tag was read from the drawings, so its size could not be checked.",
+      "recommendation": "Check the tag against the door schedule, or correct it in the building details.",
+      "status": "active"
+    }
+  ]
+}

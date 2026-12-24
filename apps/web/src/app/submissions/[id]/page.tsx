@@ -26,7 +26,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { FileDetailsTab } from '@/components/file-details-tab'
 import { AnalysisProgress } from '@/components/analysis-progress'
-import { AnalysisCoverage, FindingEvidence, checkLabel, type CheckCoverage } from '@/components/analysis-coverage'
+import { AnalysisCoverage, FindingEvidence, FindingRule, checkLabel, type CheckCoverage } from '@/components/analysis-coverage'
 import { Progress } from '@/components/ui/progress'
 import { PageHeader } from '@/components/page-header'
 import { BuildingDetails, type DeclaredDetails } from '@/components/building-details'
@@ -1461,6 +1461,7 @@ export default function SubmissionDetailPage() {
                               <p className="text-xs text-foreground/80">{finding.recommendation}</p>
                             </div>
                           )}
+                          <FindingRule metadata={finding.metadata} />
                           <FindingEvidence metadata={finding.metadata} />
                         </div>
                       </div>

@@ -16,6 +16,8 @@ from app.grounding.evidence import build_evidence, merge_excerpts, retrieval_que
 from app.grounding.findings import (
     clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
 )
+from app.rules.citations import lookup
+from app.rules.library import load_rulebooks
 from app.core.config import settings
 from app.services.fire_safety_analyzer import FireSafetyAnalyzer
 
@@ -40,6 +42,7 @@ def combine_coverage(rules: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, 
         "method": "rules_and_model",
         "files_read": rules.get("files_read"),
         "checks_performed": rules.get("checks_performed", []),
+        "rulebooks": rules.get("rulebooks", []),
         "rule_findings": rule_count,
         "model_findings": int(model.get("findings") or 0),
         "findings": rule_count + int(model.get("findings") or 0),
@@ -428,6 +431,31 @@ class AnalysisEngine:
         )
         return findings
 
+    def _verify_rule_citations(self, rule_findings: List[Dict[str, Any]], org_id: UUID) -> Dict[str, Dict[str, Any]]:
+        """
+        For each rule that reported and cites a clause, look its quote up in the
+        organization's knowledge base. Found: the finding shows the source it
+        was found in. Not found: the finding says so, and the reader knows the
+        clause could not be checked against their copy of the regulation.
+        """
+        quotes = {}
+        for finding in rule_findings:
+            rule = finding.get("rule") or {}
+            if rule.get("citation"):
+                quotes[rule["id"]] = rule["citation"]["quote"]
+        found = lookup(self.db, org_id, quotes.values())
+        return {rule_id: found[quote] for rule_id, quote in quotes.items()}
+
+    @staticmethod
+    def _rule_evidence(rule: Optional[Dict[str, Any]], citations: Dict[str, Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """The rule reference stored on a finding, with the outcome of the citation lookup."""
+        if not rule:
+            return None
+        rule = dict(rule)
+        if rule.get("citation"):
+            rule["citation"] = {**rule["citation"], **citations.get(rule["id"], {"verified": False})}
+        return rule
+
     def _drawing_files(self, submission_id: UUID) -> List[Dict[str, Any]]:
         """Parsed metadata of the submission's drawings, in the shape the analyzers take."""
         files = self.db.query(File).filter(File.submission_id == submission_id).all()
@@ -455,6 +483,7 @@ class AnalysisEngine:
         logger.info(f"Running specialized fire safety check for submission {submission_id}")
         
         cad_files_metadata = self._drawing_files(submission_id)
+        submission = self.db.query(Submission).filter(Submission.id == submission_id).first()
 
         if progress_callback:
             progress_callback(20)
@@ -520,7 +549,10 @@ class AnalysisEngine:
             submission_profile=profile,
             cad_files_metadata=cad_files_metadata,
             kb_context=all_context,
+            declared=submission.declared if submission else None,
         )
+        rule_findings = fire_analysis.get("findings", [])
+        citations = self._verify_rule_citations(rule_findings, org_id)
 
         if progress_callback:
             progress_callback(70)
@@ -541,6 +573,7 @@ class AnalysisEngine:
                     "location": finding_data.get("location"),
                     "recommendation": finding_data.get("recommendation"),
                     "references": finding_data.get("references", []),
+                    "rule": self._rule_evidence(finding_data.get("rule"), citations),
                     "fire_safety_analysis": {
                         "legend_analysis": fire_analysis.get("legend_analysis", []),
                         "checks_performed": fire_analysis.get("checks_performed", []),
@@ -585,6 +618,8 @@ class AnalysisEngine:
             "sources": sorted({(c.get("source") or {}).get("title") or "Unknown" for c in all_context}),
             "checks_performed": fire_analysis.get("checks_performed", []),
             "findings": len(findings),
+            "rulebooks": [book.summary() for book in load_rulebooks().values()
+                          if any(r.check == "fire_safety" for r in book.rules.values())],
         }
 
         logger.info(f"Fire safety check completed with {len(findings)} findings")

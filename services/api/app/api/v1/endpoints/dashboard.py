@@ -95,7 +95,7 @@ async def get_dashboard_stats(
     active_projects = db.query(func.count(func.distinct(Submission.project_id))).filter(
         and_(
             Submission.created_at >= thirty_days_ago,
-            Submission.project_id.in_(
+            Submission.is_deleted == False, Submission.project_id.in_(
                 db.query(Project.id).filter(Project.org_id == org_id, Project.is_deleted == False)
             )
         )
@@ -103,14 +103,14 @@ async def get_dashboard_stats(
     
     # Submission stats
     total_submissions = db.query(func.count(Submission.id)).filter(
-        Submission.project_id.in_(
+        Submission.is_deleted == False, Submission.project_id.in_(
             db.query(Project.id).filter(Project.org_id == org_id)
         )
     ).scalar() or 0
     
     pending_submissions = db.query(func.count(Submission.id)).filter(
         and_(
-            Submission.project_id.in_(
+            Submission.is_deleted == False, Submission.project_id.in_(
                 db.query(Project.id).filter(Project.org_id == org_id)
             ),
             Submission.status.in_(['draft', 'submitted', 'analyzing'])
@@ -119,7 +119,7 @@ async def get_dashboard_stats(
     
     analyzed_submissions = db.query(func.count(Submission.id)).filter(
         and_(
-            Submission.project_id.in_(
+            Submission.is_deleted == False, Submission.project_id.in_(
                 db.query(Project.id).filter(Project.org_id == org_id)
             ),
             Submission.status.in_(['reviewed', 'approved'])
@@ -131,7 +131,7 @@ async def get_dashboard_stats(
     
     if project_ids:
         submission_ids = [s.id for s in db.query(Submission.id).filter(
-            Submission.project_id.in_(project_ids)
+            Submission.is_deleted == False, Submission.project_id.in_(project_ids)
         ).all()]
         
         if submission_ids:
@@ -194,7 +194,7 @@ async def get_dashboard_stats(
     
     submissions_this_month = db.query(func.count(Submission.id)).filter(
         and_(
-            Submission.project_id.in_(
+            Submission.is_deleted == False, Submission.project_id.in_(
                 db.query(Project.id).filter(Project.org_id == org_id)
             ),
             Submission.created_at >= first_of_month
@@ -205,7 +205,7 @@ async def get_dashboard_stats(
         and_(
             AnalysisRun.submission_id.in_(
                 db.query(Submission.id).filter(
-                    Submission.project_id.in_(
+                    Submission.is_deleted == False, Submission.project_id.in_(
                         db.query(Project.id).filter(Project.org_id == org_id)
                     )
                 )
@@ -218,7 +218,7 @@ async def get_dashboard_stats(
     storage_bytes = db.query(func.sum(File.size_bytes)).filter(
         File.submission_id.in_(
             db.query(Submission.id).filter(
-                Submission.project_id.in_(
+                Submission.is_deleted == False, Submission.project_id.in_(
                     db.query(Project.id).filter(Project.org_id == org_id)
                 )
             )
@@ -276,7 +276,8 @@ async def get_recent_activity(
     recent_submissions = db.query(Submission, Project).join(
         Project, Submission.project_id == Project.id
     ).filter(
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).order_by(desc(Submission.created_at)).limit(limit).all()
     
     for submission, project in recent_submissions:
@@ -459,12 +460,12 @@ async def get_dashboard_trends(
 
     # Submissions
     sub_current = db.query(func.count(Submission.id)).filter(
-        Submission.project_id.in_(project_ids_q),
+        Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
         Submission.created_at >= period_start,
     ).scalar() or 0
 
     sub_previous = db.query(func.count(Submission.id)).filter(
-        Submission.project_id.in_(project_ids_q),
+        Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
         Submission.created_at >= prev_start,
         Submission.created_at < period_start,
     ).scalar() or 0
@@ -472,13 +473,13 @@ async def get_dashboard_trends(
     # Findings (via analysis runs in this period)
     submission_ids_current = [
         s.id for s in db.query(Submission.id).filter(
-            Submission.project_id.in_(project_ids_q),
+            Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
             Submission.created_at >= period_start,
         ).all()
     ]
     submission_ids_previous = [
         s.id for s in db.query(Submission.id).filter(
-            Submission.project_id.in_(project_ids_q),
+            Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
             Submission.created_at >= prev_start,
             Submission.created_at < period_start,
         ).all()
@@ -501,12 +502,12 @@ async def get_dashboard_trends(
 
     # Active projects (projects with at least one submission in the period)
     ap_current = db.query(func.count(func.distinct(Submission.project_id))).filter(
-        Submission.project_id.in_(project_ids_q),
+        Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
         Submission.created_at >= period_start,
     ).scalar() or 0
 
     ap_previous = db.query(func.count(func.distinct(Submission.project_id))).filter(
-        Submission.project_id.in_(project_ids_q),
+        Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
         Submission.created_at >= prev_start,
         Submission.created_at < period_start,
     ).scalar() or 0
@@ -549,7 +550,7 @@ async def get_submission_trend(
     project_ids_q = db.query(Project.id).filter(Project.org_id == org_id)
 
     rows = db.query(Submission.created_at).filter(
-        Submission.project_id.in_(project_ids_q),
+        Submission.is_deleted == False, Submission.project_id.in_(project_ids_q),
         Submission.created_at >= since,
     ).all()
 

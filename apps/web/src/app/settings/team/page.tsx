@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { format } from 'date-fns'
-import { MailPlus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
+import Link from 'next/link'
+import { History, MailPlus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -192,7 +193,20 @@ export default function TeamPage() {
     <>
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
-        <PageHeader title="Team" description="Who is in your organization and what they can do" />
+        <PageHeader
+          title="Team"
+          description="Who is in your organization and what they can do"
+          actions={
+            canManage && (
+              <Button variant="outline" asChild>
+                <Link href="/settings/activity">
+                  <History className="h-4 w-4" />
+                  Activity
+                </Link>
+              </Button>
+            )
+          }
+        />
 
         {loadError && (
           <div role="alert" className="notice border-destructive/40 bg-destructive/10 text-destructive">

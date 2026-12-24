@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import audit
 from app.core.database import get_db
 from app.core.org import get_current_org_id, get_finding_for_org
 from app.core.security import get_current_user
@@ -19,7 +20,7 @@ from app.models import (
     AnalysisRun, FeedbackAction, Finding, FindingFeedback, FindingSeverity,
     FindingStatus, Project, Submission, User,
 )
-from app.services.feedback import FeedbackService
+from app.services.feedback import ACTION_TO_STATUS, FeedbackService
 
 router = APIRouter()
 
@@ -83,6 +84,27 @@ def _feedback_response(fb: FindingFeedback, reviewer: Optional[User], finding: O
     )
 
 
+def _record_review(db: Session, org_id: UUID, user: User, findings, status=None, severity=None,
+                   notes=None, final_statement=None) -> None:
+    """
+    One audit record per finding, added before the change so it holds the old
+    values. It is saved by the same commit as the review, or not at all.
+    """
+    for finding in findings:
+        changed = audit.changes(
+            {"status": finding.status.value, "severity": finding.severity.value},
+            {"status": (status or finding.status).value, "severity": (severity or finding.severity).value},
+        )
+        details = {**audit.finding_details(finding), "changes": changed}
+        if notes:
+            details["comment"] = notes
+        if final_statement:
+            details["final_statement"] = final_statement
+        if changed or notes or final_statement:
+            audit.record(db, "finding.reviewed", org_id=org_id, user=user,
+                         resource=("finding", finding.id), details=details)
+
+
 @router.post("/feedback", dependencies=[Depends(require("finding:review"))], response_model=FeedbackResponse, status_code=201)
 def submit_feedback(
     feedback: FeedbackCreate,
@@ -95,6 +117,8 @@ def submit_feedback(
     accept -> accepted, reject -> rejected, modify -> modified, needs_info -> needs_info.
     """
     finding = get_finding_for_org(db, feedback.finding_id, org_id)
+    _record_review(db, org_id, current_user, [finding], status=ACTION_TO_STATUS[feedback.action],
+                   notes=feedback.notes, final_statement=feedback.final_statement)
     try:
         feedback_obj = FeedbackService(db).create_feedback(
             finding=finding,
@@ -148,6 +172,8 @@ def update_finding_status(
 ):
     """Set a finding's status; anything other than 'pending' is recorded as review feedback."""
     finding = get_finding_for_org(db, finding_id, org_id)
+    _record_review(db, org_id, current_user, [finding], status=update.status,
+                   notes=update.comment, final_statement=update.final_statement)
     try:
         FeedbackService(db).set_finding_status(
             finding, update.status, current_user.id,
@@ -183,11 +209,14 @@ def bulk_update_findings(
     ).join(Project).filter(
         Finding.id.in_(wanted),
         Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).all()
     if len(findings) != len(wanted):
         # Missing and other-organization findings look the same on purpose
         raise HTTPException(status_code=404, detail="One or more findings not found")
 
+    _record_review(db, org_id, current_user, findings, status=update.status,
+                   severity=update.severity, notes=update.comment)
     count = FeedbackService(db).bulk_update_findings(
         findings, current_user.id,
         status=update.status, severity=update.severity, notes=update.comment,

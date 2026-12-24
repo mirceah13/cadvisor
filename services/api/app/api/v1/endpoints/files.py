@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 import hashlib
 from datetime import datetime, timedelta, timezone
 
+from app.core import audit
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rbac import require, enforce_upload_limits
@@ -52,6 +53,14 @@ def _safe_filename(filename: Optional[str]) -> str:
     return name
 
 
+def _record_upload(db: Session, org_id: UUID, user: User, file_record) -> None:
+    """The upload in the audit trail, with the hash that identifies exactly this file."""
+    audit.record(db, "file.uploaded", org_id=org_id, user=user, resource=("file", file_record.id),
+                 details={"name": file_record.filename, "size_bytes": file_record.size_bytes,
+                          "sha256": file_record.sha256, "submission_id": file_record.submission_id})
+    db.commit()
+
+
 def _require_submission_in_org(db: Session, submission_id: Optional[UUID], org_id: UUID) -> None:
     """404 unless the submission belongs to a project of the caller's organization."""
     if submission_id is None:
@@ -59,7 +68,8 @@ def _require_submission_in_org(db: Session, submission_id: Optional[UUID], org_i
     from app.models import Submission, Project
     found = db.query(Submission.id).join(Project).filter(
         Submission.id == submission_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     if not found:
         raise HTTPException(
@@ -250,6 +260,7 @@ async def upload_file(
         uploaded_by=current_user.id,
         sha256=sha256_hash
     )
+    _record_upload(db, org_id, current_user, file_record)
     
     # Trigger background processing for CAD files
     if _is_cad_file(file.content_type, file.filename):
@@ -333,6 +344,7 @@ def complete_upload(
         uploaded_by=current_user.id,
         sha256=request.sha256
     )
+    _record_upload(db, org_id, current_user, file_record)
     
     # Trigger background processing for CAD files
     if _is_cad_file(request.mime_type, request.filename):
@@ -578,6 +590,8 @@ def delete_file(
     from datetime import datetime, timezone
     file.is_deleted = True
     file.deleted_at = datetime.now(timezone.utc)
+    audit.record(db, "file.deleted", org_id=org_id, user=current_user, resource=("file", file.id),
+                 details={"name": file.filename, "sha256": file.sha256, "submission_id": file.submission_id})
     db.commit()
     
     return None
@@ -627,7 +641,9 @@ def retry_file_processing(
     file.parsed_metadata.pop("error", None)
     from sqlalchemy.orm import attributes as sa_attributes
     sa_attributes.flag_modified(file, "parsed_metadata")
-    
+    audit.record(db, "file.reprocessed", org_id=org_id, user=current_user, resource=("file", file.id),
+                 details={"name": file.filename, "submission_id": file.submission_id})
+
     db.commit()
     
     # Queue processing task

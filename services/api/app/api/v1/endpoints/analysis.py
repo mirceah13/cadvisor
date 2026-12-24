@@ -10,6 +10,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from datetime import datetime
 
+from app.core import audit
+from app.grounding import run_record
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rbac import require
@@ -45,6 +47,11 @@ class AnalysisRunResponse(BaseModel):
     checks_completed: List[str] = []
     # Per check: whether it was assessed, how, against what, and what was left out
     coverage: Dict[str, Any] = {}
+    # What the run was given (files by hash, details, rule books, regulations) and who started it
+    inputs: Optional[Dict[str, Any]] = None
+    started_by: Optional[str] = None
+    # Why the run no longer describes the submission as it stands; empty when it still does
+    outdated: List[str] = []
     error_message: Optional[str] = None
     created_at: str
     
@@ -108,7 +115,8 @@ def start_analysis(
     from app.models import Project
     submission = db.query(Submission).join(Project).filter(
         Submission.id == request.submission_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not submission:
@@ -122,9 +130,14 @@ def start_analysis(
         task = run_compliance_analysis.delay(
             str(request.submission_id),
             ruleset_ids=[str(r) for r in request.ruleset_ids] if request.ruleset_ids else None,
-            check_types=request.check_types
+            check_types=request.check_types,
+            started_by=current_user.email,
         )
-        
+        audit.record(db, "analysis.started", org_id=org_id, user=current_user,
+                     resource=("submission", submission.id),
+                     details={"name": submission.name, "checks": request.check_types or "chosen from the drawings"})
+        db.commit()
+
         return StartAnalysisResponse(
             message="Analysis started successfully",
             submission_id=request.submission_id,
@@ -162,7 +175,8 @@ def get_analysis_runs(
     from app.models import Project
     submission = db.query(Submission).join(Project).filter(
         Submission.id == submission_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not submission:
@@ -174,6 +188,7 @@ def get_analysis_runs(
     # Get analysis runs
     engine = AnalysisEngine(db)
     runs = engine.get_analysis_runs(submission_id, limit)
+    now = engine.current_inputs(submission, org_id)
     
     return [
         AnalysisRunResponse(
@@ -187,6 +202,9 @@ def get_analysis_runs(
                 else []
             ),
             coverage=(run.config or {}).get("coverage") or {},
+            inputs=(run.config or {}).get("inputs"),
+            started_by=(run.config or {}).get("started_by"),
+            outdated=run_record.outdated((run.config or {}).get("inputs"), now) if run.status == "completed" else [],
             error_message=run.error_message,
             created_at=run.created_at.isoformat()
         )
@@ -221,7 +239,8 @@ def get_analysis_run_detail(
         Submission.project_id == Project.id
     ).filter(
         AnalysisRun.id == run_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not analysis_run:
@@ -237,6 +256,14 @@ def get_analysis_run_detail(
         findings_count=analysis_run.total_findings,
         checks_completed=analysis_run.config.get("checks_completed", []) if analysis_run.config else [],
         coverage=(analysis_run.config or {}).get("coverage") or {},
+        inputs=(analysis_run.config or {}).get("inputs"),
+        started_by=(analysis_run.config or {}).get("started_by"),
+        outdated=(
+            run_record.outdated(
+                (analysis_run.config or {}).get("inputs"),
+                AnalysisEngine(db).current_inputs(analysis_run.submission, org_id),
+            ) if analysis_run.status == "completed" else []
+        ),
         error_message=analysis_run.error_message,
         created_at=analysis_run.created_at.isoformat()
     )
@@ -281,7 +308,8 @@ def get_analysis_progress(
         Submission.project_id == Project.id
     ).filter(
         AnalysisRun.id == run_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not analysis_run:
@@ -333,7 +361,8 @@ def get_findings(
     from app.models import Project
     submission = db.query(Submission).join(Project).filter(
         Submission.id == submission_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not submission:
@@ -422,6 +451,7 @@ def update_finding(
     org_id = get_current_org_id(current_user, db)
     finding = get_finding_for_org(db, finding_id, org_id)
 
+    before = {"status": finding.status.value, "recommendation": (finding.evidence or {}).get("recommendation")}
     if request.status is not None:
         finding.status = request.status
 
@@ -430,6 +460,12 @@ def update_finding(
         # Assign a new dict so SQLAlchemy sees the JSONB column as changed.
         finding.evidence = {**(finding.evidence or {}), "recommendation": request.recommendation}
 
+    after = {"status": getattr(finding.status, "value", finding.status),
+             "recommendation": (finding.evidence or {}).get("recommendation")}
+    changed = audit.changes(before, after)
+    if changed:
+        audit.record(db, "finding.reviewed", org_id=org_id, user=current_user, resource=("finding", finding.id),
+                     details={**audit.finding_details(finding), "changes": changed})
     db.commit()
     db.refresh(finding)
 
@@ -465,8 +501,12 @@ def trigger_reanalysis(
     
     # Queue reanalysis
     try:
-        result = reanalyze_submission(str(submission_id))
-        
+        result = reanalyze_submission(str(submission_id), started_by=current_user.email)
+        audit.record(db, "analysis.started", org_id=org_id, user=current_user,
+                     resource=("submission", submission.id),
+                     details={"name": submission.name, "checks": "same as the last run", "again": True})
+        db.commit()
+
         return {
             "message": "Reanalysis queued successfully",
             "submission_id": str(submission_id),
@@ -510,7 +550,8 @@ def delete_analysis_run(
         Submission.project_id == Project.id
     ).filter(
         AnalysisRun.id == run_id,
-        Project.org_id == org_id
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not analysis_run:
@@ -519,6 +560,20 @@ def delete_analysis_run(
             detail="Analysis run not found"
         )
     
+    # The run and its findings go for good, so the trail keeps what they were
+    findings = db.query(Finding).filter(Finding.analysis_run_id == run_id).all()
+    audit.record(db, "analysis.run_deleted", org_id=org_id, user=current_user,
+                 resource=("analysis_run", analysis_run.id),
+                 details={
+                     "submission_id": analysis_run.submission_id,
+                     "submission": analysis_run.submission.name,
+                     "run_started": analysis_run.created_at.isoformat() if analysis_run.created_at else None,
+                     "findings": len(findings),
+                     "reviewed": sum(1 for f in findings if f.status != FindingStatus.PENDING),
+                     "by_severity": {s: sum(1 for f in findings if f.severity.value == s)
+                                     for s in sorted({f.severity.value for f in findings})},
+                 })
+
     # Delete findings first (cascade should handle this, but being explicit)
     db.query(Finding).filter(Finding.analysis_run_id == run_id).delete()
     

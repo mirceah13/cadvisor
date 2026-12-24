@@ -14,6 +14,8 @@ from app.services.llm import LLMService
 from app.services.submission_profile import SubmissionProfileGenerator
 from app.grounding.evidence import build_evidence, merge_excerpts, retrieval_queries, select_for_check
 from app.grounding.model_plan import add_usage
+from app.grounding import run_record
+from app.core import audit
 from app.grounding.findings import (
     clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
 )
@@ -66,7 +68,8 @@ class AnalysisEngine:
         self,
         submission_id: UUID,
         ruleset_ids: Optional[List[UUID]] = None,
-        check_types: Optional[List[str]] = None
+        check_types: Optional[List[str]] = None,
+        started_by: Optional[str] = None,
     ) -> AnalysisRun:
         """
         Analyze submission for compliance
@@ -116,7 +119,13 @@ class AnalysisEngine:
                 }
             )
             self.db.add(analysis_run)
-        
+
+        # Exactly what this run is given, so its result can be explained and recognised as out of date
+        analysis_run.config = {
+            **(analysis_run.config or {}),
+            "inputs": self.current_inputs(submission, project.org_id),
+            "started_by": started_by,
+        }
         self.db.commit()
         self.db.refresh(analysis_run)
         
@@ -144,7 +153,9 @@ class AnalysisEngine:
                 "total_checks": total_checks,
                 "checks_completed": [],
                 "progress": 0,
-                "current_step": None
+                "current_step": None,
+                "inputs": (analysis_run.config or {}).get("inputs"),
+                "started_by": started_by,
             }
             self.db.commit()
             self.db.refresh(analysis_run)
@@ -211,7 +222,17 @@ class AnalysisEngine:
             analysis_run.config = config
             analysis_run.total_findings = len(all_findings)
             analysis_run.status = "completed"
-            
+            audit.record(self.db, "analysis.completed", org_id=project.org_id, actor_email=started_by,
+                         resource=("analysis_run", analysis_run.id),
+                         details={
+                             "submission": submission.name, "submission_id": submission.id,
+                             "findings": len(all_findings),
+                             "checks": {name: c.get("status") for name, c in (config.get("coverage") or {}).items()},
+                             "files": [f["name"] for f in config.get("inputs", {}).get("files", [])],
+                             "rulebooks": config.get("inputs", {}).get("rulebooks", []),
+                             "cost_usd": (used or {}).get("cost_usd"),
+                         })
+
             self.db.commit()
             self.db.refresh(analysis_run)
             
@@ -224,10 +245,38 @@ class AnalysisEngine:
             
             analysis_run.status = "failed"
             analysis_run.error_message = str(e)
+            audit.record(self.db, "analysis.failed", org_id=project.org_id, actor_email=started_by,
+                         resource=("analysis_run", analysis_run.id),
+                         details={"submission": submission.name, "submission_id": submission.id,
+                                  "error": str(e)[:500]})
             self.db.commit()
             
             raise
     
+    def current_inputs(self, submission: Submission, org_id: UUID) -> Dict[str, Any]:
+        """What an analysis of this submission would be given right now (see app.grounding.run_record)."""
+        from sqlalchemy import func
+        from app.grounding.findings import SYSTEM_PROMPT
+        from app.models import KBChunk, KnowledgeSource
+
+        files = self.db.query(File).filter(
+            File.submission_id == submission.id,
+            File.is_deleted == False,  # noqa: E712
+        ).all()
+        regulations = self.db.query(
+            KnowledgeSource.id, KnowledgeSource.title, func.count(KBChunk.id)
+        ).outerjoin(KBChunk, KBChunk.knowledge_source_id == KnowledgeSource.id).filter(
+            KnowledgeSource.org_id == org_id,
+            KnowledgeSource.is_deleted == False,  # noqa: E712
+        ).group_by(KnowledgeSource.id, KnowledgeSource.title).all()
+        return run_record.inputs(
+            files=[{"id": f.id, "name": f.filename, "sha256": f.sha256, "size_bytes": f.size_bytes} for f in files],
+            declared=submission.declared,
+            rulebooks=[book.summary() for book in load_rulebooks().values()],
+            regulations=[{"id": rid, "title": title, "excerpts": count} for rid, title, count in regulations],
+            prompt=SYSTEM_PROMPT,
+        )
+
     def _update_check_progress(
         self,
         analysis_run: AnalysisRun,

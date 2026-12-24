@@ -9,6 +9,7 @@ from typing import List, Optional
 from uuid import UUID
 import logging
 
+from app.core import audit
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models import User, Organization, OrgMember, UserRole, OrgMemberStatus
@@ -322,6 +323,9 @@ def update_member(
     if update.role is None and update.status is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide a role and/or a status")
 
+    person = db.query(User).filter(User.id == target.user_id).first()
+    who = {"member": person.email if person else target.invited_email}
+
     if update.role is not None and update.role != target.role:
         if not _may_grant(actor, update.role):
             raise HTTPException(
@@ -329,6 +333,9 @@ def update_member(
                 detail=f"A {actor.role.value} cannot make someone {update.role.value}",
             )
         _ensure_another_owner(db, target)
+        audit.record(db, "member.role_changed", org_id=actor.org_id, user=current_user,
+                     resource=("member", target.id),
+                     details={**who, "changes": {"role": {"from": target.role.value, "to": update.role.value}}})
         target.role = update.role
 
     if update.status is not None and update.status != target.status:
@@ -336,6 +343,8 @@ def update_member(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Status must be active or suspended")
         if update.status == OrgMemberStatus.SUSPENDED:
             _ensure_another_owner(db, target)
+        audit.record(db, "member.suspended" if update.status == OrgMemberStatus.SUSPENDED else "member.restored",
+                     org_id=actor.org_id, user=current_user, resource=("member", target.id), details=who)
         target.status = update.status
 
     db.commit()
@@ -355,6 +364,9 @@ def remove_member(
     actor = _acting_member(current_user, db, "org:remove_member")
     target = _target_member(db, actor, member_id)
     _ensure_another_owner(db, target)
+    person = db.query(User).filter(User.id == target.user_id).first()
+    audit.record(db, "member.removed", org_id=actor.org_id, user=current_user, resource=("member", target.id),
+                 details={"member": person.email if person else target.invited_email, "role": target.role.value})
     db.delete(target)
     db.commit()
     logger.info(f"Member {member_id} removed from org {actor.org_id} by {current_user.email}")
@@ -401,6 +413,9 @@ def invite_member(
     invitation.role = body.role
     invitation.invite_token = _hash_token(token)
     invitation.invite_expires_at = datetime.now(timezone.utc) + timedelta(days=INVITE_VALID_DAYS)
+    db.flush()
+    audit.record(db, "member.invited", org_id=actor.org_id, user=current_user, resource=("member", invitation.id),
+                 details={"member": email, "role": body.role.value})
     db.commit()
     db.refresh(invitation)
 
@@ -444,6 +459,9 @@ def revoke_invitation(
     ).first()
     if not invitation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invitation not found")
+    audit.record(db, "member.invitation_cancelled", org_id=actor.org_id, user=current_user,
+                 resource=("member", invitation.id),
+                 details={"member": invitation.invited_email, "role": invitation.role.value})
     db.delete(invitation)
     db.commit()
 
@@ -513,6 +531,8 @@ def accept_invitation(request: Request, body: InvitationAccept, db: Session = De
     invitation.status = OrgMemberStatus.ACTIVE
     invitation.invite_token = None
     invitation.invite_expires_at = None
+    audit.record(db, "member.joined", org_id=invitation.org_id, user=user, resource=("member", invitation.id),
+                 details={"member": user.email, "role": invitation.role.value, "account_created": created})
     db.commit()
 
     organization = db.query(Organization).filter(Organization.id == invitation.org_id).first()

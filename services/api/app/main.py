@@ -79,6 +79,32 @@ if not settings.DEBUG:
     )
 
 
+class AuditRequestInfo:
+    """
+    Where each request came from, for the audit trail (app.core.audit).
+
+    Plain ASGI on purpose: a value set inside an @app.middleware("http") function
+    does not reach the endpoint, which runs in another task.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            from app.core.audit import request_info
+            headers = dict(scope.get("headers") or [])
+            client = scope.get("client")
+            request_info.set({
+                "ip": client[0] if client else None,
+                "user_agent": headers.get(b"user-agent", b"").decode("latin-1")[:500],
+            })
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(AuditRequestInfo)
+
+
 # Request ID and timing middleware
 @app.middleware("http")
 async def add_request_id_and_timing(request: Request, call_next):
@@ -86,7 +112,7 @@ async def add_request_id_and_timing(request: Request, call_next):
     request.state.request_id = request_id
     
     start_time = time.time()
-    
+
     # Log request
     logger.info(f"[{request_id}] {request.method} {request.url.path}")
     

@@ -33,6 +33,7 @@ _REVIEWER = _CONTRIBUTOR | {
 _ADMIN = _REVIEWER | {
     "org:update",
     "org:invite",
+    "org:audit",           # read the audit trail of the whole organization
     "project:delete",
     "submission:delete",   # includes deleting analysis runs
     "kb:create",

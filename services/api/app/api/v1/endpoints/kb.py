@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 import logging
 
+from app.core import audit
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rbac import require
@@ -171,7 +172,10 @@ def create_knowledge_source(
         url=request.url,
         metadata=metadata
     )
-    
+    audit.record(db, "regulation.added", org_id=org_id, user=current_user, resource=("regulation", source.id),
+                 details={"title": source.title, "category": source.category, "kind": source.source_type})
+    db.commit()
+
     # Trigger ingestion task
     try:
         task = ingest_knowledge_source.delay(str(source.id))
@@ -338,6 +342,12 @@ def delete_knowledge_source(
     org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
+    source = kb_service.get_source(source_id, org_id)
+    if source:
+        # Findings quote this text; the trail keeps that it existed and who removed it
+        audit.record(db, "regulation.deleted", org_id=org_id, user=current_user, resource=("regulation", source.id),
+                     details={"title": source.title, "category": source.category,
+                              "excerpts": db.query(KBChunk).filter(KBChunk.knowledge_source_id == source.id).count()})
     success = kb_service.delete_source(source_id, org_id)
     
     if not success:
@@ -442,6 +452,8 @@ def reingest_source(
     source.meta_data.pop("chunks_count", None)
     source.meta_data.pop("images_count", None)
     source.meta_data.pop("error", None)
+    audit.record(db, "regulation.reingested", org_id=org_id, user=current_user, resource=("regulation", source.id),
+                 details={"title": source.title, "excerpts_replaced": chunks_deleted})
     db.commit()
     
     # Trigger ingestion

@@ -8,6 +8,7 @@ from typing import List, Optional
 from uuid import UUID
 from datetime import datetime
 
+from app.core import audit
 from app.core.database import get_db
 from app.models import Project, Submission, User, OrgMember, Finding, AnalysisRun
 from app.core.security import get_current_user
@@ -174,6 +175,9 @@ async def create_project(
         created_by=current_user.id,
     )
     db.add(project)
+    db.flush()
+    audit.record(db, "project.created", org_id=org_id, user=current_user,
+                 resource=("project", project.id), details={"name": project.name})
     db.commit()
     db.refresh(project)
     return project
@@ -219,6 +223,10 @@ async def update_project(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
+    def state():
+        return {"name": project.name, "description": project.description, "type": project.building_type}
+
+    before = state()
     if project_data.name is not None:
         project.name = project_data.name
     if project_data.description is not None:
@@ -226,6 +234,10 @@ async def update_project(
     if project_data.type is not None:
         project.building_type = project_data.type  # fixed: was project.type
 
+    changed = audit.changes(before, state())
+    if changed:
+        audit.record(db, "project.updated", org_id=org_id, user=current_user,
+                     resource=("project", project.id), details={"name": project.name, "changes": changed})
     db.commit()
     db.refresh(project)
     return _build_project_dict(project, db)
@@ -251,6 +263,8 @@ async def delete_project(
 
     project.is_deleted = True
     project.deleted_at = datetime.utcnow()
+    audit.record(db, "project.deleted", org_id=org_id, user=current_user,
+                 resource=("project", project.id), details={"name": project.name})
     db.commit()
     return None
 

@@ -118,7 +118,8 @@ def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]
         if room.get("floor_covering"):
             parts.append(f"floor finish: {clean_cad_text(room['floor_covering'])}")
         facts.append(_fact("room", ", ".join(parts), file_name, room.get("layer"),
-                           value=room.get("height_m"), unit="m" if room.get("height_m") is not None else None))
+                           value=room.get("height_m"), unit="m" if room.get("height_m") is not None else None,
+                           marks=[{"text": room["name"]}]))
 
     facts.extend(_measure_facts(file_name, data.get("measures")))
 
@@ -163,6 +164,7 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         facts.append(_fact(
             "door", f"Door{tag}: width {door['width_m']:.2f} m as tagged on the plan{height}{_times(door.get('count'))}",
             file_name, "door tags", value=door["width_m"], unit="m", measure="door_width",
+            marks=[{"door": door["tag"]}] if door.get("tag") else None,
         ))
 
     for stair in measures.get("stairs") or []:
@@ -171,11 +173,13 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         facts.append(_fact(
             "stairs", f"Stair flight width {stair['flight_width_m']:.2f} m, measured from the treads drawn on the plan",
             file_name, "stair geometry", value=stair["flight_width_m"], unit="m", measure="stair_flight_width",
+            marks=[{"stairs": True}],
         ))
         if stair.get("tread_depth_m"):
             facts.append(_fact(
                 "stairs", f"Stair tread depth {stair['tread_depth_m'] * 100:.0f} cm, measured from the treads drawn on the plan",
                 file_name, "stair geometry", value=stair["tread_depth_m"], unit="m", measure="stair_tread_depth",
+                marks=[{"stairs": True}],
             ))
 
     for window in measures.get("windows") or []:
@@ -186,7 +190,7 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         sill = f", sill height {window['sill_m']:.2f} m" if window.get("sill_m") is not None else ""
         facts.append(_fact(
             "dimension", f"Window{tag}: tagged {sizes[0]:.2f} x {sizes[1]:.2f}{sill}{_times(window.get('count'))}",
-            file_name, "window tags",
+            file_name, "window tags", marks=[{"window": window["tag"]}] if window.get("tag") else None,
         ))
 
     for row in measures.get("building_data") or []:

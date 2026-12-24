@@ -561,11 +561,20 @@ class FireSafetyAnalyzer:
 
         return legend_findings
     
-    def _emit(self, findings: List[Dict[str, Any]], rule_id: str, location: Optional[str] = None, **values: Any) -> None:
-        """Report through a rule of the library; a rule that is retired reports nothing."""
+    def _emit(self, findings: List[Dict[str, Any]], rule_id: str, location: Optional[str] = None,
+              marks: Optional[List[Dict[str, Any]]] = None, **values: Any) -> None:
+        """
+        Report through a rule of the library; a rule that is retired reports nothing.
+
+        marks say what on the plan the finding is about (app.grounding.dxf_view.place),
+        so it can be pinned on the drawing.
+        """
         rule = self.rules.get(rule_id)
         if rule is not None:
-            findings.append(rule.finding(location=location, **values))
+            finding = rule.finding(location=location, **values)
+            if marks:
+                finding["marks"] = [m for m in marks if any(m.values())]
+            findings.append(finding)
 
     def _params(self, rule_id: str) -> Dict[str, Any]:
         rule = self.rules.get(rule_id)
@@ -680,7 +689,8 @@ class FireSafetyAnalyzer:
                                              "source": "pre_extracted"})
 
                 for ev in (legend.get("evacuation") or []):
-                    self._emit(findings, "RO-FIRE-003", file_name, value=ev.get("value"), unit=ev.get("unit"))
+                    self._emit(findings, "RO-FIRE-003", file_name, value=ev.get("value"), unit=ev.get("unit"),
+                               marks=[{"text": ev.get("text")}])
 
                 if len(elements) < min_classes:
                     self._emit(findings, "RO-FIRE-004", file_name, file=file_name,
@@ -714,17 +724,20 @@ class FireSafetyAnalyzer:
 
             if low_required is not None and max_resistance < low_required:
                 self._emit(findings, "RO-FIRE-030", file_name, floors=floors,
-                           required=low_required, found=max_resistance)
+                           required=low_required, found=max_resistance,
+                           marks=[{"text": e["class"], "contains": True} for e in elements if e.get("class")])
                 continue
 
             if mixed_required is not None:
                 under_rated = sorted({e["class"] for e in structural_elements if e.get("minutes", 0) < mixed_required})
                 if under_rated:
                     self._emit(findings, "RO-FIRE-031", file_name, floors=floors,
-                               required=mixed_required, classes=", ".join(under_rated))
+                               required=mixed_required, classes=", ".join(under_rated),
+                               marks=[{"text": c, "contains": True} for c in under_rated])
 
             self._emit(findings, "RO-FIRE-032", file_name, count=len(elements),
-                       classes=", ".join(sorted({e["class"] for e in elements})), found=max_resistance)
+                       classes=", ".join(sorted({e["class"] for e in elements})), found=max_resistance,
+                       marks=[{"text": c, "contains": True} for c in sorted({e["class"] for e in elements})])
 
         return findings
 
@@ -785,10 +798,10 @@ class FireSafetyAnalyzer:
                 width, height = door.get("width_m"), door.get("height_m")
                 if min_width and width is not None and width < min_width - 1e-9:
                     self._emit(findings, "RO-FIRE-110", door["file"], tag=door["tag"],
-                               width=f"{width:.2f}", minimum=f"{min_width:.2f}")
+                               width=f"{width:.2f}", minimum=f"{min_width:.2f}", marks=[{"door": door["tag"]}])
                 if min_height and height is not None and height < min_height - 1e-9:
                     self._emit(findings, "RO-FIRE-111", door["file"], tag=door["tag"],
-                               height=f"{height:.2f}", minimum=f"{min_height:.2f}")
+                               height=f"{height:.2f}", minimum=f"{min_height:.2f}", marks=[{"door": door["tag"]}])
         return findings
 
     def _detect_compartmentation(self, cad_files: List[Dict[str, Any]]) -> bool:

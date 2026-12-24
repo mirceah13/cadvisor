@@ -450,7 +450,8 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
                 "similarity": round(regulation["similarity"], 3),
             },
             "facts": [
-                {"id": f["id"], "text": f["text"], "file": f["file"], "layer": f.get("layer"), "kind": f["kind"]}
+                {"id": f["id"], "text": f["text"], "file": f["file"], "layer": f.get("layer"), "kind": f["kind"],
+                 **({"marks": f["marks"]} if f.get("marks") else {})}
                 for f in cited_facts
             ],
         })

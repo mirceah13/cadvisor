@@ -4,6 +4,7 @@ Supports IFC, DXF, DWG (via conversion), and generates SubmissionProfile
 """
 
 import logging
+import os
 from typing import Dict, Any, Optional
 from pathlib import Path
 import json
@@ -1233,12 +1234,15 @@ class DXFParser:
                 logger.info(f"DWG file detected, processing: {file_path}")
                 # Process DWG directly using APS
                 result = self._process_dwg_file(file_path)
-                
+
+                # Geometry is read from a DXF made by the local converter, when installed.
+                result = self._with_local_dwg_reading(file_path, result)
+
                 if not result:
                     return {
                         "error": "DWG processing failed",
                         "processing_status": "failed",
-                        "message": "Could not process DWG file. APS is required for DWG parsing — ensure APS_CLIENT_ID and APS_CLIENT_SECRET are configured.",
+                        "message": "Could not process DWG file. It needs the Autodesk service (APS_CLIENT_ID and APS_CLIENT_SECRET) or the local DWG converter (dwg2dxf).",
                         "source_format": "dwg"
                     }
                 
@@ -1254,6 +1258,32 @@ class DXFParser:
                 "processing_status": "failed"
             }
     
+    def _with_local_dwg_reading(self, dwg_path: str, result: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """
+        Add what only geometry gives (door, window and stair sizes) to a DWG
+        parsed by the Autodesk service. When that service gave nothing, parse
+        the converted drawing instead, so a DWG works without it.
+        """
+        from app.grounding import dwg_convert
+
+        converted = dwg_convert.to_dxf(dwg_path)
+        if converted is None:
+            return result
+        try:
+            if not result:
+                parsed = self._parse_dxf_file(converted, source_format="dwg")
+                return parsed if parsed and not parsed.get("error") else result
+            if not result.get("measures"):
+                from app.grounding.dxf_measures import read_measures
+                result["measures"] = read_measures(dwg_convert.read_dxf(converted))
+            return result
+        except Exception as e:
+            logger.warning(f"Could not read the converted DWG: {e}")
+            return result
+        finally:
+            if os.path.exists(converted):
+                os.unlink(converted)
+
     def _parse_dxf_file(self, file_path: str, source_format: str = "dxf") -> Dict[str, Any]:
         """
         Parse DXF file with ezdxf and extract metadata.

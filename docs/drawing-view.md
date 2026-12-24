@@ -35,8 +35,8 @@ something missing (no stair found) has no place, and the page says so.
 
 ## Limits
 
-- Only DXF can be drawn. A DWG is shown through a DXF of the same name in the
-  submission; a submission with DWG files alone shows no drawing.
+- A DWG is drawn only where the converter is installed (see below). Without
+  it, a submission with DWG files alone shows a note instead of the plan.
 - Runs made before this change have no marks on rule findings and on door,
   stair and room facts; their annotation-based findings are still placed.
   Run the analysis again to place the rest.
@@ -47,3 +47,23 @@ something missing (no stair found) has no place, and the page says so.
 - The view is built on first use (about 3 seconds for a plan of 8 MB) and
   kept as `<file key>.view-v1.svg.gz` and `.json`. Raise `VIEW_VERSION` when
   the drawing or the index changes, so views are rebuilt.
+
+## DWG files
+
+Everything that reads geometry works on DXF. A DWG is converted with
+LibreDWG's `dwg2dxf` (`app/grounding/dwg_convert.py`), which the API image
+builds from the official release and checks against its published SHA-256.
+LibreDWG is GPL version 3; it runs as a separate program and is not linked
+into the application.
+
+- **Drawing view:** a DWG is converted when its view is first built. A
+  drawing uploaded in both formats is drawn from its DXF.
+- **Sizes:** when a DWG is parsed, door, window and stair sizes are read from
+  the converted drawing and stored as `measures`, as for a DXF.
+- **Without the Autodesk service:** if it returns nothing, the DWG is parsed
+  from the converted drawing instead of failing.
+- **Without the converter** (`dwg2dxf` not on the path): nothing changes from
+  before; the viewer says the converter is not installed.
+
+A DWG parsed before the converter was installed has no `measures`; use
+"Retry" on the file to parse it again.

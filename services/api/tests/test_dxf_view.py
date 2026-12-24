@@ -125,3 +125,17 @@ def test_the_plan_is_drawn_as_svg():
     assert built["svg"].lstrip().startswith("<?xml") and "<svg" in built["svg"]
     assert 1.8 < built["aspect"] < 2.2
     assert built["index"]["doors"][0]["tag"] == "Ui4"
+
+
+def test_a_drawing_in_both_formats_is_drawn_from_its_dxf(monkeypatch):
+    drawing_view = pytest.importorskip("app.services.drawing_view")
+    from types import SimpleNamespace as F
+
+    files = [F(filename="A.05 PLAN.dwg"), F(filename="A.05 PLAN.dxf"), F(filename="A.06 SECTION.dwg"), F(filename="notes.pdf")]
+
+    monkeypatch.setattr(drawing_view.dwg_convert, "available", lambda: True)
+    assert [f.filename for f in drawing_view.pick_drawings(files)] == ["A.05 PLAN.dxf", "A.06 SECTION.dwg"]
+
+    # Without the converter a DWG cannot be drawn.
+    monkeypatch.setattr(drawing_view.dwg_convert, "available", lambda: False)
+    assert [f.filename for f in drawing_view.pick_drawings(files)] == ["A.05 PLAN.dxf"]

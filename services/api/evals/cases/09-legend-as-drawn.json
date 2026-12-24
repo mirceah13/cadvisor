@@ -1,0 +1,23 @@
+{
+  "id": "legend-as-drawn",
+  "title": "A legend typed the way a CAD program stores it",
+  "about": "Legend rows keep their tab stops (^I) and formatting codes, as in a real export. The ratings are REI 30 and EI 15, both too low for two floors; EI 15 is not EI 150 and REI 30 is still found after the tabs.",
+  "building": {"floors": 2, "area": 300, "room_count": 4},
+  "drawings": [
+    {
+      "name": "plan-etaj.dxf",
+      "texts": [
+        "{\\fArial|b0|i0|c0|p34;LEGENDA REZISTENTA LA FOC}",
+        "{\\fArial|b0|i0|c0|p34;planseu rezistent la foc^I^I^I^IREI 30 }",
+        "{\\fArial|b0|i0|c0|p34;elemente neportante; pereti^I^I^IEI 15}",
+        "Casa scarii",
+        "Birou"
+      ],
+      "doors": [{"tag": "U1", "width": 0.9, "height": 2.1, "count": 4}],
+      "stairs": [{"width": 1.2, "tread": 0.3}]
+    }
+  ],
+  "expect": {
+    "rules": ["RO-FIRE-005", "RO-FIRE-030", "RO-FIRE-040"]
+  }
+}

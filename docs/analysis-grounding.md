@@ -123,7 +123,9 @@ specially.
 
 ## The model
 
-`LLM_PROVIDER` chooses it:
+`LLM_PROVIDER` chooses it. Single checks can run on another model or effort
+with `MODEL_PLAN`, and every model check records its tokens and cost: see
+[model-strategy.md](model-strategy.md).
 
 | value | what runs | what leaves the server |
 |---|---|---|

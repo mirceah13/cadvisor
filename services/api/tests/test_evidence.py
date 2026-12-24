@@ -199,3 +199,18 @@ def test_sizing_searches_come_on_top_of_the_usual_ones_and_only_where_they_apply
     assert sizing_queries("electrical_code", facts) == []
     # a declared building use alone gives nothing to size
     assert sizing_queries("fire_safety", [_f("building", "Declared: building use: offices", source="declared")]) == []
+
+
+def test_the_building_use_adds_a_search_for_its_own_chapter():
+    from app.grounding.evidence import building_use, declared_facts, retrieval_queries, use_queries
+
+    declared = declared_facts({"building_use": "școală gimnazială", "occupants_floor": 60})
+    assert building_use(declared) == "școală gimnazială"
+    table = [{"id": "E1", "kind": "building", "text": "Destinatia: Invatamant - scoala", "file": "plan.dxf"}]
+    assert building_use(table) == "Invatamant - scoala"
+    assert building_use([{"id": "E1", "kind": "building", "text": "Risc de incendiu: mic", "file": "plan.dxf"}]) is None
+
+    queries = use_queries("fire_safety", declared)
+    assert len(queries) == 1 and "școală gimnazială" in queries[0] and "rampelor" in queries[0]
+    assert use_queries("electrical_code", declared) == [] and use_queries("fire_safety", []) == []
+    assert retrieval_queries("fire_safety", declared)[-1] == queries[0]

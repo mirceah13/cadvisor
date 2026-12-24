@@ -1,0 +1,62 @@
+{
+  "id": "sound-small-office",
+  "title": "A sound single-storey office",
+  "about": "Nothing here breaks a rule: a complete legend with its layers, wide doors, two exits for 20 people. The rules report only the list of ratings. From the model, a critical finding on this plan is a false alarm and an info finding is a note that something is fine; neither belongs in a report.",
+  "building": {
+    "floors": 1,
+    "area": 240,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Birou 1",
+        "Birou 2",
+        "Hol"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 1.0,
+          "height": 2.1,
+          "count": 3
+        }
+      ],
+      "windows": [
+        {
+          "tag": "F1",
+          "width": 1.2,
+          "height": 1.5,
+          "sill": 0.9,
+          "count": 4
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 20,
+    "exits_floor": 2,
+    "escape_doors": "U1"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032"
+    ],
+    "model": {
+      "max_critical": 0,
+      "max_info": 0
+    }
+  }
+}

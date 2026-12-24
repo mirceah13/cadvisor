@@ -112,9 +112,15 @@ SYSTEM_PROMPT = (
     "3. If the facts do not let you judge a requirement, do not guess: add it to not_assessed with the reason. "
     "Information that is missing from the drawings is never a finding; it belongs in not_assessed.\n"
     "4. Never use regulations, standards or numbers that are not in the excerpts.\n"
-    "5. severity: critical = a stated requirement is clearly not met; warning = probably not met or "
-    "borderline; info = met, or worth noting.\n"
-    "6. Write title, description and recommendation in English, briefly. Returning no findings is a valid answer.\n"
+    "5. Report problems only. A requirement that the facts show is met is not a finding: leave it out. "
+    "Do not report that something complies, matches, is sufficient or stays under a threshold.\n"
+    "6. severity: critical = a stated requirement is clearly not met; warning = probably not met, or "
+    "borderline and a person must confirm it; info = not a breach, but something the reviewer has to act on. "
+    "When a number in a fact is plainly below a quoted minimum or above a quoted maximum, the requirement is "
+    "clearly not met: say so without 'may' or 'possibly'. A size drawn or tagged on the plan is the most the "
+    "clear size can be, so a drawn size under a minimum clear size is a breach.\n"
+    "Write title, description and recommendation in English, briefly. Returning no findings is a valid answer, "
+    "and the right one when nothing is wrong.\n"
     "7. A finding needs a fact and a requirement that are about the same thing. A fire rating on a wall "
     "says nothing about a travel distance.\n"
     "8. A fact that starts with 'Declared:' was stated by the person who submitted the drawings, not read "
@@ -413,10 +419,11 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
 
         # Where the numbers can be compared in code, do it, and overrule the model if it got them wrong
         numbers = numeric_check([f["text"] for f in cited_facts], quote)
-        if numbers and numbers["result"] == "meets" and severity != "info":
+        if numbers and numbers["result"] == "meets":
+            # Also when the model called it "info": a requirement that is met is not a finding
             drop(item, (
                 f"The drawing value ({numbers['measured_m']:g} m) meets the quoted "
-                f"{numbers['kind']} ({numbers['limit_m']:g} m), so this is not a violation"
+                f"{numbers['kind']} ({numbers['limit_m']:g} m), so there is nothing to report"
             ))
             continue
         if numbers and numbers["result"] == "violates" and severity == "info":

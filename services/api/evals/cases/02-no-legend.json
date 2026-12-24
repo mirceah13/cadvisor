@@ -1,0 +1,40 @@
+{
+  "id": "no-legend",
+  "title": "No fire resistance legend",
+  "about": "Two floors, a stair, rooms numbered like 'Dormitor 2', and no fire rating anywhere. A room number is not a rating: the legend is missing.",
+  "building": {
+    "floors": 2,
+    "area": 180,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "texts": [
+        "Dormitor 1",
+        "Dormitor 2",
+        "Living",
+        "Casa scarii"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 4
+        }
+      ],
+      "stairs": [
+        {
+          "width": 1.0
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-001",
+      "RO-FIRE-040"
+    ]
+  }
+}

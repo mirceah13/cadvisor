@@ -13,6 +13,7 @@ from app.services.knowledge_base import KnowledgeBaseService
 from app.services.llm import LLMService
 from app.services.submission_profile import SubmissionProfileGenerator
 from app.grounding.evidence import build_evidence, merge_excerpts, retrieval_queries, select_for_check
+from app.grounding.model_plan import add_usage
 from app.grounding.findings import (
     clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
 )
@@ -36,6 +37,7 @@ def combine_coverage(rules: Dict[str, Any], model: Dict[str, Any]) -> Dict[str, 
         return {
             **rules,
             "model_pass": {k: model[k] for k in ("status", "reason", "action") if model.get(k)},
+            **{k: model[k] for k in ("model", "provider", "effort", "usage") if model.get(k)},
         }
     return {
         **model,
@@ -200,6 +202,12 @@ class AnalysisEngine:
             config = analysis_run.config.copy()
             config["current_step"] = "completed"
             config["progress"] = 100
+            # What the model calls of this run used, summed over its checks
+            used = None
+            for coverage in (config.get("coverage") or {}).values():
+                used = add_usage(used, coverage.get("usage"))
+            if used:
+                config["usage"] = used
             analysis_run.config = config
             analysis_run.total_findings = len(all_findings)
             analysis_run.status = "completed"
@@ -298,86 +306,20 @@ class AnalysisEngine:
         progress_callback: Optional[callable] = None,
         already_reported: Optional[List[str]] = None,
     ) -> List[Finding]:
-        """Hold what was read from the drawings against the regulations, with the model."""
-        category = self._get_category_for_check(check_type)
-
-        def not_assessed(reason: str, status: str = "not_assessed", **extra) -> List[Finding]:
-            """Record why this check produced nothing, so it never looks like a clean pass."""
-            self._coverage[check_type] = {"status": status, "reason": reason, "findings": 0, **extra}
-            logger.warning(f"Check {check_type} {status}: {reason}")
-            if progress_callback:
-                progress_callback(100)
-            return []
-
-        # 1. What was read from the drawings
+        """Hold what was read from the drawings against the regulations, with the model, and save what holds up."""
         submission = self.db.query(Submission).filter(Submission.id == submission_id).first()
         all_facts = build_evidence(
             self._drawing_files(submission_id),
             declared=submission.declared if submission else None,
         )
-        facts = select_for_check(all_facts, check_type, limit=self.llm_service.fact_limit)
-        if not facts:
-            return not_assessed(
-                "Nothing relevant to this check could be read from the uploaded drawings.",
-                facts_read=len(all_facts),
-            )
-
-        # 2. The regulations to hold them against
-        #    One search per kind of fact, so the excerpts are about what is on the drawing.
-        per_query = max(3, self.llm_service.excerpt_limit // 2)
-        result_sets = []
-        for query in retrieval_queries(check_type, facts):
-            result_sets.append(await self.kb_service.semantic_search(
-                query=query, org_id=org_id, limit=per_query,
-                category=category, min_similarity=0.5,
-            ))
-        context_chunks = merge_excerpts(result_sets, self.llm_service.excerpt_limit)
-        regulations = regulation_ids(context_chunks)
-        if regulations:
-            regulations, facts = fit_to_budget(
-                regulations, facts,
-                context_window=self.llm_service.context_window,
-                answer_tokens=self.llm_service.answer_tokens,
-            )
-        logger.info(f"{check_type}: {len(facts)} facts, {len(regulations)} regulation excerpts")
-
-        if not regulations:
-            return not_assessed(
-                f"The knowledge base has no regulations for this topic"
-                f"{f' (category: {category})' if category else ''}. "
-                "Add the relevant regulation to the knowledge base and run the analysis again.",
-                action="add_regulation",
-                facts_read=len(facts),
-            )
-
-        if progress_callback:
-            progress_callback(30)
-
-        # 3. Ask the model, then check every citation it gives
-        analysis_result = await self.llm_service.analyze_compliance(
-            check_type=check_type,
-            submission_profile=profile,
-            regulations=regulations,
-            facts=facts,
-            already_reported=already_reported,
+        result = await self.model_pass(
+            all_facts, profile, check_type, org_id,
+            already_reported=already_reported, progress_callback=progress_callback,
         )
-
-        if not analysis_result.get("success"):
-            return not_assessed(
-                analysis_result.get("error") or "The analysis did not complete.",
-                status="failed",
-                facts_read=len(facts),
-                regulations_used=len(regulations),
-            )
-
-        kept, discarded = validate_findings(analysis_result.get("findings") or [], regulations, facts)
-        open_items = clean_not_assessed(analysis_result.get("not_assessed"))
-
-        if progress_callback:
-            progress_callback(80)
+        self._coverage[check_type] = result["coverage"]
 
         findings = []
-        for item in kept:
+        for item in result["kept"]:
             citation = item["citation"]
             finding = Finding(
                 analysis_run_id=analysis_run_id,
@@ -411,25 +353,124 @@ class AnalysisEngine:
             logger.error(f"Failed to save findings for {check_type}: {e}")
             raise
 
-        self._coverage[check_type] = {
-            "status": "assessed",
-            "method": "model_grounded",
+        if progress_callback:
+            progress_callback(100)
+        return findings
+
+    async def model_pass(
+        self,
+        all_facts: List[Dict[str, Any]],
+        profile: Dict[str, Any],
+        check_type: str,
+        org_id: UUID,
+        already_reported: Optional[List[str]] = None,
+        progress_callback: Optional[callable] = None,
+    ) -> Dict[str, Any]:
+        """
+        One model check, from facts to validated findings. Saves nothing.
+
+        Returns {"kept": [...], "coverage": {...}}. The analysis saves the kept
+        findings; the evaluation runner (scripts/run_eval.py) scores them, so
+        what is measured is what runs.
+        """
+        category = self._get_category_for_check(check_type)
+        choice = self.llm_service.choice(check_type)
+        limits = self.llm_service.limits(choice)
+
+        def not_assessed(reason: str, status: str = "not_assessed", **extra) -> Dict[str, Any]:
+            """Record why this check produced nothing, so it never looks like a clean pass."""
+            logger.warning(f"Check {check_type} {status}: {reason}")
+            return {"kept": [], "coverage": {"status": status, "reason": reason, "findings": 0, **extra}}
+
+        # 1. What was read from the drawings
+        facts = select_for_check(all_facts, check_type, limit=limits["fact_limit"])
+        if not facts:
+            return not_assessed(
+                "Nothing relevant to this check could be read from the uploaded drawings.",
+                facts_read=len(all_facts),
+            )
+
+        # 2. The regulations to hold them against
+        #    One search per kind of fact, so the excerpts are about what is on the drawing.
+        per_query = max(3, limits["excerpt_limit"] // 2)
+        result_sets = []
+        for query in retrieval_queries(check_type, facts):
+            result_sets.append(await self.kb_service.semantic_search(
+                query=query, org_id=org_id, limit=per_query,
+                category=category, min_similarity=0.5,
+            ))
+        context_chunks = merge_excerpts(result_sets, limits["excerpt_limit"])
+        regulations = regulation_ids(context_chunks)
+        if regulations:
+            regulations, facts = fit_to_budget(
+                regulations, facts,
+                context_window=limits["context_window"],
+                answer_tokens=limits["answer_tokens"],
+            )
+        logger.info(f"{check_type}: {len(facts)} facts, {len(regulations)} regulation excerpts")
+
+        if not regulations:
+            return not_assessed(
+                f"The knowledge base has no regulations for this topic"
+                f"{f' (category: {category})' if category else ''}. "
+                "Add the relevant regulation to the knowledge base and run the analysis again.",
+                action="add_regulation",
+                facts_read=len(facts),
+            )
+
+        if progress_callback:
+            progress_callback(30)
+
+        # 3. Ask the model, then check every citation it gives
+        analysis_result = await self.llm_service.analyze_compliance(
+            check_type=check_type,
+            submission_profile=profile,
+            regulations=regulations,
+            facts=facts,
+            already_reported=already_reported,
+        )
+        asked = {
             "model": analysis_result.get("model"),
-            "provider": self.llm_service.provider,
-            "facts_read": len(facts),
-            "regulations_used": len(regulations),
-            "sources": sorted({r["title"] for r in regulations}),
-            "findings": len(findings),
-            "discarded": discarded,
-            "not_assessed": open_items,
-            "truncated": bool(analysis_result.get("truncated")),
+            "provider": analysis_result.get("provider"),
+            "effort": analysis_result.get("effort"),
+            "usage": analysis_result.get("usage"),
         }
+        asked = {k: v for k, v in asked.items() if v is not None}
+
+        if not analysis_result.get("success"):
+            return not_assessed(
+                analysis_result.get("error") or "The analysis did not complete.",
+                status="failed",
+                facts_read=len(facts),
+                regulations_used=len(regulations),
+                **asked,
+            )
+
+        kept, discarded = validate_findings(analysis_result.get("findings") or [], regulations, facts)
+        open_items = clean_not_assessed(analysis_result.get("not_assessed"))
+
+        if progress_callback:
+            progress_callback(80)
 
         logger.info(
-            f"{check_type}: kept {len(findings)} findings, discarded {len(discarded)}, "
+            f"{check_type}: kept {len(kept)} findings, discarded {len(discarded)}, "
             f"{len(open_items)} items not assessed"
         )
-        return findings
+        return {
+            "kept": kept,
+            "coverage": {
+                "status": "assessed",
+                "method": "model_grounded",
+                **asked,
+                "facts_read": len(facts),
+                "regulations_used": len(regulations),
+                "sources": sorted({r["title"] for r in regulations}),
+                "findings": len(kept),
+                "discarded": discarded,
+                "not_assessed": open_items,
+                "truncated": bool(analysis_result.get("truncated")),
+            },
+        }
 
     def _verify_rule_citations(self, rule_findings: List[Dict[str, Any]], org_id: UUID) -> Dict[str, Dict[str, Any]]:
         """

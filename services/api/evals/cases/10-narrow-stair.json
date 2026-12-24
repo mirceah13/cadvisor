@@ -1,0 +1,69 @@
+{
+  "id": "narrow-stair",
+  "title": "The only stair is narrower than one flow unit",
+  "about": "An upper floor whose single way down is a stair drawn 0.65 m wide. P 118-1/2025 Art. 2.5.11.1 (1) a) sets 80 cm for one flow unit and Art. 2.5.15.1.1 (1) applies it to escape routes. Art. 2.5.15.1.2 (1) lets protrusions reduce the free space locally by at most 10 cm, so 0.65 m fails on any reading; the width is measured between the elements that bound the flight (Art. 2.5.15.1.2 (3)), so the clear width cannot exceed the drawn one. No rule covers stairs, so only the model can report it.",
+  "building": {
+    "floors": 2,
+    "area": 260,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-etaj.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Casa scarii - cale de evacuare",
+        "Birou 1",
+        "Birou 2"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 3
+        }
+      ],
+      "stairs": [
+        {
+          "width": 0.65,
+          "tread": 0.28
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic",
+        "Regim de inaltime": "P+1"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 20,
+    "exits_floor": 1
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-040",
+      "RO-FIRE-102"
+    ],
+    "model": {
+      "expect": [
+        {
+          "id": "stair-narrower-than-one-flow",
+          "fact": "Stair flight width 0.65",
+          "severity": [
+            "critical",
+            "warning"
+          ]
+        }
+      ]
+    }
+  }
+}

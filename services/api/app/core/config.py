@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = Field(default="openai", env="LLM_PROVIDER")  # openai | anthropic | ollama
     OPENAI_MODEL: str = Field(default="gpt-6.2-sol", env="OPENAI_MODEL")
     OPENAI_EFFORT: str = Field(default="medium", env="OPENAI_EFFORT")
+    # Run single checks on another model or effort, as JSON of check type -> changes, e.g.
+    #   {"fire_safety": {"effort": "high"}, "accessibility": {"model": "gpt-6.1-terra"}}
+    # See docs/model-strategy.md; change it on the evidence of scripts/run_eval.py.
+    MODEL_PLAN: Optional[str] = Field(default=None, env="MODEL_PLAN")
     # Text embeddings for the knowledge base: openai | jina
     EMBEDDING_PROVIDER: str = Field(default="openai", env="EMBEDDING_PROVIDER")
     OPENAI_EMBEDDING_MODEL: str = Field(default="text-embedding-3-small", env="OPENAI_EMBEDDING_MODEL")

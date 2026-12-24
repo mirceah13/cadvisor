@@ -105,3 +105,6 @@ $RECYCLE.BIN/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Evaluation results of single runs (the baseline is kept)
+services/api/evals/results/

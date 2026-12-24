@@ -47,6 +47,7 @@ def clean_cad_text(text: Any) -> str:
     s = s.replace("\\P", " ").replace("\\~", " ")
     s = re.sub(r"\\[LlOoKk]", "", s)
     s = re.sub(r"\\[A-Za-z][^;\\{} ]*$", "", s)                # a code cut off by truncation
+    s = re.sub(r"\^[IJM]", " ", s)                            # ^I is a tab, ^J and ^M line ends
     s = s.replace("{", "").replace("}", "")
     return re.sub(r"\s+", " ", s).strip()
 
@@ -378,6 +379,35 @@ def sizing_queries(check_type: str, facts: List[Dict[str, Any]]) -> List[str]:
     return [SIZING_QUERIES[name] for name in wanted]
 
 
+_BUILDING_USE = re.compile(r"^(?:declared: building use|destinatia)\s*:\s*(.+)$", re.I)
+
+
+def building_use(facts: List[Dict[str, Any]]) -> Optional[str]:
+    """What the building is used for, as declared or as written in its data table."""
+    for fact in facts:
+        if fact["kind"] == "building":
+            found = _BUILDING_USE.match(strip_diacritics(fact["text"]))
+            if found:
+                return fact["text"].split(":", 1 if fact.get("source") != "declared" else 2)[-1].strip()
+    return None
+
+
+def use_queries(check_type: str, facts: List[Dict[str, Any]]) -> List[str]:
+    """
+    A search for the chapter written for this kind of building. The regulation
+    sets its own sizes for schools, hospitals, halls and so on, and a search
+    built from door and stair sizes alone never reaches them (measured on the
+    evaluation case school-narrow-routes).
+    """
+    use = building_use(facts) if check_type in _SIZING_CHECKS else None
+    if not use:
+        return []
+    return [
+        f"prevederi specifice pentru construcții cu destinația {use[:80]}: căi de evacuare, "
+        "lățimea ușilor de evacuare, a rampelor scărilor și a coridoarelor, număr de căi de evacuare"
+    ]
+
+
 def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries: int = 4) -> List[str]:
     """
     One search per kind of fact the check holds, each naming the topic and
@@ -385,7 +415,8 @@ def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries:
     the rules that apply to it; a generic "requirements for buildings" query
     mostly finds tables of contents.
 
-    The sizing searches (`sizing_queries`) come on top of `max_queries`.
+    The sizing searches (`sizing_queries`) and the search for the building's
+    own chapter (`use_queries`) come on top of `max_queries`.
     """
     queries = []
     for kind in CHECK_KINDS.get(check_type, KINDS):
@@ -395,7 +426,7 @@ def retrieval_queries(check_type: str, facts: List[Dict[str, Any]], max_queries:
         queries.append(f"{KIND_TOPICS[kind]}: " + "; ".join(samples)[:300])
         if len(queries) == max_queries:
             break
-    return queries + sizing_queries(check_type, facts)
+    return queries + sizing_queries(check_type, facts) + use_queries(check_type, facts)
 
 
 def merge_excerpts(result_sets: List[List[Dict[str, Any]]], limit: int) -> List[Dict[str, Any]]:

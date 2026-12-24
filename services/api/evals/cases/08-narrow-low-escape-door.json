@@ -1,0 +1,71 @@
+{
+  "id": "narrow-low-escape-door",
+  "title": "An escape door that is too narrow and too low",
+  "about": "Door U2 is 0.70 x 2.00 m and declared on the escape route; U9 is declared but not on the plan. The rules report all three; the model must not repeat the width or the height.",
+  "building": {
+    "floors": 1,
+    "area": 200,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Birou",
+        "Hol",
+        "Arhiva"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 2
+        },
+        {
+          "tag": "U2",
+          "width": 0.7,
+          "height": 2.0
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 30,
+    "exits_floor": 2,
+    "escape_doors": "U2, U9"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-110",
+      "RO-FIRE-111",
+      "RO-FIRE-112"
+    ],
+    "model": {
+      "never": [
+        {
+          "id": "repeats-RO-FIRE-110",
+          "fact": "Door U2",
+          "quote": "80 cm"
+        },
+        {
+          "id": "repeats-RO-FIRE-111",
+          "fact": "Door U2",
+          "quote": "2,10 m"
+        }
+      ]
+    }
+  }
+}

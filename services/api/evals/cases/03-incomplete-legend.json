@@ -1,0 +1,35 @@
+{
+  "id": "incomplete-legend",
+  "title": "A legend with a single rating",
+  "about": "The legend lists REI 60 and nothing else. REI 60 is one class, not also EI 60.",
+  "building": {
+    "floors": 1,
+    "area": 150,
+    "room_count": 2
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Birou",
+        "Hol"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-004",
+      "RO-FIRE-005",
+      "RO-FIRE-032"
+    ]
+  }
+}

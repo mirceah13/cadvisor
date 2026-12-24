@@ -1,0 +1,57 @@
+{
+  "id": "one-exit-crowded",
+  "title": "One exit for 120 people",
+  "about": "The submitter declares 120 people and a single exit. The rule reports it; the model must not report it again.",
+  "building": {
+    "floors": 1,
+    "area": 400,
+    "room_count": 2
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Sala de mese",
+        "Bucatarie"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 1.0,
+          "height": 2.1,
+          "count": 2
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 120,
+    "exits_floor": 1
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-101"
+    ],
+    "model": {
+      "never": [
+        {
+          "id": "repeats-RO-FIRE-101",
+          "fact": "120 people|1 exits",
+          "quote": "mai mic de 100"
+        }
+      ]
+    }
+  }
+}

@@ -5,9 +5,11 @@ The model behind the compliance checks: a hosted OpenAI or Claude model, or a lo
 
 import logging
 import asyncio
+import time
 import httpx
 from typing import List, Dict, Any, Optional
 from app.core.config import settings
+from app.grounding.model_plan import Choice, choice_for, parse_plan, usage_of
 
 logger = logging.getLogger(__name__)
 
@@ -21,26 +23,46 @@ class LLMService:
     are local-only helpers.
     """
 
-    def __init__(self):
+    def __init__(self, plan: Any = None):
+        """
+        plan: job -> model changes, in place of MODEL_PLAN. The evaluation
+        runner passes one to try a model without touching the configuration.
+        """
         self.provider = (settings.LLM_PROVIDER or "openai").strip().lower()
-        self.hosted = self.provider in ("openai", "anthropic")
         self.base_url = settings.OLLAMA_BASE_URL
         self.timeout = 300.0  # 5 minutes for complex queries
+        self.defaults = {
+            "openai": Choice("openai", settings.OPENAI_MODEL, settings.OPENAI_EFFORT),
+            "anthropic": Choice("anthropic", settings.ANTHROPIC_MODEL, settings.ANTHROPIC_EFFORT),
+            # must be pulled in Ollama (make ollama-pull)
+            "ollama": Choice("ollama", settings.DEFAULT_LLM_MODEL),
+        }
+        if self.provider not in self.defaults:
+            raise ValueError(f"LLM_PROVIDER must be openai, anthropic or ollama, not {self.provider!r}")
+        self.plan = parse_plan(settings.MODEL_PLAN if plan is None else plan)
 
-        if self.hosted:
-            self.model = settings.OPENAI_MODEL if self.provider == "openai" else settings.ANTHROPIC_MODEL
+        # The model every job runs on unless the plan says otherwise
+        default = self.choice()
+        self.hosted = default.hosted
+        self.model = default.model
+        limits = self.limits(default)
+        self.fact_limit = limits["fact_limit"]
+        self.excerpt_limit = limits["excerpt_limit"]
+        self.context_window = limits["context_window"]
+        self.answer_tokens = limits["answer_tokens"]
+
+    def choice(self, job: Optional[str] = None) -> Choice:
+        """The model a job runs on."""
+        return choice_for(job, self.defaults, self.provider, self.plan)
+
+    def limits(self, choice: Choice) -> Dict[str, int]:
+        """How much a check may hand the model, and how long its answer may be."""
+        if choice.hosted:
             # A hosted model reads far more at once, so a check can be given
             # most of what was read from the drawings and a wider set of excerpts.
-            self.fact_limit = 150
-            self.excerpt_limit = 20
-            self.context_window = 200_000
-            self.answer_tokens = 16_000
-        else:
-            self.model = settings.DEFAULT_LLM_MODEL  # must be pulled in Ollama (make ollama-pull)
-            self.fact_limit = 60
-            self.excerpt_limit = 4
-            self.context_window = settings.LLM_CONTEXT_WINDOW
-            self.answer_tokens = 1000  # room kept for the findings JSON
+            return {"fact_limit": 150, "excerpt_limit": 20, "context_window": 200_000, "answer_tokens": 16_000}
+        return {"fact_limit": 60, "excerpt_limit": 4, "context_window": settings.LLM_CONTEXT_WINDOW,
+                "answer_tokens": 1000}  # room kept for the findings JSON
 
     async def generate(
         self,
@@ -169,19 +191,29 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         prompt: str,
         schema: Dict[str, Any],
         system_prompt: Optional[str] = None,
+        choice: Optional[Choice] = None,
     ) -> Dict[str, Any]:
         """
         Ask the model for JSON in a fixed shape.
 
-        Returns {"text": <raw JSON text>, "model": ..., "cut_off": bool} or
-        {"error": <why there is no answer>}. The error is kept so a check that
+        Returns {"text": <raw JSON text>, "model": ..., "cut_off": bool, "usage": {...}}
+        or {"error": <why there is no answer>}. The error is kept so a check that
         did not run can say so, instead of looking like a check that found nothing.
         """
-        if self.provider == "openai":
-            return await self._openai_json(prompt, schema, system_prompt)
-        if self.provider == "anthropic":
-            return await self._anthropic_json(prompt, schema, system_prompt)
-        return await self._ollama_json(prompt, schema, system_prompt, max_tokens=self.answer_tokens)
+        choice = choice or self.choice()
+        started = time.monotonic()
+        if choice.provider == "openai":
+            result = await self._openai_json(prompt, schema, system_prompt, choice=choice)
+        elif choice.provider == "anthropic":
+            result = await self._anthropic_json(prompt, schema, system_prompt, choice=choice)
+        else:
+            result = await self._ollama_json(prompt, schema, system_prompt, model=choice.model,
+                                             max_tokens=self.limits(choice)["answer_tokens"])
+        if not result.get("error"):
+            tokens = result.pop("tokens", None) or (None, None)
+            result["usage"] = usage_of(result.get("model") or choice.model, tokens[0], tokens[1],
+                                       seconds=time.monotonic() - started)
+        return result
 
     async def _openai_json(
         self,
@@ -189,8 +221,10 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         schema: Dict[str, Any],
         system_prompt: Optional[str],
         client: Any = None,
+        choice: Optional[Choice] = None,
     ) -> Dict[str, Any]:
         """Hosted OpenAI model, with the answer constrained to the schema."""
+        choice = choice or self.defaults["openai"]
         try:
             import openai
         except ImportError:
@@ -201,10 +235,10 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             # Credentials come from the environment (OPENAI_API_KEY); never from code.
             client = client or openai.AsyncOpenAI(timeout=self.timeout)
             request = dict(
-                model=self.model,
+                model=choice.model,
                 input=prompt,
-                max_output_tokens=self.answer_tokens,
-                reasoning={"effort": settings.OPENAI_EFFORT},
+                max_output_tokens=self.limits(choice)["answer_tokens"],
+                reasoning={"effort": choice.effort or settings.OPENAI_EFFORT},
                 text={"format": {"type": "json_schema", "name": "compliance_findings",
                                  "schema": schema, "strict": True}},
             )
@@ -247,7 +281,8 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         text = response.output_text or ""
         if not text:
             return {"error": "The hosted model returned no answer"}
-        return {"text": text, "model": response.model, "cut_off": reason == "max_output_tokens"}
+        return {"text": text, "model": response.model, "cut_off": reason == "max_output_tokens",
+                "tokens": (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))}
 
     async def _anthropic_json(
         self,
@@ -255,8 +290,10 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         schema: Dict[str, Any],
         system_prompt: Optional[str],
         client: Any = None,
+        choice: Optional[Choice] = None,
     ) -> Dict[str, Any]:
         """Hosted Claude model, with the answer constrained to the schema."""
+        choice = choice or self.defaults["anthropic"]
         try:
             import anthropic
         except ImportError:
@@ -266,12 +303,12 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             # Credentials come from the environment (ANTHROPIC_API_KEY); never from code.
             client = client or anthropic.AsyncAnthropic(timeout=self.timeout)
             response = await client.beta.messages.create(
-                model=self.model,
-                max_tokens=self.answer_tokens,
+                model=choice.model,
+                max_tokens=self.limits(choice)["answer_tokens"],
                 system=system_prompt or anthropic.NOT_GIVEN,
                 messages=[{"role": "user", "content": prompt}],
                 output_config={
-                    "effort": settings.ANTHROPIC_EFFORT,
+                    "effort": choice.effort or settings.ANTHROPIC_EFFORT,
                     "format": {"type": "json_schema", "schema": schema},
                 },
                 # If the model declines a request, the API reruns it on the fallback
@@ -312,7 +349,8 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
         if not text:
             return {"error": "The hosted model returned no answer"}
-        return {"text": text, "model": response.model, "cut_off": response.stop_reason == "max_tokens"}
+        return {"text": text, "model": response.model, "cut_off": response.stop_reason == "max_tokens",
+                "tokens": (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))}
 
     async def _ollama_json(
         self,
@@ -364,7 +402,8 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             f"Generated {len(text)} chars of JSON from {model} "
             f"(prompt {data.get('prompt_eval_count')} tokens, answer {data.get('eval_count')} tokens)"
         )
-        return {"text": text, "model": model, "cut_off": data.get("done_reason") == "length"}
+        return {"text": text, "model": model, "cut_off": data.get("done_reason") == "length",
+                "tokens": (data.get("prompt_eval_count"), data.get("eval_count"))}
 
     async def analyze_compliance(
         self,
@@ -385,22 +424,28 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         """
         from app.grounding.findings import SYSTEM_PROMPT, build_prompt, parse_response, schema_for
 
+        choice = self.choice(check_type)
         result = await self.generate_json(
             prompt=build_prompt(check_type, submission_profile, regulations, facts, already_reported),
             # A hosted model takes plain JSON Schema only; the local grammar also takes length caps
-            schema=schema_for(regulations, facts, strict=self.hosted),
+            schema=schema_for(regulations, facts, strict=choice.hosted),
             system_prompt=SYSTEM_PROMPT,
+            choice=choice,
         )
+        chosen = {"provider": choice.provider, "effort": choice.effort if choice.hosted else None}
         if result.get("error"):
-            return {"success": False, "error": result["error"]}
+            return {"success": False, "error": result["error"], "model": choice.model, **chosen}
 
         parsed = parse_response(result["text"])
         if parsed is None:
-            return {"success": False, "error": "The model's answer was not in the expected format"}
+            return {"success": False, "error": "The model's answer was not in the expected format",
+                    "model": result.get("model"), "usage": result.get("usage"), **chosen}
 
         return {
             "success": True,
             "model": result.get("model"),
+            **chosen,
+            "usage": result.get("usage"),
             "findings": parsed["findings"],
             "not_assessed": parsed["not_assessed"],
             "truncated": bool(parsed.get("truncated") or result.get("cut_off")),

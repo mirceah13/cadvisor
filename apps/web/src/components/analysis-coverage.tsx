@@ -16,6 +16,8 @@ export interface CheckCoverage {
   action?: 'add_regulation'
   provider?: 'openai' | 'anthropic' | 'ollama'
   model?: string
+  effort?: string
+  usage?: ModelUsage
   findings?: number
   facts_read?: number
   files_read?: number
@@ -24,6 +26,28 @@ export interface CheckCoverage {
   discarded?: { title: string; reason: string }[]
   not_assessed?: { topic: string; reason: string }[]
   truncated?: boolean
+}
+
+export interface ModelUsage {
+  calls?: number
+  input_tokens?: number
+  output_tokens?: number
+  /** List-price cost in US dollars; null when the model's price is not known. */
+  cost_usd?: number | null
+  seconds?: number
+}
+
+/** "12,340 tokens in, 2,100 out, $0.05, 38 s" */
+export function usageLabel(usage?: ModelUsage | null) {
+  if (!usage || usage.input_tokens == null) return null
+  const cost = usage.cost_usd
+  return [
+    `${usage.input_tokens.toLocaleString('en-US')} tokens in, ${(usage.output_tokens ?? 0).toLocaleString('en-US')} out`,
+    cost != null && (cost < 0.01 ? 'under $0.01' : `$${cost.toFixed(2)}`),
+    usage.seconds != null && `${Math.round(usage.seconds)} s`,
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 const labels: Record<string, string> = {
@@ -124,7 +148,9 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                       c.files_read != null && `${plural(c.files_read, 'drawing file')} read`,
                       c.regulations_used != null && `${plural(c.regulations_used, 'regulation excerpt')}`,
                       c.sources?.length && `from ${c.sources.join('; ')}`,
-                      c.model && `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : ''}`,
+                      c.model &&
+                        `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : c.effort ? `, ${c.effort} effort` : ''}`,
+                      usageLabel(c.usage),
                       c.method === 'rules_and_model' &&
                         `${c.rule_findings ?? 0} from rules, ${c.model_findings ?? 0} from the model`,
                       c.rulebooks?.length &&

@@ -88,6 +88,18 @@ def _marker_texts(doc, ins) -> List[str]:
     return [t for t in texts if t]
 
 
+def marker_of(doc, ins) -> Optional[Dict[str, Any]]:
+    """The door or window tag a block reference stands for, or None: {"kind", "tag", "texts"}."""
+    label = f"{ins.dxf.name} {ins.dxf.get('layer', '')}"
+    is_door, is_window = bool(_DOOR_MARKER.search(label)), bool(_WINDOW_MARKER.search(label))
+    if not (is_door or is_window):
+        return None
+    texts = _marker_texts(doc, ins)
+    tag = next((t for t in texts if re.search(r"[A-Za-z]", t) and not _SILL.search(t)
+                and not _SIZE.search(t)), None)
+    return {"kind": "door" if is_door else "window", "tag": tag, "texts": texts}
+
+
 def read_openings(doc, uses: Optional[Counter] = None) -> Dict[str, List[Dict[str, Any]]]:
     """
     Doors and windows as tagged on the plan: {"doors": [...], "windows": [...]}.
@@ -101,13 +113,10 @@ def read_openings(doc, uses: Optional[Counter] = None) -> Dict[str, List[Dict[st
     windows: Dict[tuple, Dict[str, Any]] = {}
 
     for ins, times in _placed_inserts(doc, uses):
-        label = f"{ins.dxf.name} {ins.dxf.get('layer', '')}"
-        is_door, is_window = bool(_DOOR_MARKER.search(label)), bool(_WINDOW_MARKER.search(label))
-        if not (is_door or is_window):
+        marker = marker_of(doc, ins)
+        if marker is None:
             continue
-        texts = _marker_texts(doc, ins)
-        tag = next((t for t in texts if re.search(r"[A-Za-z]", t) and not _SILL.search(t)
-                    and not _SIZE.search(t)), None)
+        is_door, tag, texts = marker["kind"] == "door", marker["tag"], marker["texts"]
         joined = " | ".join(texts)
         size = _SIZE.search(joined)
         sill = _SILL.search(joined)

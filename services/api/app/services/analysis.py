@@ -574,6 +574,7 @@ class AnalysisEngine:
                     "recommendation": finding_data.get("recommendation"),
                     "references": finding_data.get("references", []),
                     "rule": self._rule_evidence(finding_data.get("rule"), citations),
+                    "marks": finding_data.get("marks") or [],
                     "fire_safety_analysis": {
                         "legend_analysis": fire_analysis.get("legend_analysis", []),
                         "checks_performed": fire_analysis.get("checks_performed", []),

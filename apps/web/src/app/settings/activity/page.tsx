@@ -15,27 +15,22 @@ import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
 import { apiClient } from '@/lib/api-client'
 import type { ActivityPage } from '@/lib/activity'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 const PAGE = 50
 
 // The filter offers areas, not the three dozen single actions
 const AREAS = [
-  { id: 'all', name: 'Everything' },
-  { id: 'auth', name: 'Sign-ins and passwords' },
-  { id: 'member', name: 'Team' },
-  { id: 'project', name: 'Projects' },
-  { id: 'submission', name: 'Submissions' },
-  { id: 'file', name: 'Files' },
-  { id: 'analysis', name: 'Analyses' },
-  { id: 'finding', name: 'Reviews of findings' },
-  { id: 'report', name: 'Reports' },
-  { id: 'regulation', name: 'Regulations' },
-  { id: 'plan', name: 'Plan and billing' },
-]
+  'all', 'auth', 'member', 'project', 'submission', 'file', 'analysis', 'finding', 'report', 'regulation', 'plan',
+] as const
 
 export default function ActivityPageView() {
   const { accessToken } = useAuth()
   const { toast } = useToast()
+  const m = useMessages(messages)
+  const c = useMessages(common)
 
   const [page, setPage] = useState<ActivityPage | null>(null)
   const [area, setArea] = useState('all')
@@ -43,7 +38,7 @@ export default function ActivityPageView() {
   const [since, setSince] = useState('')
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'' | 'forbidden' | 'failed'>('')
   const [exporting, setExporting] = useState(false)
 
   const filters = useCallback(() => {
@@ -64,11 +59,7 @@ export default function ActivityPageView() {
       setError('')
     } catch (err: any) {
       setPage(null)
-      setError(
-        err?.response?.status === 403
-          ? 'Only admins and owners can read the activity of the whole organization. The history of a single submission is on its own page.'
-          : 'Could not load the activity. Please try again.'
-      )
+      setError(err?.response?.status === 403 ? 'forbidden' : 'failed')
     } finally {
       setLoading(false)
     }
@@ -86,7 +77,7 @@ export default function ActivityPageView() {
     try {
       await apiClient.downloadFile(`/audit/export?${filters()}`, `audit_trail_${new Date().toISOString().slice(0, 10)}.csv`)
     } catch {
-      toast({ title: 'That did not work', description: 'Could not export the activity.', variant: 'destructive' })
+      toast({ title: m.didNotWork, description: m.exportFailed, variant: 'destructive' })
     } finally {
       setExporting(false)
     }
@@ -100,20 +91,20 @@ export default function ActivityPageView() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
-          title="Activity"
-          description="Who did what in your organization. Records cannot be edited or removed."
+          title={m.title}
+          description={m.description}
           actions={
             <>
               <Button variant="ghost" asChild>
                 <Link href="/settings/team">
                   <ArrowLeft className="h-4 w-4" />
-                  Team
+                  {c.nav.team}
                 </Link>
               </Button>
               {page && (
                 <Button variant="outline" onClick={exportCsv} disabled={exporting || total === 0}>
                   <Download className="h-4 w-4" />
-                  {exporting ? 'Exporting…' : 'Export CSV'}
+                  {exporting ? m.exporting : m.exportCsv}
                 </Button>
               )}
             </>
@@ -122,7 +113,7 @@ export default function ActivityPageView() {
 
         {error && (
           <div role="alert" className="notice border-destructive/40 bg-destructive/10 text-destructive">
-            {error}
+            {m.errors[error]}
           </div>
         )}
 
@@ -131,31 +122,31 @@ export default function ActivityPageView() {
             <Card className="p-6">
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="space-y-2">
-                  <Label htmlFor="activity-area">Show</Label>
+                  <Label htmlFor="activity-area">{m.show}</Label>
                   <Select value={area} onValueChange={(v) => { setArea(v); setOffset(0) }}>
                     <SelectTrigger id="activity-area">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {AREAS.map((a) => (
-                        <SelectItem key={a.id} value={a.id}>
-                          {a.name}
+                      {AREAS.map((id) => (
+                        <SelectItem key={id} value={id}>
+                          {m.areas[id]}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="activity-person">Person</Label>
+                  <Label htmlFor="activity-person">{m.person}</Label>
                   <Input
                     id="activity-person"
-                    placeholder="Part of an email address"
+                    placeholder={m.personPlaceholder}
                     value={person}
                     onChange={(e) => { setPerson(e.target.value); setOffset(0) }}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="activity-since">From</Label>
+                  <Label htmlFor="activity-since">{m.from}</Label>
                   <Input
                     id="activity-since"
                     type="date"
@@ -168,9 +159,9 @@ export default function ActivityPageView() {
 
             <Card className="px-6 py-2">
               {loading && !page ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{c.states.loading}</p>
               ) : total === 0 && filtered ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Nothing matches these filters.</p>
+                <p className="py-6 text-center text-sm text-muted-foreground">{m.noMatch}</p>
               ) : (
                 <ActivityList entries={page?.entries ?? []} showAddress />
               )}
@@ -179,14 +170,14 @@ export default function ActivityPageView() {
             {total > PAGE && (
               <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>
-                  {offset + 1} to {Math.min(offset + PAGE, total)} of {total}
+                  {m.range(offset + 1, Math.min(offset + PAGE, total), total)}
                 </span>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-                    Newer
+                    {m.newer}
                   </Button>
                   <Button variant="outline" size="sm" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>
-                    Older
+                    {m.older}
                   </Button>
                 </div>
               </div>

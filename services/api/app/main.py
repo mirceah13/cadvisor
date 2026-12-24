@@ -101,6 +101,16 @@ class AuditRequestInfo:
                 "ip": client[0] if client else None,
                 "user_agent": headers.get(b"user-agent", b"").decode("latin-1")[:500],
             })
+            # What the request itself writes for the reader (why a run is out of date, how two
+            # runs differ, the rule library) is in the language of their interface, which the
+            # web app sends. Findings and reports keep the language recorded on their run.
+            from app.core import i18n
+            language = i18n.enter(headers.get(b"accept-language", b"").decode("latin-1"))
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                i18n.leave(language)
+            return
         await self.app(scope, receive, send)
 
 

@@ -5,6 +5,9 @@ import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './error.messages'
 
 export default function Error({
   error,
@@ -13,6 +16,9 @@ export default function Error({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  const m = useMessages(messages)
+  const c = useMessages(common)
+
   useEffect(() => {
     // Log the error to an error reporting service
     console.error('Application error:', error)
@@ -37,10 +43,10 @@ export default function Error({
             </svg>
           </div>
           <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
-            Something went wrong
+            {c.states.somethingWentWrong}
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            We encountered an error while processing your request.
+            {m.subtitle}
           </p>
         </div>
 
@@ -61,15 +67,15 @@ export default function Error({
             </div>
             <div className="ml-3">
               <h3 className="text-sm font-medium text-warning ">
-                Error Details
+                {m.details}
               </h3>
               <div className="mt-2 text-sm text-warning ">
                 <p className="font-mono text-xs break-all">
-                  {error.message || 'An unexpected error occurred'}
+                  {error.message || m.unexpected}
                 </p>
                 {error.digest && (
                   <p className="mt-2 text-xs text-warning ">
-                    Error ID: {error.digest}
+                    {m.errorId(error.digest)}
                   </p>
                 )}
               </div>
@@ -80,18 +86,18 @@ export default function Error({
         <div className="mt-8 space-y-4">
           <div className="flex flex-col gap-3">
             <Button onClick={reset}>
-              Try again
+              {c.actions.tryAgain}
             </Button>
             
             <Button variant="outline" asChild>
               <LoadingLink href="/">
-                Return to home
+                {m.home}
               </LoadingLink>
             </Button>
 
             <Button variant="outline" asChild>
               <LoadingLink href="/auth/login">
-                Go to login
+                {m.login}
               </LoadingLink>
             </Button>
           </div>
@@ -99,10 +105,11 @@ export default function Error({
 
         <div className="mt-6 text-center">
           <p className="text-sm text-muted-foreground">
-            If this problem persists, please{' '}
-            <LoadingLink href="/support" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
-              contact support
-            </LoadingLink>
+            {m.persists((text) => (
+              <LoadingLink key="support" href="/support" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
+                {text}
+              </LoadingLink>
+            ))}
           </p>
         </div>
       </AuthShell>

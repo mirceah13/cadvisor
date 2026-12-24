@@ -39,16 +39,19 @@ import {
 } from '@/components/ui/dialog'
 import { projectsApi, type Project, type ProjectSubmission, type ProjectFindingsSummary } from '@/lib/api-client'
 import { Upload, Trash2, Pencil, FileText, Calendar, CheckCircle2, BarChart3, ExternalLink } from 'lucide-react'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages as projectMessages } from '../messages'
+import { messages } from './messages'
 import { LoadingSkeleton } from '@/components/loading-skeleton'
 import { triggerLoading } from '@/components/global-loading-spinner'
 import { EmptyScene } from '@/components/landing/brick-scene'
 
 const SEVERITY_CONFIG = [
-  { key: 'critical' as const, label: 'Critical', color: 'bg-destructive' },
-  { key: 'high' as const, label: 'High', color: 'bg-plate' },
-  { key: 'medium' as const, label: 'Medium', color: 'bg-chart-5' },
-  { key: 'low' as const, label: 'Low', color: 'bg-info' },
+  { key: 'critical' as const, color: 'bg-destructive' },
+  { key: 'high' as const, color: 'bg-plate' },
+  { key: 'medium' as const, color: 'bg-chart-5' },
+  { key: 'low' as const, color: 'bg-info' },
 ]
 
 export default function ProjectDetailPage() {
@@ -65,6 +68,10 @@ export default function ProjectDetailPage() {
   const [showEditDialog, setShowEditDialog] = useState(false)
   const [editForm, setEditForm] = useState({ name: '', description: '', type: '' })
   const [saving, setSaving] = useState(false)
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const types = useMessages(projectMessages).types
+  const fmt = useFormat()
 
   useEffect(() => {
     const fetchAll = async () => {
@@ -106,7 +113,7 @@ export default function ProjectDetailPage() {
       await projectsApi.remove(projectId)
       router.push('/projects')
     } catch (err: any) {
-      alert(err?.response?.data?.detail || 'Failed to delete project')
+      alert(err?.response?.data?.detail || m.deleteFailed)
       setDeleting(false)
       setShowDeleteConfirm(false)
     }
@@ -120,7 +127,7 @@ export default function ProjectDetailPage() {
       setProject(updated)
       setShowEditDialog(false)
     } catch (err: any) {
-      alert(err?.response?.data?.detail || 'Failed to update project')
+      alert(err?.response?.data?.detail || m.updateFailed)
     } finally {
       setSaving(false)
     }
@@ -143,9 +150,9 @@ export default function ProjectDetailPage() {
         <DashboardNav />
         <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <Card className="p-12 text-center">
-            <h3 className="text-lg font-semibold mb-2">Project not found</h3>
+            <h3 className="text-lg font-semibold mb-2">{m.notFound}</h3>
             <Button asChild>
-              <Link href="/projects">Back to Projects</Link>
+              <Link href="/projects">{m.backToProjects}</Link>
             </Button>
           </Card>
         </div>
@@ -167,12 +174,12 @@ export default function ProjectDetailPage() {
             <>
               <Button variant="outline" size="sm" onClick={() => setShowEditDialog(true)}>
                 <Pencil className="mr-2 h-4 w-4" />
-                Edit
+                {c.actions.edit}
               </Button>
               <Button variant="outline" size="sm" asChild onClick={() => triggerLoading()}>
                 <Link href={`/submissions/new?project=${project.id}`}>
                   <Upload className="mr-2 h-4 w-4" />
-                  Upload Submission
+                  {m.uploadSubmission}
                 </Link>
               </Button>
               <Button
@@ -191,40 +198,40 @@ export default function ProjectDetailPage() {
         {/* Project metadata strip */}
         <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
           {project.building_type && (
-            <Badge variant="secondary">{project.building_type}</Badge>
+            <Badge variant="secondary">{label(types, project.building_type)}</Badge>
           )}
           <span className="flex items-center gap-1">
             <FileText className="h-4 w-4" />
-            {total} submission{total !== 1 ? 's' : ''}
+            {m.submissions(total)}
           </span>
           {total > 0 && (
             <span className="flex items-center gap-1">
               <CheckCircle2 className="h-4 w-4 text-success" />
-              {analyzed} analyzed
+              {m.analyzed(analyzed)}
             </span>
           )}
           <span className="flex items-center gap-1">
             <Calendar className="h-4 w-4" />
-            Updated {formatDistanceToNow(new Date(project.last_analysis_at ?? project.updated_at), { addSuffix: true })}
+            {m.updated(fmt.ago(project.last_analysis_at ?? project.updated_at))}
           </span>
         </div>
 
         <Tabs defaultValue="submissions" className="space-y-4">
           <TabsList>
-            <TabsTrigger value="submissions">Submissions</TabsTrigger>
-            <TabsTrigger value="findings" onClick={loadFindingsSummary}>Findings</TabsTrigger>
-            <TabsTrigger value="reports">Reports</TabsTrigger>
+            <TabsTrigger value="submissions">{m.tabSubmissions}</TabsTrigger>
+            <TabsTrigger value="findings" onClick={loadFindingsSummary}>{m.tabFindings}</TabsTrigger>
+            <TabsTrigger value="reports">{m.tabReports}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="submissions" className="space-y-4">
             {submissions.length === 0 ? (
               <div className="well p-12">
                 <EmptyScene />
-                <h3 className="text-sm font-medium mb-1">No submissions yet</h3>
-                <p className="text-xs text-muted-foreground mb-4">Upload a CAD file to start generating compliance insights</p>
+                <h3 className="text-sm font-medium mb-1">{m.noSubmissions}</h3>
+                <p className="text-xs text-muted-foreground mb-4">{m.noSubmissionsHint}</p>
                 <Button size="sm" asChild onClick={() => triggerLoading()}>
                   <Link href={`/submissions/new?project=${project.id}`}>
-                    <Upload className="mr-2 h-4 w-4" />Upload Submission
+                    <Upload className="mr-2 h-4 w-4" />{m.uploadSubmission}
                   </Link>
                 </Button>
               </div>
@@ -239,15 +246,15 @@ export default function ProjectDetailPage() {
                             {submission.name}
                           </h4>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            {formatDistanceToNow(new Date(submission.created_at), { addSuffix: true })}
+                            {fmt.ago(submission.created_at)}
                           </p>
                         </div>
                         <div className="flex items-center gap-3 shrink-0">
                           {submission.findings_count !== undefined && (
-                            <span className="text-sm font-medium tabular-nums">{submission.findings_count} findings</span>
+                            <span className="text-sm font-medium tabular-nums">{m.findings(submission.findings_count)}</span>
                           )}
                           <Badge variant={submission.status === 'completed' ? 'default' : 'secondary'} className="text-xs">
-                            {submission.status}
+                            {label({ ...c.status, ...m.submissionStatus }, submission.status)}
                           </Badge>
                         </div>
                       </div>
@@ -261,28 +268,28 @@ export default function ProjectDetailPage() {
           <TabsContent value="findings">
             {!findingsSummary ? (
               <Card className="p-12 text-center">
-                <p className="text-sm text-muted-foreground">Loading findings…</p>
+                <p className="text-sm text-muted-foreground">{m.loadingFindings}</p>
               </Card>
             ) : findingsSummary.total === 0 ? (
               <div className="well p-12">
                 <EmptyScene />
                 <BarChart3 className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">No findings yet. Run an analysis first.</p>
+                <p className="text-sm text-muted-foreground">{m.noFindings}</p>
               </div>
             ) : (
               <div className="space-y-4">
                 <Card className="p-6">
                   <div className="mb-4 flex items-center justify-between">
-                    <h3 className="text-sm font-medium">Findings Distribution</h3>
-                    <span className="text-sm text-muted-foreground">{findingsSummary.total} total</span>
+                    <h3 className="text-sm font-medium">{m.findingsDistribution}</h3>
+                    <span className="text-sm text-muted-foreground">{m.total(findingsSummary.total)}</span>
                   </div>
                   <div className="space-y-3">
-                    {SEVERITY_CONFIG.map(({ key, label, color }) => {
+                    {SEVERITY_CONFIG.map(({ key, color }) => {
                       const count = findingsSummary[key]
                       const pct = findingsSummary.total > 0 ? (count / findingsSummary.total) * 100 : 0
                       return (
                         <div key={key} className="flex items-center gap-3">
-                          <span className="w-16 text-xs text-muted-foreground">{label}</span>
+                          <span className="w-16 text-xs text-muted-foreground">{m.severity[key]}</span>
                           <div className="flex-1 h-2 bg-muted rounded-[3px] overflow-hidden">
                             <div className={`h-full ${color} rounded-[3px] transition-all`} style={{ width: `${pct}%` }} />
                           </div>
@@ -299,12 +306,12 @@ export default function ProjectDetailPage() {
           <TabsContent value="reports">
             <Card className="p-8 text-center space-y-3">
               <BarChart3 className="h-8 w-8 text-muted-foreground mx-auto" />
-              <p className="text-sm font-medium">View reports for this project</p>
-              <p className="text-xs text-muted-foreground">Generated reports are linked to individual submissions</p>
+              <p className="text-sm font-medium">{m.reportsTitle}</p>
+              <p className="text-xs text-muted-foreground">{m.reportsHint}</p>
               <Button size="sm" variant="outline" asChild onClick={() => triggerLoading()}>
                 <Link href={`/submissions?project=${project.id}`}>
                   <ExternalLink className="mr-2 h-4 w-4" />
-                  View Submissions
+                  {m.viewSubmissions}
                 </Link>
               </Button>
             </Card>
@@ -316,11 +323,11 @@ export default function ProjectDetailPage() {
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Project</DialogTitle>
+            <DialogTitle>{m.editProject}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleEdit} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-name">Name</Label>
+              <Label htmlFor="edit-name">{m.name}</Label>
               <Input
                 id="edit-name"
                 value={editForm.name}
@@ -329,7 +336,7 @@ export default function ProjectDetailPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-desc">Description</Label>
+              <Label htmlFor="edit-desc">{m.descriptionLabel}</Label>
               <Textarea
                 id="edit-desc"
                 rows={3}
@@ -338,26 +345,26 @@ export default function ProjectDetailPage() {
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-type">Type</Label>
+              <Label htmlFor="edit-type">{m.type}</Label>
               <Select value={editForm.type} onValueChange={(v) => setEditForm({ ...editForm, type: v })}>
                 <SelectTrigger id="edit-type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="building">Building</SelectItem>
-                  <SelectItem value="infrastructure">Infrastructure</SelectItem>
-                  <SelectItem value="mechanical">Mechanical</SelectItem>
-                  <SelectItem value="electrical">Electrical</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="building">{types.building}</SelectItem>
+                  <SelectItem value="infrastructure">{types.infrastructure}</SelectItem>
+                  <SelectItem value="mechanical">{types.mechanical}</SelectItem>
+                  <SelectItem value="electrical">{types.electrical}</SelectItem>
+                  <SelectItem value="other">{types.other}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowEditDialog(false)} disabled={saving}>
-                Cancel
+                {c.actions.cancel}
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Save Changes'}
+                {saving ? c.actions.saving : m.saveChanges}
               </Button>
             </DialogFooter>
           </form>
@@ -367,19 +374,19 @@ export default function ProjectDetailPage() {
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogTitle>{m.deleteTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete "{project.name}" and all associated data. This action cannot be undone.
+              {m.deleteText(project.name)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>{c.actions.cancel}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
               disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {deleting ? 'Deleting…' : 'Delete Project'}
+              {deleting ? c.actions.deleting : m.deleteProject}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

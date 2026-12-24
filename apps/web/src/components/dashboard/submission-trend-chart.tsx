@@ -5,7 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { dashboardApi, SubmissionTrendData } from '@/lib/api-client'
-import { format, parseISO } from 'date-fns'
+import { parseISO } from 'date-fns'
+import { LOCALES, useLang, useMessages } from '@/lib/i18n'
+import { messages } from './submission-trend-chart.messages'
 
 interface SubmissionTrendChartProps {
   days: number
@@ -14,6 +16,8 @@ interface SubmissionTrendChartProps {
 export function SubmissionTrendChart({ days }: SubmissionTrendChartProps) {
   const [data, setData] = useState<SubmissionTrendData | null>(null)
   const [loading, setLoading] = useState(true)
+  const m = useMessages(messages)
+  const { lang } = useLang()
 
   const fetch = useCallback(async () => {
     try {
@@ -47,15 +51,17 @@ export function SubmissionTrendChart({ days }: SubmissionTrendChartProps) {
   // Show only every N-th label to avoid crowding
   const labelStep = days <= 14 ? 1 : days <= 30 ? 3 : 7
 
+  const dayMonth = new Intl.DateTimeFormat(LOCALES[lang], { day: 'numeric', month: 'short' })
+
   const chartData = data.data.map((d, i) => ({
     ...d,
-    label: i % labelStep === 0 ? format(parseISO(d.date), days <= 14 ? 'MMM d' : 'MMM d') : '',
+    label: i % labelStep === 0 ? dayMonth.format(parseISO(d.date)) : '',
   }))
 
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-semibold">Submission Activity</CardTitle>
+        <CardTitle className="text-sm font-semibold">{m.title}</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
         <ResponsiveContainer width="100%" height={140}>
@@ -68,7 +74,7 @@ export function SubmissionTrendChart({ days }: SubmissionTrendChartProps) {
             />
             <YAxis hide allowDecimals={false} />
             <Tooltip
-              formatter={(value) => [value ?? 0, 'Submissions'] as [number, string]}
+              formatter={(value) => [value ?? 0, m.submissions] as [number, string]}
               labelFormatter={(label: string) => label}
               contentStyle={{
                 fontSize: 12,

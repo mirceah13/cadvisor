@@ -8,6 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 interface Rule {
   id: string
@@ -45,22 +48,24 @@ const plain = (text: string) => text.replace(/\{(\w+)\}/g, (_, name) => `[${name
 
 function RuleRow({ rule }: { rule: Rule }) {
   const params = Object.entries(rule.params ?? {})
+  const m = useMessages(messages)
+  const c = useMessages(common)
   return (
     <li id={rule.id} className="scroll-mt-24 border-t px-6 py-4 first:border-t-0 target:bg-primary/5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs font-semibold">{rule.id}</span>
         <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-          version {rule.version}
+          {m.version(rule.version)}
         </Badge>
         <span className={`rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold uppercase ${SEVERITY_STYLE[rule.severity]}`}>
-          {rule.severity}
+          {label(c.severity, rule.severity)}
         </span>
         <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-          {rule.basis === 'regulation' ? 'Based on the regulation' : 'House rule'}
+          {rule.basis === 'regulation' ? m.basedOnRegulation : m.houseRule}
         </Badge>
         {rule.status === 'retired' && (
           <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
-            Retired
+            {m.retired}
           </Badge>
         )}
       </div>
@@ -69,7 +74,7 @@ function RuleRow({ rule }: { rule: Rule }) {
 
       {rule.citation ? (
         <div className="mt-3 text-xs">
-          <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">“{rule.citation.quote}”</blockquote>
+          <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">{m.quote(rule.citation.quote)}</blockquote>
           <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
             {rule.citation.verified ? (
               <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
@@ -77,22 +82,21 @@ function RuleRow({ rule }: { rule: Rule }) {
               <CircleSlash className="h-3.5 w-3.5 shrink-0" />
             )}
             <span>
-              {rule.citation.clause}
               {rule.citation.verified
-                ? ` · found in ${rule.citation.source ?? 'your knowledge base'}`
-                : ' · not found in your knowledge base'}
+                ? m.citationFound(rule.citation.clause, rule.citation.source)
+                : m.citationMissing(rule.citation.clause)}
             </span>
           </p>
         </div>
       ) : (
         <p className="mt-2 text-[11px] text-muted-foreground">
-          A rule of good practice, not a clause of the regulation. It can raise a warning at most.
+          {m.practiceNote}
         </p>
       )}
 
       {params.length > 0 && (
         <p className="mt-2 text-[11px] text-muted-foreground">
-          <span className="font-semibold text-foreground">Thresholds:</span>{' '}
+          <span className="font-semibold text-foreground">{m.thresholds}</span>{' '}
           {params.map(([key, value]) => `${key.replace(/_/g, ' ')} ${JSON.stringify(value)}`).join(' · ')}
         </p>
       )}
@@ -105,6 +109,10 @@ export default function RulesPage() {
   const [books, setBooks] = useState<Rulebook[]>([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
+  const m = useMessages(messages)
+  const fmt = useFormat()
+  // Release dates arrive as 2026-12-24; anything else is shown as it came
+  const day = (value: string) => (Number.isNaN(new Date(value).getTime()) ? value : fmt.date(value))
 
   useEffect(() => {
     if (!accessToken) return
@@ -127,8 +135,8 @@ export default function RulesPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-8 px-4 pb-14 pt-7 sm:px-8 container max-w-5xl">
         <PageHeader
-          title="Rule library"
-          description="The built-in checks, each with its version and what it rests on. Every finding names the rule and version that produced it."
+          title={m.title}
+          description={m.description}
         />
 
         {loading ? (
@@ -139,7 +147,7 @@ export default function RulesPage() {
             </div>
           </Card>
         ) : failed ? (
-          <Card className="p-8 text-sm text-muted-foreground">The rule library could not be loaded. Try again shortly.</Card>
+          <Card className="p-8 text-sm text-muted-foreground">{m.loadFailed}</Card>
         ) : (
           books.map(book => {
             const cited = book.rules.filter(r => r.basis === 'regulation').length
@@ -150,12 +158,11 @@ export default function RulesPage() {
                     <BookMarked className="h-4 w-4" />
                     {book.title}
                     <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">
-                      version {book.version}
+                      {m.version(book.version)}
                     </span>
                   </CardTitle>
                   <CardDescription>
-                    {book.regulation} · released {book.released} · {book.rules.length} rules, {cited} based on the
-                    regulation and {book.rules.length - cited} house rules
+                    {m.summary(book.regulation, day(book.released), book.rules.length, cited)}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="p-0">
@@ -165,11 +172,11 @@ export default function RulesPage() {
                     ))}
                   </ul>
                   <div className="border-t px-6 py-4">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Change history</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{m.changeHistory}</p>
                     {book.changelog.map(entry => (
                       <div key={entry.version} className="mt-2 text-sm">
                         <p className="font-semibold">
-                          Version {entry.version} <span className="font-normal text-muted-foreground">· {entry.date}</span>
+                          {m.versionHeading(entry.version)} <span className="font-normal text-muted-foreground">· {day(entry.date)}</span>
                         </p>
                         <ul className="mt-1 list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
                           {entry.changes.map((change, i) => (

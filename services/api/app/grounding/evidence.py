@@ -5,6 +5,7 @@ A fact is one thing that was actually read from a file: a room label, a fire
 rating written on the plan, an annotated travel distance. Every fact gets a
 stable id (E1, E2, ...) so a finding can say exactly which ones it rests on.
 """
+from app.core.i18n import tr
 import re
 import unicodedata
 from typing import Any, Dict, Iterable, List, Optional
@@ -111,13 +112,13 @@ def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]
     for room in (rooms.get("rooms") if isinstance(rooms, dict) else None) or []:
         if not isinstance(room, dict) or not room.get("name"):
             continue
-        parts = [f"Room '{clean_cad_text(room['name'])}'"]
+        parts = [tr("Room '{name}'", name=clean_cad_text(room['name']))]
         if room.get("height_m") is not None:
-            parts.append(f"clear height {room['height_m']} m")
+            parts.append(tr("clear height {height} m", height=room['height_m']))
         if room.get("area_sqm") is not None:
-            parts.append(f"area {room['area_sqm']} m²")
+            parts.append(tr("area {area} m²", area=room['area_sqm']))
         if room.get("floor_covering"):
-            parts.append(f"floor finish: {clean_cad_text(room['floor_covering'])}")
+            parts.append(tr("floor finish: {finish}", finish=clean_cad_text(room['floor_covering'])))
         facts.append(_fact("room", ", ".join(parts), file_name, room.get("layer"),
                            value=room.get("height_m"), unit="m" if room.get("height_m") is not None else None,
                            marks=[{"text": room["name"]}]))
@@ -137,13 +138,14 @@ def _facts_for_file(file_name: str, data: Dict[str, Any]) -> List[Dict[str, Any]
             block = structure.get(name)
             count = block.get("count") if isinstance(block, dict) else (len(block) if isinstance(block, list) else block)
             if isinstance(count, (int, float)) and count:
-                facts.append(_fact("structure", f"{int(count)} {name} modelled", file_name, value=int(count)))
+                facts.append(_fact("structure", tr("{count} {elements} modelled", count=int(count), elements=tr(name)),
+                                   file_name, value=int(count)))
 
     return facts
 
 
 def _times(count: Any) -> str:
-    return f", {int(count)} on this drawing" if isinstance(count, (int, float)) and count > 1 else ""
+    return tr(", {count} on this drawing", count=int(count)) if isinstance(count, (int, float)) and count > 1 else ""
 
 
 def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
@@ -161,10 +163,11 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         if not isinstance(door, dict) or door.get("width_m") is None:
             continue
         tag = f" {door['tag']}" if door.get("tag") else ""
-        height = f", height {door['height_m']:.2f}" if door.get("height_m") is not None else ""
+        height = tr(", height {height:.2f}", height=door['height_m']) if door.get("height_m") is not None else ""
         facts.append(_fact(
-            "door", f"Door{tag}: width {door['width_m']:.2f} m as tagged on the plan{height}{_times(door.get('count'))}",
-            file_name, "door tags", value=door["width_m"], unit="m", measure="door_width",
+            "door", tr("Door{tag}: width {width:.2f} m as tagged on the plan{height}{times}",
+                       tag=tag, width=door['width_m'], height=height, times=_times(door.get('count'))),
+            file_name, tr("door tags"), value=door["width_m"], unit="m", measure="door_width",
             marks=[{"door": door["tag"]}] if door.get("tag") else None,
         ))
 
@@ -172,14 +175,16 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         if not isinstance(stair, dict) or stair.get("flight_width_m") is None:
             continue
         facts.append(_fact(
-            "stairs", f"Stair flight width {stair['flight_width_m']:.2f} m, measured from the treads drawn on the plan",
-            file_name, "stair geometry", value=stair["flight_width_m"], unit="m", measure="stair_flight_width",
+            "stairs", tr("Stair flight width {width:.2f} m, measured from the treads drawn on the plan",
+                         width=stair['flight_width_m']),
+            file_name, tr("stair geometry"), value=stair["flight_width_m"], unit="m", measure="stair_flight_width",
             marks=[{"stairs": True}],
         ))
         if stair.get("tread_depth_m"):
             facts.append(_fact(
-                "stairs", f"Stair tread depth {stair['tread_depth_m'] * 100:.0f} cm, measured from the treads drawn on the plan",
-                file_name, "stair geometry", value=stair["tread_depth_m"], unit="m", measure="stair_tread_depth",
+                "stairs", tr("Stair tread depth {depth:.0f} cm, measured from the treads drawn on the plan",
+                             depth=stair['tread_depth_m'] * 100),
+                file_name, tr("stair geometry"), value=stair["tread_depth_m"], unit="m", measure="stair_tread_depth",
                 marks=[{"stairs": True}],
             ))
 
@@ -188,15 +193,16 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         if not sizes or len(sizes) != 2:
             continue
         tag = f" {window['tag']}" if window.get("tag") else ""
-        sill = f", sill height {window['sill_m']:.2f} m" if window.get("sill_m") is not None else ""
+        sill = tr(", sill height {sill:.2f} m", sill=window['sill_m']) if window.get("sill_m") is not None else ""
         facts.append(_fact(
-            "dimension", f"Window{tag}: tagged {sizes[0]:.2f} x {sizes[1]:.2f}{sill}{_times(window.get('count'))}",
-            file_name, "window tags", marks=[{"window": window["tag"]}] if window.get("tag") else None,
+            "dimension", tr("Window{tag}: tagged {a:.2f} x {b:.2f}{sill}{times}",
+                            tag=tag, a=sizes[0], b=sizes[1], sill=sill, times=_times(window.get('count'))),
+            file_name, tr("window tags"), marks=[{"window": window["tag"]}] if window.get("tag") else None,
         ))
 
     for row in measures.get("building_data") or []:
         if isinstance(row, dict) and row.get("label") and row.get("value"):
-            facts.append(_fact("building", f"{row['label']}: {row['value']}", file_name, "building data table"))
+            facts.append(_fact("building", f"{row['label']}: {row['value']}", file_name, tr("building data table")))
 
     return facts
 
@@ -222,26 +228,26 @@ def declared_facts(declared: Any) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
 
     def add(kind: str, text: str, **extra) -> None:
-        out.append(_fact(kind, f"Declared: {text}", DECLARED_SOURCE, source="declared", **extra))
+        out.append(_fact(kind, tr("Declared: {text}", text=text), tr(DECLARED_SOURCE), source="declared", **extra))
 
     if str(d.get("building_use") or "").strip():
-        add("building", f"building use: {str(d['building_use']).strip()}")
+        add("building", tr("building use: {use}", use=str(d['building_use']).strip()))
     if isinstance(d.get("building_height_m"), (int, float)):
-        add("building", f"building height {float(d['building_height_m']):g} m",
+        add("building", tr("building height {height:g} m", height=float(d['building_height_m'])),
             value=float(d["building_height_m"]), unit="m")
     if isinstance(d.get("sprinklers"), bool):
-        add("building", "the building has sprinklers" if d["sprinklers"] else "the building has no sprinklers")
+        add("building", tr("the building has sprinklers") if d["sprinklers"] else tr("the building has no sprinklers"))
     if isinstance(d.get("occupants_floor"), int):
-        add("evacuation", f"{d['occupants_floor']} people use this floor", value=d["occupants_floor"])
+        add("evacuation", tr("{count} people use this floor", count=d['occupants_floor']), value=d["occupants_floor"])
     if isinstance(d.get("occupants_building"), int):
-        add("evacuation", f"{d['occupants_building']} people use the building", value=d["occupants_building"])
+        add("evacuation", tr("{count} people use the building", count=d['occupants_building']), value=d["occupants_building"])
     if isinstance(d.get("exits_floor"), int):
-        add("evacuation", f"{d['exits_floor']} exits from this floor", value=d["exits_floor"])
+        add("evacuation", tr("{count} exits from this floor", count=d['exits_floor']), value=d["exits_floor"])
     if isinstance(d.get("escape_stairs"), int):
-        add("evacuation", f"{d['escape_stairs']} stairs serve as escape stairs", value=d["escape_stairs"])
+        add("evacuation", tr("{count} stairs serve as escape stairs", count=d['escape_stairs']), value=d["escape_stairs"])
     tags = [t.strip() for t in re.split(r"[,;]", str(d.get("escape_doors") or "")) if t.strip()]
     if tags:
-        add("evacuation", "doors on the escape route: " + ", ".join(tags[:30]))
+        add("evacuation", tr("doors on the escape route: {tags}", tags=", ".join(tags[:30])))
     return out
 
 

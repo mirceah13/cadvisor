@@ -1,0 +1,38 @@
+import { defineMessages } from '@/lib/i18n/core'
+
+export const messages = defineMessages({
+  en: {
+    title: 'Create New Project',
+    description: 'Set up a compliance project to manage your submissions',
+    nameLabel: 'Project Name *',
+    namePlaceholder: 'Enter project name',
+    descriptionLabel: 'Description',
+    descriptionPlaceholder: 'Describe your project...',
+    typeLabel: 'Project Type',
+    creating: 'Creating...',
+    create: 'Create Project',
+    errorGeneric: 'Failed to create project. Please try again.',
+    errorTimeout: 'Request timed out. Please check your connection and try again.',
+    errorServerRetry: 'Server error. Please try again.',
+    errorForbidden: 'You do not have permission to create projects.',
+    errorServer: 'Server error. Please contact support if this persists.',
+    errorNetwork: 'Network error. Please check your connection.',
+  },
+  ro: {
+    title: 'Creează un proiect nou',
+    description: 'Configurează un proiect pentru a-ți gestiona documentațiile',
+    nameLabel: 'Numele proiectului *',
+    namePlaceholder: 'Introdu numele proiectului',
+    descriptionLabel: 'Descriere',
+    descriptionPlaceholder: 'Descrie proiectul…',
+    typeLabel: 'Tipul proiectului',
+    creating: 'Se creează…',
+    create: 'Creează proiectul',
+    errorGeneric: 'Proiectul nu a putut fi creat. Încearcă din nou.',
+    errorTimeout: 'Cererea a durat prea mult. Verifică conexiunea și încearcă din nou.',
+    errorServerRetry: 'Eroare de server. Încearcă din nou.',
+    errorForbidden: 'Nu ai permisiunea de a crea proiecte.',
+    errorServer: 'Eroare de server. Dacă problema persistă, contactează echipa de suport.',
+    errorNetwork: 'Eroare de rețea. Verifică conexiunea.',
+  },
+})

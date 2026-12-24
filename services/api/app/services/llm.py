@@ -3,6 +3,7 @@ LLM Service
 The model behind the compliance checks: a hosted OpenAI or Claude model, or a local one via Ollama
 """
 
+from app.core.i18n import tr
 import logging
 import asyncio
 import time
@@ -228,9 +229,9 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         try:
             import openai
         except ImportError:
-            return {"error": "The hosted model is not installed on this server (pip install openai)"}
+            return {"error": tr("The hosted model is not installed on this server (pip install openai)")}
 
-        missing = "No credentials for the hosted model. Set OPENAI_API_KEY for the API and worker."
+        missing = tr("No credentials for the hosted model. Set OPENAI_API_KEY for the API and worker.")
         try:
             # Credentials come from the environment (OPENAI_API_KEY); never from code.
             client = client or openai.AsyncOpenAI(timeout=self.timeout)
@@ -246,24 +247,24 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
                 request["instructions"] = system_prompt
             response = await client.responses.create(**request)
         except openai.AuthenticationError:
-            return {"error": "The hosted model rejected the credentials. Set OPENAI_API_KEY for the API and worker."}
+            return {"error": tr("The hosted model rejected the credentials. Set OPENAI_API_KEY for the API and worker.")}
         except openai.PermissionDeniedError:
-            return {"error": "This OpenAI account is not allowed to use the configured model"}
+            return {"error": tr("This OpenAI account is not allowed to use the configured model")}
         except openai.RateLimitError as e:
             if "quota" in str(e).lower():
-                return {"error": "The OpenAI account has no credit left. Add credit under Billing on the OpenAI platform."}
-            return {"error": "The hosted model is rate limited right now. Run the analysis again in a minute."}
+                return {"error": tr("The OpenAI account has no credit left. Add credit under Billing on the OpenAI platform.")}
+            return {"error": tr("The hosted model is rate limited right now. Run the analysis again in a minute.")}
         except openai.APITimeoutError:
-            return {"error": f"The hosted model did not answer within {int(self.timeout)} seconds"}
+            return {"error": tr("The hosted model did not answer within {seconds} seconds", seconds=int(self.timeout))}
         except openai.APIConnectionError:
-            return {"error": "The hosted model could not be reached from this server"}
+            return {"error": tr("The hosted model could not be reached from this server")}
         except openai.APIStatusError as e:
             logger.error(f"Hosted model error {e.status_code}: {e.message}")
-            return {"error": f"The hosted model returned an error ({e.status_code})"}
+            return {"error": tr("The hosted model returned an error ({code})", code=e.status_code)}
         except Exception as e:
             # A missing key surfaces here, as the client refuses to start without one
             logger.error(f"Hosted model call failed: {e}")
-            return {"error": missing if "api_key" in str(e) else "The hosted model call failed"}
+            return {"error": missing if "api_key" in str(e) else tr("The hosted model call failed")}
 
         usage = getattr(response, "usage", None)
         reason = getattr(getattr(response, "incomplete_details", None), "reason", None)
@@ -274,13 +275,13 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         for item in getattr(response, "output", None) or []:
             for part in getattr(item, "content", None) or []:
                 if getattr(part, "type", None) == "refusal":
-                    return {"error": "The hosted model declined to answer this check"}
+                    return {"error": tr("The hosted model declined to answer this check")}
         if reason == "content_filter":
-            return {"error": "The hosted model declined to answer this check"}
+            return {"error": tr("The hosted model declined to answer this check")}
 
         text = response.output_text or ""
         if not text:
-            return {"error": "The hosted model returned no answer"}
+            return {"error": tr("The hosted model returned no answer")}
         return {"text": text, "model": response.model, "cut_off": reason == "max_output_tokens",
                 "tokens": (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))}
 
@@ -297,7 +298,7 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         try:
             import anthropic
         except ImportError:
-            return {"error": "The hosted model is not installed on this server (pip install anthropic)"}
+            return {"error": tr("The hosted model is not installed on this server (pip install anthropic)")}
 
         try:
             # Credentials come from the environment (ANTHROPIC_API_KEY); never from code.
@@ -317,24 +318,24 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
                 fallbacks="default",
             )
         except anthropic.AuthenticationError:
-            return {"error": "The hosted model rejected the credentials. Set ANTHROPIC_API_KEY for the API and worker."}
+            return {"error": tr("The hosted model rejected the credentials. Set ANTHROPIC_API_KEY for the API and worker.")}
         except anthropic.PermissionDeniedError:
-            return {"error": "This Anthropic account is not allowed to use the configured model"}
+            return {"error": tr("This Anthropic account is not allowed to use the configured model")}
         except anthropic.RateLimitError:
-            return {"error": "The hosted model is rate limited right now. Run the analysis again in a minute."}
+            return {"error": tr("The hosted model is rate limited right now. Run the analysis again in a minute.")}
         except anthropic.APITimeoutError:
-            return {"error": f"The hosted model did not answer within {int(self.timeout)} seconds"}
+            return {"error": tr("The hosted model did not answer within {seconds} seconds", seconds=int(self.timeout))}
         except anthropic.APIConnectionError:
-            return {"error": "The hosted model could not be reached from this server"}
+            return {"error": tr("The hosted model could not be reached from this server")}
         except anthropic.APIStatusError as e:
             logger.error(f"Hosted model error {e.status_code}: {e.message}")
-            return {"error": f"The hosted model returned an error ({e.status_code})"}
+            return {"error": tr("The hosted model returned an error ({code})", code=e.status_code)}
         except Exception as e:
             # A missing key surfaces here, as the client refuses to build a request without one
             logger.error(f"Hosted model call failed: {e}")
             if "api_key" in str(e) or "auth" in str(e).lower():
-                return {"error": "No credentials for the hosted model. Set ANTHROPIC_API_KEY for the API and worker."}
-            return {"error": "The hosted model call failed"}
+                return {"error": tr("No credentials for the hosted model. Set ANTHROPIC_API_KEY for the API and worker.")}
+            return {"error": tr("The hosted model call failed")}
 
         usage = getattr(response, "usage", None)
         logger.info(
@@ -342,13 +343,13 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
             f"in={getattr(usage, 'input_tokens', None)}, out={getattr(usage, 'output_tokens', None)}"
         )
         if response.stop_reason == "refusal":
-            return {"error": "The hosted model declined to answer this check"}
+            return {"error": tr("The hosted model declined to answer this check")}
         if response.stop_reason == "schema_enforcement_failed":
-            return {"error": "The hosted model's answer did not fit the expected format. Run the analysis again."}
+            return {"error": tr("The hosted model's answer did not fit the expected format. Run the analysis again.")}
 
         text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
         if not text:
-            return {"error": "The hosted model returned no answer"}
+            return {"error": tr("The hosted model returned no answer")}
         return {"text": text, "model": response.model, "cut_off": response.stop_reason == "max_tokens",
                 "tokens": (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))}
 
@@ -389,13 +390,13 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
                 data = response.json()
         except httpx.TimeoutException:
             logger.error(f"Timeout generating JSON (model={model})")
-            return {"error": f"The model did not answer within {int(self.timeout)} seconds"}
+            return {"error": tr("The model did not answer within {seconds} seconds", seconds=int(self.timeout))}
         except httpx.HTTPError as e:
             logger.error(f"HTTP error during JSON generation: {e}")
-            return {"error": "The model service failed to answer (it may be short of memory)"}
+            return {"error": tr("The model service failed to answer (it may be short of memory)")}
         except Exception as e:
             logger.error(f"Unexpected error during JSON generation: {e}", exc_info=True)
-            return {"error": "The model service returned an unreadable answer"}
+            return {"error": tr("The model service returned an unreadable answer")}
 
         text = data.get("response", "")
         logger.info(
@@ -422,14 +423,14 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
         `regulations` and `facts` must already fit the context window
         (app.grounding.findings.fit_to_budget).
         """
-        from app.grounding.findings import SYSTEM_PROMPT, build_prompt, parse_response, schema_for
+        from app.grounding.findings import build_prompt, parse_response, schema_for, system_prompt
 
         choice = self.choice(check_type)
         result = await self.generate_json(
             prompt=build_prompt(check_type, submission_profile, regulations, facts, already_reported),
             # A hosted model takes plain JSON Schema only; the local grammar also takes length caps
             schema=schema_for(regulations, facts, strict=choice.hosted),
-            system_prompt=SYSTEM_PROMPT,
+            system_prompt=system_prompt(),
             choice=choice,
         )
         chosen = {"provider": choice.provider, "effort": choice.effort if choice.hosted else None}
@@ -438,7 +439,7 @@ Based on the regulatory text and diagram evidence above, provide a detailed comp
 
         parsed = parse_response(result["text"])
         if parsed is None:
-            return {"success": False, "error": "The model's answer was not in the expected format",
+            return {"success": False, "error": tr("The model's answer was not in the expected format"),
                     "model": result.get("model"), "usage": result.get("usage"), **chosen}
 
         return {

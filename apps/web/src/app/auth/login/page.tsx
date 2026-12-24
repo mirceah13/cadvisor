@@ -8,12 +8,17 @@ import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
+import { useMessages } from '@/lib/i18n'
+import { messages } from '../messages'
 
 function LoginPageInner() {
   const router = useLoadingRouter()
   const searchParams = useSearchParams()
   const callbackUrl = searchParams.get('callbackUrl') || '/dashboard'
   const error = searchParams.get('error')
+  const all = useMessages(messages)
+  const m = all.login
+  const s = all.shared
 
   const [email, setEmail] = useState('mirceah13@yahoo.com')
   const [password, setPassword] = useState('TestPassword123!')
@@ -37,16 +42,16 @@ function LoginPageInner() {
 
       if (result?.error) {
         // Show user-friendly error message
-        setAuthError('Invalid email or password. Please try again.')
+        setAuthError(m.invalid)
         console.error('Login failed:', result.error)
       } else if (result?.ok) {
         router.push(callbackUrl)
       } else {
-        setAuthError('Login failed. Please check your credentials and try again.')
+        setAuthError(m.failed)
       }
     } catch (error) {
       console.error('Login error:', error)
-      setAuthError('An unexpected error occurred. Please try again later.')
+      setAuthError(m.unexpected)
     } finally {
       setLoading(false)
     }
@@ -61,20 +66,21 @@ function LoginPageInner() {
     <AuthShell>
         <div>
           <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
-            Sign in to CADVisor
+            {m.title}
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Or{' '}
-            <LoadingLink href="/auth/signup" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
-              create a new account
-            </LoadingLink>
+            {m.orCreate((text) => (
+              <LoadingLink key="signup" href="/auth/signup" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
+                {text}
+              </LoadingLink>
+            ))}
           </p>
         </div>
 
         {(error || authError) && (
           <div className="notice border-destructive/40 bg-destructive/10">
             <p className="text-sm text-destructive">
-              {authError || 'Authentication failed. Please try again.'}
+              {authError || m.authFailed}
             </p>
           </div>
         )}
@@ -83,7 +89,7 @@ function LoginPageInner() {
           <div className="space-y-4">
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-foreground mb-2">
-                Email address
+                {s.email}
               </label>
               <input
                 id="email"
@@ -94,12 +100,12 @@ function LoginPageInner() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="field"
-                placeholder="you@example.com"
+                placeholder={s.emailPlaceholder}
               />
             </div>
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-foreground mb-2">
-                Password
+                {s.password}
               </label>
               <input
                 id="password"
@@ -126,13 +132,13 @@ function LoginPageInner() {
                 className="h-4 w-4 rounded-[3px] border-input"
               />
               <label htmlFor="remember-me" className="ml-2 block text-sm text-foreground">
-                Remember me
+                {m.remember}
               </label>
             </div>
 
             <div className="text-sm">
               <LoadingLink href="/auth/forgot-password" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
-                Forgot your password?
+                {m.forgot}
               </LoadingLink>
             </div>
           </div>
@@ -142,7 +148,7 @@ function LoginPageInner() {
             className="w-full"
             disabled={loading}
           >
-            {loading ? 'Signing in...' : 'Sign in'}
+            {loading ? m.signingIn : m.signIn}
           </Button>
         </form>
 
@@ -154,7 +160,7 @@ function LoginPageInner() {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+              <span className="bg-card px-2 text-muted-foreground">{m.orContinueWith}</span>
             </div>
           </div>
 
@@ -184,7 +190,7 @@ function LoginPageInner() {
                   d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                 />
               </svg>
-              <span className="sr-only">Sign in with Google</span>
+              <span className="sr-only">{m.signInWith('Google')}</span>
             </Button>
 
             <Button
@@ -197,7 +203,7 @@ function LoginPageInner() {
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09l.01-.01zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
               </svg>
-              <span className="sr-only">Sign in with Apple</span>
+              <span className="sr-only">{m.signInWith('Apple')}</span>
             </Button>
 
             <Button
@@ -214,7 +220,7 @@ function LoginPageInner() {
                 <path fill="#05a6f0" d="M1 12h10v10H1z" />
                 <path fill="#ffba08" d="M12 12h10v10H12z" />
               </svg>
-              <span className="sr-only">Sign in with Microsoft</span>
+              <span className="sr-only">{m.signInWith('Microsoft')}</span>
             </Button>
           </div>
         </div>

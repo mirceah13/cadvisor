@@ -9,7 +9,9 @@ import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
 import { CreditCard, Calendar, TrendingUp, CheckCircle2 } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
-import { format } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 interface Subscription {
   id: string
@@ -38,6 +40,9 @@ export default function BillingPage() {
   const [loading, setLoading] = useState(true)
   const [upgrading, setUpgrading] = useState(false)
   const [upgradeError, setUpgradeError] = useState('')
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
 
   // Plans in upgrade order; the API refuses downgrades
   const nextPlan: Record<string, { id: string; name: string }> = {
@@ -61,7 +66,7 @@ export default function BillingPage() {
       setSubscription(res.subscription)
     } catch (err: any) {
       const detail = err?.response?.data?.detail
-      setUpgradeError(typeof detail === 'string' ? detail : 'Could not change the plan. Please try again.')
+      setUpgradeError(typeof detail === 'string' ? detail : m.changeFailed)
     } finally {
       setUpgrading(false)
     }
@@ -122,8 +127,8 @@ export default function BillingPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
-          title="Billing & Subscription"
-          description="Manage your subscription and monitor usage"
+          title={m.title}
+          description={m.description}
         />
 
         {/* Current Plan */}
@@ -131,33 +136,34 @@ export default function BillingPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-3 mb-2">
-                <h3 className="text-xl font-semibold">Current Plan</h3>
+                <h3 className="text-xl font-semibold">{m.currentPlan}</h3>
                 <Badge variant="secondary">
-                  {subscription?.plan ? subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1) : 'Trial'}
+                  {subscription?.plan
+                    ? m.plans[subscription.plan] ?? subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)
+                    : m.plans.trial}
                 </Badge>
                 {subscription?.status === 'active' && (
                   <Badge variant="outline" className="gap-1">
                     <CheckCircle2 className="h-3 w-3" />
-                    Active
+                    {c.status.active}
                   </Badge>
                 )}
               </div>
               {subscription?.trial_ends_at && (
                 <p className="text-sm text-muted-foreground">
-                  Trial {trialExpired ? 'ended' : 'ends'} on {format(new Date(subscription.trial_ends_at), 'PPP')}
+                  {trialExpired ? m.trialEnded(fmt.date(subscription.trial_ends_at)) : m.trialEnds(fmt.date(subscription.trial_ends_at))}
                 </p>
               )}
               {trialExpired && (
                 <p className="text-sm text-destructive mt-1">
-                  Your trial has ended. You can still view everything, but creating projects, submissions
-                  and analyses needs a paid plan.
+                  {m.trialOver}
                 </p>
               )}
               {upgradeError && <p className="text-sm text-destructive mt-1">{upgradeError}</p>}
               {subscription?.current_period_end && (
                 <p className="text-sm text-muted-foreground">
                   <Calendar className="inline h-3 w-3 mr-1" />
-                  Renews on {format(new Date(subscription.current_period_end), 'PPP')}
+                  {m.renews(fmt.date(subscription.current_period_end))}
                 </p>
               )}
             </div>
@@ -165,7 +171,7 @@ export default function BillingPage() {
               {upgradeTarget && (
                 <Button onClick={upgrade} disabled={upgrading}>
                   <CreditCard className="mr-2 h-4 w-4" />
-                  {upgrading ? 'Upgrading…' : `Upgrade to ${upgradeTarget.name}`}
+                  {upgrading ? m.upgrading : m.upgradeTo(upgradeTarget.name)}
                 </Button>
               )}
             </div>
@@ -174,14 +180,14 @@ export default function BillingPage() {
 
         {/* Usage */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold">Usage This Month</h3>
+          <h3 className="text-sm font-semibold">{m.usage}</h3>
           
           <Card className="p-6">
             <div className="space-y-6">
               {/* Projects */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Projects</span>
+                  <span className="text-sm font-medium">{c.nav.projects}</span>
                   <span className="text-sm text-muted-foreground">
                     {usage?.projects_used || 0} / {subscription?.limits?.projects || 0}
                   </span>
@@ -207,7 +213,7 @@ export default function BillingPage() {
               {/* Submissions */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Submissions</span>
+                  <span className="text-sm font-medium">{c.nav.submissions}</span>
                   <span className="text-sm text-muted-foreground">
                     {usage?.submissions_this_month || 0} /{' '}
                     {subscription?.limits?.submissions_per_month || 0}
@@ -234,9 +240,12 @@ export default function BillingPage() {
               {/* Storage */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Storage</span>
+                  <span className="text-sm font-medium">{m.storage}</span>
                   <span className="text-sm text-muted-foreground">
-                    {usage?.storage_used_gb?.toFixed(2) || 0} GB /{' '}
+                    {usage?.storage_used_gb != null
+                      ? fmt.number(usage.storage_used_gb, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                      : 0}{' '}
+                    GB /{' '}
                     {subscription?.limits?.storage_gb || 0} GB
                   </span>
                 </div>
@@ -263,10 +272,10 @@ export default function BillingPage() {
 
         {/* Billing History */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold">Billing History</h3>
+          <h3 className="text-sm font-semibold">{m.history}</h3>
           <Card className="p-6">
             <p className="text-muted-foreground text-center py-8">
-              No billing history available yet
+              {m.noHistory}
             </p>
           </Card>
         </div>

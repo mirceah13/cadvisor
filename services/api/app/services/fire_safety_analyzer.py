@@ -3,6 +3,7 @@ Fire Safety Analysis Service
 Specialized analyzer for fire safety compliance in CAD files
 """
 
+from app.core.i18n import tr
 import logging
 import re
 from typing import Dict, Any, List, Optional, Tuple
@@ -605,7 +606,7 @@ class FireSafetyAnalyzer:
         needed = (floors > params["floors_over"] or area > params["area_over_m2"]
                   or fire_elements_count > params["fire_elements_over"])
         if needed and not self._detect_compartmentation(cad_files):
-            self._emit(findings, "RO-FIRE-010", "Floor plans", floors=floors, area=area)
+            self._emit(findings, "RO-FIRE-010", tr("Floor plans"), floors=floors, area=area)
         return findings
 
     def _check_means_of_egress(
@@ -649,7 +650,7 @@ class FireSafetyAnalyzer:
                     break
 
             if not stairs_found:
-                self._emit(findings, "RO-FIRE-020", "Floor plans", floors=floors)
+                self._emit(findings, "RO-FIRE-020", tr("Floor plans"), floors=floors)
 
         return findings
 
@@ -668,10 +669,10 @@ class FireSafetyAnalyzer:
             all_pre_fire.extend(l.get("pre_extracted_fire_elements") or [])
 
         if not legends_with_info and not all_pre_fire:
-            self._emit(findings, "RO-FIRE-001", "All drawings")
+            self._emit(findings, "RO-FIRE-001", tr("All drawings"))
         elif not legends_with_info and all_pre_fire:
             ratings_found = sorted({fe.get("rating") for fe in all_pre_fire if fe.get("rating")})
-            self._emit(findings, "RO-FIRE-002", "Drawing annotations", ratings=", ".join(ratings_found))
+            self._emit(findings, "RO-FIRE-002", tr("Drawing annotations"), ratings=", ".join(ratings_found))
         else:
             min_classes = self._params("RO-FIRE-004").get("min_classes", 2)
             for legend in legends_with_info:
@@ -757,8 +758,8 @@ class FireSafetyAnalyzer:
             for f in cad_files
         )
         if floors > 1 or has_fire_elements:
-            self._emit(findings, "RO-FIRE-040", "Floor plans", floors=floors,
-                       with_elements=" and fire-rated elements" if has_fire_elements else "")
+            self._emit(findings, "RO-FIRE-040", tr("Floor plans"), floors=floors,
+                       with_elements=tr(" and fire-rated elements") if has_fire_elements else "")
         return findings
 
     def _check_declared_escape(
@@ -772,7 +773,7 @@ class FireSafetyAnalyzer:
         """
         findings: List[Dict[str, Any]] = []
         declared = declared or {}
-        source = "Declared by the submitter"
+        source = tr("Declared by the submitter")
 
         people, exits = declared.get("occupants_floor"), declared.get("exits_floor")
         if isinstance(people, int) and exits == 1:

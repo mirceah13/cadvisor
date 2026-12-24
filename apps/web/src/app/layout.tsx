@@ -8,6 +8,9 @@ import { AuthProvider } from '@/components/providers/auth-provider'
 import { LoadingBar } from '@/components/loading-bar'
 import { GlobalLoadingSpinner } from '@/components/global-loading-spinner'
 import { IdleWarningDialog } from '@/components/idle-warning-dialog'
+import { LanguageProvider } from '@/lib/i18n'
+import { getLang, getMessages } from '@/lib/i18n/server'
+import { common } from '@/lib/i18n/common'
 
 // The fonts are bundled in ./fonts, not fetched from Google at build time: a
 // build must not fail because a font server answered differently. Each face
@@ -49,9 +52,8 @@ const displayExt = localFont({
   preload: false,
 })
 
-export const metadata: Metadata = {
-  title: 'CADVisor',
-  description: 'Building submission validation and compliance checking platform',
+export function generateMetadata(): Metadata {
+  return { title: 'CADVisor', description: getMessages(common).appTagline }
 }
 
 export default function RootLayout({
@@ -59,10 +61,13 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  // The visitor's chosen language, or the one their browser asks for
+  const lang = getLang()
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <body className={`${sans.variable} ${sansExt.variable} ${display.variable} ${displayExt.variable} font-sans antialiased`}>
         <AuthProvider>
+        <LanguageProvider initial={lang}>
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
@@ -75,6 +80,7 @@ export default function RootLayout({
             {children}
             <Toaster />
           </ThemeProvider>
+        </LanguageProvider>
         </AuthProvider>
       </body>
     </html>

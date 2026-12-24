@@ -9,6 +9,8 @@ validate_findings() then checks those pointers for real. A finding whose quote
 is not in the excerpt, or that cites nothing, is discarded and counted. What the
 model could not judge goes to `not_assessed`, never into a finding.
 """
+from app.core import i18n
+from app.core.i18n import tr
 import json
 import re
 from difflib import SequenceMatcher
@@ -130,6 +132,32 @@ SYSTEM_PROMPT = (
     "regulation_quote 'usile de evacuare au latimea libera de minimum 0,90 m'.\n"
     "Answer with JSON only."
 )
+
+_IN_ENGLISH = "Write title, description and recommendation in English, briefly."
+_EXAMPLE_TITLE = "title 'Evacuation door narrower than the minimum'"
+assert _IN_ENGLISH in SYSTEM_PROMPT and _EXAMPLE_TITLE in SYSTEM_PROMPT and "'Declared:'" in SYSTEM_PROMPT
+
+
+def system_prompt(language: Optional[str] = None) -> str:
+    """
+    The instructions for a run in `language` (default: the current one).
+
+    Only what the model writes for people changes language: the title,
+    description and recommendation of a finding, and the topic and reason of
+    what it could not assess. The rules stay the same, so SYSTEM_PROMPT is
+    still what a run's prompt version is taken from.
+    """
+    language = i18n.normalise(language) if language else i18n.current()
+    if language == "en":
+        return SYSTEM_PROMPT
+    return (
+        SYSTEM_PROMPT
+        .replace(_IN_ENGLISH, "Write title, description and recommendation, and the topic and reason of each "
+                              "not_assessed item, in Romanian, with diacritics, in the terms a Romanian fire safety "
+                              "engineer uses, briefly.")
+        .replace(_EXAMPLE_TITLE, "title 'Ușă de evacuare mai îngustă decât minimul'")
+        .replace("'Declared:'", "'Declarat:'")
+    )
 
 
 def regulation_ids(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -373,36 +401,36 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
 
     def drop(item: Any, reason: str) -> None:
         title = item.get("title") if isinstance(item, dict) else None
-        discarded.append({"title": str(title or "Untitled")[:200], "reason": reason})
+        discarded.append({"title": str(title or tr("Untitled"))[:200], "reason": reason})
 
     for item in raw:
         if not isinstance(item, dict):
-            drop(item, "Not a finding object")
+            drop(item, tr("Not a finding object"))
             continue
 
         title = str(item.get("title") or "").strip()
         description = str(item.get("description") or "").strip()
         if not title or not description:
-            drop(item, "No title or description")
+            drop(item, tr("No title or description"))
             continue
 
         severity = str(item.get("severity") or "").strip().lower()
         if severity not in SEVERITIES:
-            drop(item, f"Unknown severity '{severity}'")
+            drop(item, tr("Unknown severity '{severity}'", severity=severity))
             continue
 
         regulation = reg_by_id.get(str(item.get("regulation_id") or "").strip().strip("[]").upper())
         if not regulation:
-            drop(item, "Cites no regulation excerpt it was given")
+            drop(item, tr("Cites no regulation excerpt it was given"))
             continue
 
         quote = str(item.get("regulation_quote") or "").strip().strip('"“”')
         if len(quote) < MIN_QUOTE_CHARS:
-            drop(item, "Regulation quote missing or too short to verify")
+            drop(item, tr("Regulation quote missing or too short to verify"))
             continue
         match = quote_match(quote, regulation["text"])
         if match < MIN_QUOTE_MATCH:
-            drop(item, f"The quoted words are not in the regulation it cites ({regulation['title'][:80]})")
+            drop(item, tr("The quoted words are not in the regulation it cites ({title})", title=regulation['title'][:80]))
             continue
 
         ids = item.get("evidence_ids") or []
@@ -414,16 +442,16 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
             if fact and fact not in cited_facts:
                 cited_facts.append(fact)
         if not cited_facts:
-            drop(item, "Points at no fact read from the drawings")
+            drop(item, tr("Points at no fact read from the drawings"))
             continue
 
         # Where the numbers can be compared in code, do it, and overrule the model if it got them wrong
         numbers = numeric_check([f["text"] for f in cited_facts], quote)
         if numbers and numbers["result"] == "meets":
             # Also when the model called it "info": a requirement that is met is not a finding
-            drop(item, (
-                f"The drawing value ({numbers['measured_m']:g} m) meets the quoted "
-                f"{numbers['kind']} ({numbers['limit_m']:g} m), so there is nothing to report"
+            drop(item, tr(
+                "The drawing value ({measured:g} m) meets the quoted {kind} ({limit:g} m), so there is nothing to report",
+                measured=numbers['measured_m'], kind=tr(numbers['kind']), limit=numbers['limit_m'],
             ))
             continue
         if numbers and numbers["result"] == "violates" and severity == "info":
@@ -431,7 +459,7 @@ def validate_findings(raw: List[Any], regulations: List[Dict[str, Any]],
 
         key = (_normalise(title), regulation["id"], tuple(sorted(f["id"] for f in cited_facts)))
         if key in seen:
-            drop(item, "Duplicate of another finding")
+            drop(item, tr("Duplicate of another finding"))
             continue
         seen.add(key)
 
@@ -481,7 +509,7 @@ def location_of(facts: List[Dict[str, Any]]) -> Optional[str]:
     """A human-readable place for a finding, from the facts it rests on."""
     places = []
     for f in facts:
-        place = f["file"] + (f" · layer {f['layer']}" if f.get("layer") else "")
+        place = f["file"] + (tr(" · layer {layer}", layer=f['layer']) if f.get("layer") else "")
         if place not in places:
             places.append(place)
     return "; ".join(places[:3]) or None

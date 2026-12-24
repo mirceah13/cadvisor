@@ -7,6 +7,9 @@ import Link from 'next/link'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
+import { useMessages } from '@/lib/i18n'
+import { label } from '@/lib/i18n/common'
+import { messages } from '../messages'
 
 const API = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/organizations/invitations`
 
@@ -24,6 +27,9 @@ function AcceptInviteForm() {
   const router = useLoadingRouter()
   const searchParams = useSearchParams()
   const token = searchParams.get('token') || ''
+  const all = useMessages(messages)
+  const m = all.invite
+  const s = all.shared
 
   const [invitation, setInvitation] = useState<Invitation | null>(null)
   const [checking, setChecking] = useState(true)
@@ -51,7 +57,7 @@ function AcceptInviteForm() {
     e.preventDefault()
     if (!invitation) return
     if (!invitation.has_account && password !== confirm) {
-      setError('Passwords do not match')
+      setError(s.passwordsDoNotMatch)
       return
     }
     setLoading(true)
@@ -71,7 +77,7 @@ function AcceptInviteForm() {
           ? detail
           : Array.isArray(detail) && detail[0]?.msg
             ? String(detail[0].msg).replace(/^Value error, /, '')
-            : 'Could not accept the invitation. The link may have expired.'
+            : m.failed
       )
     } finally {
       setLoading(false)
@@ -79,17 +85,17 @@ function AcceptInviteForm() {
   }
 
   if (checking) {
-    return <p className="text-center text-sm text-muted-foreground">Checking your invitation…</p>
+    return <p className="text-center text-sm text-muted-foreground">{m.checking}</p>
   }
 
   if (!invitation) {
     return (
       <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center">
         <p className="text-sm text-destructive">
-          This invitation link is invalid or has expired. Ask the person who invited you to send a new one.
+          {m.invalid}
         </p>
         <Link href="/auth/login" className="mt-3 inline-block text-sm text-primary hover:underline">
-          Go to sign in
+          {m.goToSignIn}
         </Link>
       </div>
     )
@@ -98,8 +104,8 @@ function AcceptInviteForm() {
   if (success) {
     return (
       <div className="rounded-md border p-6 text-center space-y-2">
-        <p className="text-sm font-medium text-foreground">You have joined {invitation.organization}</p>
-        <p className="text-sm text-muted-foreground">Redirecting to sign in…</p>
+        <p className="text-sm font-medium text-foreground">{m.joined(invitation.organization)}</p>
+        <p className="text-sm text-muted-foreground">{s.redirecting}</p>
       </div>
     )
   }
@@ -107,9 +113,11 @@ function AcceptInviteForm() {
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
       <div className="rounded-md border p-4 text-sm text-muted-foreground">
-        You are joining <span className="font-medium text-foreground">{invitation.organization}</span> as{' '}
-        <span className="font-medium text-foreground">{invitation.role}</span>, with the address{' '}
-        <span className="font-medium text-foreground">{invitation.email}</span>.
+        {m.joining(
+          <span key="organization" className="font-medium text-foreground">{invitation.organization}</span>,
+          <span key="role" className="font-medium text-foreground">{label(s.roles, invitation.role)}</span>,
+          <span key="email" className="font-medium text-foreground">{invitation.email}</span>
+        )}
       </div>
 
       {error && (
@@ -120,13 +128,12 @@ function AcceptInviteForm() {
 
       {invitation.has_account ? (
         <p className="text-sm text-muted-foreground">
-          You already have a CADVisor account with this address. Accept to join, then sign in with your existing
-          password.
+          {m.hasAccount}
         </p>
       ) : (
         <>
           <div>
-            <label htmlFor="fullName" className="block text-sm font-medium text-foreground mb-2">Your name</label>
+            <label htmlFor="fullName" className="block text-sm font-medium text-foreground mb-2">{m.yourName}</label>
             <input
               id="fullName"
               type="text"
@@ -138,7 +145,7 @@ function AcceptInviteForm() {
             />
           </div>
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-foreground mb-2">Choose a password</label>
+            <label htmlFor="password" className="block text-sm font-medium text-foreground mb-2">{m.choosePassword}</label>
             <input
               id="password"
               type="password"
@@ -150,11 +157,11 @@ function AcceptInviteForm() {
               className={inputClass}
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              At least 8 characters with uppercase, lowercase, a number and a special character.
+              {m.passwordHint}
             </p>
           </div>
           <div>
-            <label htmlFor="confirm" className="block text-sm font-medium text-foreground mb-2">Confirm password</label>
+            <label htmlFor="confirm" className="block text-sm font-medium text-foreground mb-2">{m.confirmPassword}</label>
             <input
               id="confirm"
               type="password"
@@ -169,18 +176,19 @@ function AcceptInviteForm() {
       )}
 
       <Button type="submit" className="w-full" disabled={loading}>
-        {loading ? 'Joining…' : invitation.has_account ? 'Accept invitation' : 'Create account and join'}
+        {loading ? m.joiningNow : invitation.has_account ? m.accept : m.createAndJoin}
       </Button>
     </form>
   )
 }
 
 export default function AcceptInvitePage() {
+  const m = useMessages(messages).invite
   return (
     <AuthShell>
         <div>
-          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">Join your team</h2>
-          <p className="mt-2 text-center text-sm text-muted-foreground">Accept your invitation to CADVisor.</p>
+          <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">{m.title}</h2>
+          <p className="mt-2 text-center text-sm text-muted-foreground">{m.subtitle}</p>
         </div>
         <Suspense fallback={null}>
           <AcceptInviteForm />

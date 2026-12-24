@@ -8,10 +8,15 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api-client'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { PageHeader } from '@/components/page-header'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 export default function SecurityPage() {
   const router = useLoadingRouter()
   const { user } = useAuth()
+  const m = useMessages(messages)
+  const c = useMessages(common)
   const [formData, setFormData] = useState({
     currentPassword: '',
     newPassword: '',
@@ -35,15 +40,15 @@ export default function SecurityPage() {
     if (/\d/.test(password)) score++
     if (/[^A-Za-z0-9]/.test(password)) score++
 
-    if (password.length < 8) feedback.push('at least 8 characters')
-    if (!/[A-Z]/.test(password)) feedback.push('uppercase letter')
-    if (!/[a-z]/.test(password)) feedback.push('lowercase letter')
-    if (!/\d/.test(password)) feedback.push('number')
-    if (!/[^A-Za-z0-9]/.test(password)) feedback.push('special character')
+    if (password.length < 8) feedback.push(m.strength.length)
+    if (!/[A-Z]/.test(password)) feedback.push(m.strength.upper)
+    if (!/[a-z]/.test(password)) feedback.push(m.strength.lower)
+    if (!/\d/.test(password)) feedback.push(m.strength.number)
+    if (!/[^A-Za-z0-9]/.test(password)) feedback.push(m.strength.special)
 
     return {
       score,
-      feedback: feedback.length ? `Add: ${feedback.join(', ')}` : 'Strong password'
+      feedback: feedback.length ? m.strength.add(feedback) : m.strength.strong
     }
   }
 
@@ -60,13 +65,13 @@ export default function SecurityPage() {
 
     // Validation
     if (formData.newPassword !== formData.confirmPassword) {
-      setError('New passwords do not match')
+      setError(m.newPasswordsDoNotMatch)
       setLoading(false)
       return
     }
 
     if (passwordStrength.score < 3) {
-      setError('Please choose a stronger password')
+      setError(m.chooseStronger)
       setLoading(false)
       return
     }
@@ -90,7 +95,7 @@ export default function SecurityPage() {
       }, 2000)
     } catch (error: any) {
       console.error('Password change error:', error)
-      setError(error.response?.data?.detail || 'Failed to change password')
+      setError(error.response?.data?.detail || m.failed)
     } finally {
       setLoading(false)
     }
@@ -107,16 +112,16 @@ export default function SecurityPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
-          title="Security Settings"
-          description="Update your password and security preferences"
+          title={m.title}
+          description={m.description}
         />
 
         <Card className="p-6">
-          <h2 className="text-base font-semibold mb-6">Change Password</h2>
+          <h2 className="text-base font-semibold mb-6">{m.changePassword}</h2>
 
           {success && (
             <p className="mb-4 text-sm text-success">
-              Password changed successfully! Redirecting...
+              {m.changed}
             </p>
           )}
 
@@ -127,7 +132,7 @@ export default function SecurityPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="currentPassword" className="block text-sm font-medium text-muted-foreground mb-1">
-                Current Password
+                {m.currentPassword}
               </label>
               <input
                 id="currentPassword"
@@ -141,7 +146,7 @@ export default function SecurityPage() {
 
             <div>
               <label htmlFor="newPassword" className="block text-sm font-medium text-muted-foreground mb-1">
-                New Password
+                {m.newPassword}
               </label>
               <input
                 id="newPassword"
@@ -163,14 +168,14 @@ export default function SecurityPage() {
                       />
                     ))}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{passwordStrength.feedback}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{validatePassword(formData.newPassword).feedback}</p>
                 </div>
               )}
             </div>
 
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium text-muted-foreground mb-1">
-                Confirm New Password
+                {m.confirmNewPassword}
               </label>
               <input
                 id="confirmPassword"
@@ -181,7 +186,7 @@ export default function SecurityPage() {
                 className="field"
               />
               {formData.confirmPassword && formData.newPassword !== formData.confirmPassword && (
-                <p className="mt-1 text-xs text-destructive">Passwords do not match</p>
+                <p className="mt-1 text-xs text-destructive">{m.passwordsDoNotMatch}</p>
               )}
             </div>
 
@@ -190,25 +195,25 @@ export default function SecurityPage() {
                 type="submit"
                 disabled={loading}
               >
-                {loading ? 'Changing Password...' : 'Change Password'}
+                {loading ? m.changing : m.changePassword}
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => router.back()}
               >
-                Cancel
+                {c.actions.cancel}
               </Button>
             </div>
           </form>
 
           <div className="mt-8 border-t pt-6">
-            <h3 className="text-sm font-semibold mb-2">Password Requirements</h3>
+            <h3 className="text-sm font-semibold mb-2">{m.requirements}</h3>
             <ul className="space-y-1 text-sm text-muted-foreground">
-              <li>• At least 8 characters long</li>
-              <li>• Contains uppercase and lowercase letters</li>
-              <li>• Contains at least one number</li>
-              <li>• Contains at least one special character</li>
+              <li>• {m.requirementLength}</li>
+              <li>• {m.requirementCase}</li>
+              <li>• {m.requirementNumber}</li>
+              <li>• {m.requirementSpecial}</li>
             </ul>
           </div>
         </Card>

@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { RefreshCw } from 'lucide-react'
 import { dashboardApi, HealthResponse, ServiceHealth } from '@/lib/api-client'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { messages } from './system-status.messages'
 
 const POLL_INTERVAL_MS = 30_000
 
@@ -14,14 +15,6 @@ function statusColor(status: ServiceHealth['status']) {
     case 'healthy': return 'bg-success'
     case 'degraded': return 'bg-chart-5'
     case 'unavailable': return 'bg-destructive'
-  }
-}
-
-function statusLabel(status: ServiceHealth['status']) {
-  switch (status) {
-    case 'healthy': return 'Operational'
-    case 'degraded': return 'Degraded'
-    case 'unavailable': return 'Unavailable'
   }
 }
 
@@ -37,6 +30,8 @@ export function SystemStatus() {
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
+  const m = useMessages(messages)
+  const fmt = useFormat()
 
   const fetch = useCallback(async () => {
     try {
@@ -68,7 +63,7 @@ export function SystemStatus() {
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-semibold">System Status</CardTitle>
+          <CardTitle className="text-sm font-semibold">{m.title}</CardTitle>
           <Button
             variant="ghost"
             size="sm"
@@ -85,21 +80,21 @@ export function SystemStatus() {
           <div key={svc.name} className="flex items-center justify-between py-1" title={svc.message ?? undefined}>
             <div className="flex items-center gap-2">
               <div className={`h-1.5 w-1.5 rounded-full shrink-0 ${loading ? 'bg-muted animate-pulse' : statusColor(svc.status)}`} />
-              <span className="text-sm text-muted-foreground">{svc.name}</span>
+              <span className="text-sm text-muted-foreground">{m.serviceNames[svc.name] ?? svc.name}</span>
             </div>
             <div className="flex items-center gap-2">
               {svc.latency_ms != null && !loading && (
                 <span className="text-xs text-muted-foreground/60">{svc.latency_ms}ms</span>
               )}
               <span className={`text-xs font-medium ${loading ? 'text-muted-foreground' : statusTextColor(svc.status)}`}>
-                {loading ? '…' : statusLabel(svc.status)}
+                {loading ? '…' : m.status[svc.status]}
               </span>
             </div>
           </div>
         ))}
         {checkedAt && (
           <p className="text-xs text-muted-foreground/50 pt-1">
-            Checked {formatDistanceToNow(checkedAt, { addSuffix: true })}
+            {m.checked(fmt.ago(checkedAt))}
           </p>
         )}
       </CardContent>

@@ -22,6 +22,9 @@ import { useRouter } from 'next/navigation'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
 import { triggerLoading } from '@/components/global-loading-spinner'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './overview.messages'
 
 interface DashboardOverviewProps {
   stats: DashboardStats | null
@@ -32,15 +35,20 @@ interface DashboardOverviewProps {
 }
 
 function TrendBadge({ changePct }: { changePct: number | null }) {
+  const fmt = useFormat()
   if (changePct === null) return null
   const abs = Math.abs(changePct)
-  if (abs < 0.5) return <span className="flex items-center gap-0.5 text-xs text-muted-foreground"><Minus className="h-3 w-3" /> {abs}%</span>
-  if (changePct > 0) return <span className="flex items-center gap-0.5 text-xs text-success "><TrendingUp className="h-3 w-3" /> {abs}%</span>
-  return <span className="flex items-center gap-0.5 text-xs text-destructive"><TrendingDown className="h-3 w-3" /> {abs}%</span>
+  const shown = fmt.number(abs)
+  if (abs < 0.5) return <span className="flex items-center gap-0.5 text-xs text-muted-foreground"><Minus className="h-3 w-3" /> {shown}%</span>
+  if (changePct > 0) return <span className="flex items-center gap-0.5 text-xs text-success "><TrendingUp className="h-3 w-3" /> {shown}%</span>
+  return <span className="flex items-center gap-0.5 text-xs text-destructive"><TrendingDown className="h-3 w-3" /> {shown}%</span>
 }
 
 export function DashboardOverview({ stats, trends, loading, error, onRetry }: DashboardOverviewProps) {
   const router = useRouter()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
 
   if (loading) {
     return (
@@ -65,10 +73,10 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
       <div className="brick rounded-md bg-card p-6 text-center py-8">
         <AlertTriangle className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
         <p className="text-sm text-muted-foreground mb-3">
-          {error || 'Failed to load dashboard statistics'}
+          {error || m.loadFailed}
         </p>
         <button onClick={onRetry} className="text-sm font-semibold text-primary underline-offset-4 hover:underline">
-          Try again
+          {c.actions.tryAgain}
         </button>
       </div>
     )
@@ -80,21 +88,21 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
       <div className="brick on-plate studs relative rounded-lg bg-card p-8 [--stud-color:var(--tan-deep)] [--stud-count:6] [--stud-inset:24px]">
         <div className="mx-auto max-w-sm text-center">
           <EmptyScene />
-          <h3 className="text-lg font-semibold mb-1">Get started with CADVisor</h3>
+          <h3 className="text-lg font-semibold mb-1">{m.getStarted}</h3>
           <p className="text-sm text-muted-foreground mb-6">
-            Create your first project and upload CAD files to begin compliance analysis.
+            {m.getStartedText}
           </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Button size="sm" asChild onClick={() => triggerLoading()}>
               <LoadingLink href="/projects/new">
                 <Plus className="mr-2 h-4 w-4" />
-                Create Project
+                {m.createProject}
               </LoadingLink>
             </Button>
             <Button size="sm" variant="outline" asChild onClick={() => triggerLoading()}>
               <LoadingLink href="/submissions/new">
                 <FileText className="mr-2 h-4 w-4" />
-                New Submission
+                {m.newSubmission}
               </LoadingLink>
             </Button>
           </div>
@@ -108,40 +116,40 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
   const needReview = stats.findings.medium
 
   const attentionSub = needAttention > 0
-    ? `${needAttention} critical/high need attention`
+    ? m.needAttention(needAttention)
     : needReview > 0
-    ? `${needReview} medium need review`
-    : 'No urgent issues'
+    ? m.needReview(needReview)
+    : m.noUrgent
 
   const statCards = [
     {
-      title: 'Projects',
-      value: stats.projects.total,
-      sub: `${stats.projects.active} active`,
+      title: m.projects,
+      value: fmt.number(stats.projects.total),
+      sub: m.activeProjects(stats.projects.active),
       icon: FolderOpen,
       link: '/projects',
       trend: trends?.active_projects.change_pct ?? null,
     },
     {
-      title: 'Submissions',
-      value: stats.submissions.total,
-      sub: `${stats.submissions.analyzed} analyzed · ${stats.usage.submissions_this_month} this month`,
+      title: m.submissions,
+      value: fmt.number(stats.submissions.total),
+      sub: m.submissionsSub(stats.submissions.analyzed, stats.usage.submissions_this_month),
       icon: FileText,
       link: '/submissions',
       trend: trends?.submissions.change_pct ?? null,
     },
     {
-      title: 'Total Findings',
-      value: stats.findings.total,
+      title: m.totalFindings,
+      value: fmt.number(stats.findings.total),
       sub: attentionSub,
       icon: CheckCircle2,
       link: '/submissions',
       trend: trends?.findings.change_pct ?? null,
     },
     {
-      title: 'Critical Issues',
-      value: stats.findings.critical,
-      sub: noCritical ? 'None — looking good' : `${stats.findings.high} high severity`,
+      title: m.criticalIssues,
+      value: fmt.number(stats.findings.critical),
+      sub: noCritical ? m.noCritical : m.highSeverity(stats.findings.high),
       icon: AlertTriangle,
       link: '/submissions',
       alert: !noCritical,
@@ -151,18 +159,16 @@ export function DashboardOverview({ stats, trends, loading, error, onRetry }: Da
 
   const usageCards = [
     {
-      title: 'Analyses Today',
-      value: stats.usage.analyses_today,
-      sub: `${stats.submissions.pending} submission${stats.submissions.pending !== 1 ? 's' : ''} pending`,
+      title: m.analysesToday,
+      value: fmt.number(stats.usage.analyses_today),
+      sub: m.pendingSubmissions(stats.submissions.pending),
       icon: Zap,
       link: '/submissions',
     },
     {
-      title: 'Storage Used',
-      value: `${stats.usage.storage_mb < 1024
-        ? `${stats.usage.storage_mb.toFixed(1)} MB`
-        : `${(stats.usage.storage_mb / 1024).toFixed(2)} GB`}`,
-      sub: `${stats.findings.accepted} findings accepted`,
+      title: m.storageUsed,
+      value: fmt.bytes(stats.usage.storage_mb * 1024 * 1024),
+      sub: m.findingsAccepted(stats.findings.accepted),
       icon: HardDrive,
       link: null,
       isText: true,

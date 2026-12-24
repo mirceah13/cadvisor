@@ -9,8 +9,9 @@ from typing import List, Optional
 from uuid import UUID
 import logging
 
-from app.core import audit
+from app.core import audit, i18n
 from app.core.database import get_db
+from app.core.rbac import require
 from app.core.security import get_current_user
 from app.models import User, Organization, OrgMember, UserRole, OrgMemberStatus
 
@@ -32,6 +33,8 @@ class OrganizationResponse(BaseModel):
     # The caller's role there, and whether it is the organization their session is in
     role: Optional[str] = None
     is_current: bool = False
+    # What findings, reports and invitations are written in
+    language: str = "en"
     
     class Config:
         from_attributes = True
@@ -132,6 +135,7 @@ async def list_organizations(
             description=m.organization.description,
             role=m.role.value,
             is_current=bool(current and current.id == m.id),
+            language=m.organization.language,
         )
         for m in memberships
         if not m.organization.is_deleted
@@ -291,6 +295,40 @@ def _invitation_response(member: OrgMember) -> InvitationResponse:
     )
 
 
+class OrganizationSettings(BaseModel):
+    language: str
+
+
+@router.patch("/current", response_model=OrganizationResponse)
+def update_current_organization(
+    body: OrganizationSettings,
+    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(require("org:update")),
+    db: Session = Depends(get_db),
+):
+    """
+    The language the organization's findings, reports and invitations are
+    written in. Findings already made keep the language they were written in.
+    """
+    language = str(body.language or "").strip().lower()
+    if language not in i18n.LANGUAGES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"language must be one of: {', '.join(i18n.LANGUAGES)}")
+    organization = db.query(Organization).filter(Organization.id == org_id).first()
+    membership = get_current_membership(current_user, db)
+    if organization.language != language:
+        audit.record(db, "org.language_changed", org_id=org_id, user=current_user,
+                     resource=("organization", org_id),
+                     details={"changes": audit.changes({"language": organization.language}, {"language": language})})
+        organization.language = language
+        db.commit()
+    return OrganizationResponse(
+        id=str(organization.id), name=organization.name, slug=organization.slug,
+        description=organization.description, role=membership.role.value, is_current=True,
+        language=organization.language,
+    )
+
+
 @router.get("/members", response_model=List[MemberResponse])
 def list_members(
     current_user: User = Depends(get_current_user),
@@ -425,7 +463,7 @@ def invite_member(
         logger.info(f"[DEV] Invitation link: {settings.FRONTEND_URL}/auth/accept-invite?token={token}")
     background_tasks.add_task(
         send_invitation_email, email, token, organization.name,
-        current_user.name or current_user.email, body.role.value,
+        current_user.name or current_user.email, body.role.value, organization.language,
     )
     return _invitation_response(invitation)
 

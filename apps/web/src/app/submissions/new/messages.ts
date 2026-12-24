@@ -1,0 +1,121 @@
+import { defineMessages } from '@/lib/i18n/core'
+
+/** Where a file is on its way through processing; the text for each is in `stage`. */
+export type ParsingStage =
+  | 'queued'
+  | 'starting'
+  | 'translating'
+  | 'extracting'
+  | 'processing'
+  | 'completed'
+  | 'failed'
+  | 'stuck'
+
+export const messages = defineMessages({
+  en: {
+    title: 'New Submission',
+    description: 'Upload architectural plans for compliance analysis',
+    detailsTitle: 'Submission Details',
+    detailsDescription: 'Provide information about your architectural submission',
+    nameLabel: 'Submission Name *',
+    namePlaceholder: 'e.g., Office Building Phase 2',
+    descriptionLabel: 'Description',
+    descriptionPlaceholder: 'Optional description...',
+    buildingTypeLabel: 'Building Type',
+    buildingType: {
+      residential: 'Residential',
+      commercial: 'Commercial',
+      industrial: 'Industrial',
+      mixed_use: 'Mixed Use',
+    },
+    projectLabel: 'Project (Optional)',
+    noProject: 'No project selected',
+    filesLabel: 'Files',
+    selectFiles: 'Select Files',
+    uploadingFiles: 'Uploading files...',
+    creating: 'Creating...',
+    createSubmission: 'Create Submission',
+    mustBeLoggedIn: 'You must be logged in to create a submission',
+    createFailed: 'Failed to create submission',
+    processingTitle: 'File Processing',
+    processingDone: 'All files have been processed. You can now continue.',
+    processingWait: 'Please wait while your files are being processed...',
+    uploading: 'Uploading...',
+    uploadedPercent: (percent: number) => `${percent}% uploaded`,
+    elapsed: (seconds: number) => `${seconds}s`,
+    stage: {
+      queued: 'Queued for processing...',
+      starting: 'Starting translation...',
+      translating: 'Translating CAD file to SVF2...',
+      extracting: 'Extracting metadata and properties...',
+      processing: 'Processing file...',
+      completed: 'Completed',
+      failed: 'Failed',
+      stuck: 'Processing appears stuck (task may have been interrupted)',
+    } as Record<ParsingStage, string>,
+    stuckTitle: 'Processing appears stuck',
+    stuckHelp: 'The processing task may have been interrupted. You can retry to restart processing.',
+    retryProcessing: 'Retry Processing',
+    parsed: (elapsed: string | null) => (elapsed ? `Successfully parsed in ${elapsed}` : 'Successfully parsed'),
+    parsedWithWarnings: (elapsed: string | null) =>
+      elapsed ? `Parsed with warnings in ${elapsed}` : 'Parsed with warnings',
+    processingFailed: 'Processing failed',
+    continueToSubmission: 'Continue to Submission',
+    continueAnyway: 'Continue Anyway',
+    processingFiles: 'Processing files...',
+    backToList: 'Back to List',
+  },
+  ro: {
+    title: 'Documentație nouă',
+    description: 'Încarcă planșele de arhitectură pentru verificarea conformității',
+    detailsTitle: 'Detaliile documentației',
+    detailsDescription: 'Completează informațiile despre documentația de arhitectură',
+    nameLabel: 'Numele documentației *',
+    namePlaceholder: 'de ex. Clădire de birouri, etapa 2',
+    descriptionLabel: 'Descriere',
+    descriptionPlaceholder: 'Descriere opțională…',
+    buildingTypeLabel: 'Destinația clădirii',
+    buildingType: {
+      residential: 'Rezidențială',
+      commercial: 'Comercială',
+      industrial: 'Industrială',
+      mixed_use: 'Mixtă',
+    },
+    projectLabel: 'Proiect (opțional)',
+    noProject: 'Niciun proiect selectat',
+    filesLabel: 'Fișiere',
+    selectFiles: 'Alege fișiere',
+    uploadingFiles: 'Se încarcă fișierele…',
+    creating: 'Se creează…',
+    createSubmission: 'Creează documentația',
+    mustBeLoggedIn: 'Trebuie să fii autentificat pentru a crea o documentație',
+    createFailed: 'Documentația nu a putut fi creată',
+    processingTitle: 'Prelucrarea fișierelor',
+    processingDone: 'Toate fișierele au fost prelucrate. Poți continua.',
+    processingWait: 'Așteaptă până când fișierele sunt prelucrate…',
+    uploading: 'Se încarcă…',
+    uploadedPercent: (percent: number) => `${percent}% încărcat`,
+    elapsed: (seconds: number) => `${seconds} s`,
+    stage: {
+      queued: 'La rând pentru prelucrare…',
+      starting: 'Începe conversia…',
+      translating: 'Se convertește fișierul CAD în SVF2…',
+      extracting: 'Se extrag metadatele și proprietățile…',
+      processing: 'Se prelucrează fișierul…',
+      completed: 'Finalizat',
+      failed: 'Eșuat',
+      stuck: 'Prelucrarea pare blocată (este posibil ca sarcina să fi fost întreruptă)',
+    } as Record<ParsingStage, string>,
+    stuckTitle: 'Prelucrarea pare blocată',
+    stuckHelp: 'Este posibil ca prelucrarea să fi fost întreruptă. Poți reîncerca pentru a o reporni.',
+    retryProcessing: 'Reîncearcă prelucrarea',
+    parsed: (elapsed: string | null) => (elapsed ? `Citit cu succes în ${elapsed}` : 'Citit cu succes'),
+    parsedWithWarnings: (elapsed: string | null) =>
+      elapsed ? `Citit cu avertismente în ${elapsed}` : 'Citit cu avertismente',
+    processingFailed: 'Prelucrarea a eșuat',
+    continueToSubmission: 'Continuă la documentație',
+    continueAnyway: 'Continuă oricum',
+    processingFiles: 'Se prelucrează fișierele…',
+    backToList: 'Înapoi la listă',
+  },
+})

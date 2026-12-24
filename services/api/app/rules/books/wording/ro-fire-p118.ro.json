@@ -1,0 +1,87 @@
+{
+  "book": "ro-fire-p118",
+  "language": "ro",
+  "title": "Securitate la incendiu, România",
+  "rules": {
+    "RO-FIRE-001": {
+      "title": "Lipsește legenda rezistenței la foc",
+      "description": "În nicio planșă nu a fost găsită o legendă a rezistenței la foc („Legenda rezistenta la foc”) și nicio clasă de rezistență la foc.",
+      "recommendation": "Adaugă o legendă cu clasele de rezistență la foc folosite pe plan și culoarea fiecăreia."
+    },
+    "RO-FIRE-002": {
+      "title": "Clase de rezistență la foc fără legendă",
+      "description": "În adnotările planșei apar clase de rezistență la foc ({ratings}), dar nu a fost găsit titlul unei legende.",
+      "recommendation": "Verifică dacă pe plan este vizibilă o legendă intitulată „Legenda rezistenta la foc”."
+    },
+    "RO-FIRE-003": {
+      "title": "Lungime de evacuare adnotată",
+      "description": "Planșa indică o lungime de evacuare de {value} {unit}.",
+      "recommendation": "Compară această lungime cu lungimea maximă a căii de evacuare admisă de normativ pentru destinația clădirii și nivelul de stabilitate la incendiu."
+    },
+    "RO-FIRE-004": {
+      "title": "Legenda rezistenței la foc pare incompletă",
+      "description": "Legenda din {file} cuprinde {count} clasă(e) de rezistență la foc; mai puțin de {min_classes} este neobișnuit pentru un plan de clădire.",
+      "recommendation": "Asigură-te că legenda cuprinde toate clasele de rezistență la foc folosite pe plan."
+    },
+    "RO-FIRE-005": {
+      "title": "Culorile legendei nu au putut fi citite",
+      "description": "Culorile legendei rezistenței la foc din {file} nu au putut fi citite din planșă.",
+      "recommendation": "Verifică vizual că fiecare clasă de rezistență la foc are propria culoare pe plan."
+    },
+    "RO-FIRE-010": {
+      "title": "Nu a fost găsită compartimentarea la incendiu",
+      "description": "Clădirea are {floors} nivel(uri) și {area} m², ceea ce presupune de regulă compartimente de incendiu, dar în planșe nu a fost găsită nicio separare rezistentă la foc.",
+      "recommendation": "Arată pe planuri limitele compartimentelor de incendiu și pereții rezistenți la foc care le delimitează."
+    },
+    "RO-FIRE-020": {
+      "title": "Nu a fost găsită nicio scară în planșe",
+      "description": "Clădirea are {floors} nivel(uri), dar nicio scară nu este denumită sau adnotată în vreo planșă.",
+      "recommendation": "Arată scările de evacuare pe planuri și etichetează-le."
+    },
+    "RO-FIRE-030": {
+      "title": "Cea mai mare rezistență la foc pare mică",
+      "description": "Pentru o clădire cu {floors} nivel(uri) ne așteptăm la rezistențe de cel puțin {required} minute, iar cea mai mare valoare găsită este de {found} minute. Valoarea așteptată este o regulă practică după numărul de niveluri, nu un articol din normativ.",
+      "recommendation": "Verifică rezistența la foc a structurii față de nivelul de stabilitate la incendiu cerut pentru clădire."
+    },
+    "RO-FIRE-031": {
+      "title": "Unele rezistențe structurale sunt sub minimul așteptat",
+      "description": "Pentru o clădire cu {floors} nivel(uri) ne așteptăm la rezistențe structurale de cel puțin {required} minute, iar acestea sunt mai mici: {classes}. Valoarea așteptată este o regulă practică după numărul de niveluri, nu un articol din normativ.",
+      "recommendation": "Confirmă că elementele marcate {classes} nu sunt portante sau că sunt protejate până la rezistența cerută."
+    },
+    "RO-FIRE-032": {
+      "title": "Clase de rezistență la foc pe plan",
+      "description": "Planșa folosește {count} clasă(e) de rezistență la foc: {classes}. Cea mai mare este de {found} minute.",
+      "recommendation": "Verifică aceste valori cu tabelul de rezistență la foc din planșele de structură."
+    },
+    "RO-FIRE-040": {
+      "title": "Separarea la foc între zone, de verificat",
+      "description": "Clădirea are {floors} nivel(uri){with_elements}; rezistența la foc a planșeelor și a golurilor din ele nu poate fi citită dintr-un plan.",
+      "recommendation": "Verifică dacă planșeele și străpungerile lor au rezistența la foc cerută."
+    },
+    "RO-FIRE-101": {
+      "title": "O singură cale de evacuare pentru {people} persoane pe nivel",
+      "description": "Proiectantul declară {people} persoane pe nivel și {exits} ieșire. O singură cale de evacuare este admisă doar pentru mai puțin de {limit} persoane pe nivel.",
+      "recommendation": "Prevede o a doua cale de evacuare, independentă, de pe nivel sau redu numărul de persoane."
+    },
+    "RO-FIRE-102": {
+      "title": "O singură cale de evacuare depinde de lungimea de evacuare",
+      "description": "Proiectantul declară {people} persoane pe nivel și {exits} ieșire. Pentru mai mult de {free_up_to} și mai puțin de {limit} persoane, o singură cale de evacuare este admisă doar dacă lungimea de evacuare se încadrează în limita pentru evacuarea într-o singură direcție.",
+      "recommendation": "Verifică lungimea de evacuare față de limita pentru o singură direcție (coridor înfundat), după destinația clădirii, riscul de incendiu și nivelul de stabilitate la incendiu."
+    },
+    "RO-FIRE-110": {
+      "title": "Ușa de evacuare {tag} este mai îngustă decât o unitate de trecere",
+      "description": "Ușa {tag} este pe calea de evacuare, conform proiectantului, și are pe plan lățimea de {width} m. O unitate de trecere pentru evacuare necesită o lățime liberă de {minimum} m.",
+      "recommendation": "Lărgește ușa {tag} la cel puțin {minimum} m lățime liberă sau scoate-o de pe calea de evacuare."
+    },
+    "RO-FIRE-111": {
+      "title": "Ușa de evacuare {tag} este mai joasă decât înălțimea liberă minimă",
+      "description": "Ușa {tag} este pe calea de evacuare, conform proiectantului, și are pe plan înălțimea de {height} m. Căile de evacuare necesită o înălțime liberă de {minimum} m.",
+      "recommendation": "Mărește golul ușii {tag} la cel puțin {minimum} m înălțime liberă sau scoate-o de pe calea de evacuare."
+    },
+    "RO-FIRE-112": {
+      "title": "Ușa de evacuare {tag} nu a fost găsită pe plan",
+      "description": "Proiectantul indică ușa {tag} ca parte a căii de evacuare, dar nicio ușă cu această etichetă nu a fost citită din planșe, așa că dimensiunea ei nu a putut fi verificată.",
+      "recommendation": "Verifică eticheta în tabloul de tâmplărie sau corecteaz-o în datele declarate."
+    }
+  }
+}

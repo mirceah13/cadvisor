@@ -2,6 +2,9 @@ import { LoadingLink } from '@/components/loading-link'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { getMessages } from '@/lib/i18n/server'
+import { messages } from './messages'
 import { FormatsScene, HeroScene } from '@/components/landing/brick-scene'
 import { Reveal, Tilt } from '@/components/landing/motion'
 import {
@@ -24,31 +27,32 @@ const brown = 'bg-brown text-brown-foreground [--lip-color:var(--edge)] dark:[--
 
 /* The review pipeline. The numbers match the courses of the building in the hero. */
 const steps = [
-  { n: '01', title: 'Upload the package', detail: 'IFC, DXF, PDF, DOCX', icon: Upload, face: tan, lip: 'hsl(var(--tan-deep))' },
-  { n: '02', title: 'Extract what matters', detail: 'Geometry, rooms, text', icon: ScanSearch, face: terracotta, lip: 'hsl(var(--primary-lip))' },
-  { n: '03', title: 'Check against the codes', detail: 'RAG + rules engine', icon: FileSearch, face: brown, lip: 'hsl(20 20% 8%)' },
-  { n: '04', title: 'Review the findings', detail: 'Human in the loop', icon: Users, face: ivory, lip: 'hsl(var(--edge))' },
-  { n: '05', title: 'Issue the report', detail: 'Citations and evidence', icon: FileText, face: tan, lip: 'hsl(var(--tan-deep))' },
-]
+  { n: '01', key: 'upload', icon: Upload, face: tan, lip: 'hsl(var(--tan-deep))' },
+  { n: '02', key: 'extract', icon: ScanSearch, face: terracotta, lip: 'hsl(var(--primary-lip))' },
+  { n: '03', key: 'check', icon: FileSearch, face: brown, lip: 'hsl(20 20% 8%)' },
+  { n: '04', key: 'review', icon: Users, face: ivory, lip: 'hsl(var(--edge))' },
+  { n: '05', key: 'report', icon: FileText, face: tan, lip: 'hsl(var(--tan-deep))' },
+] as const
 
 /* Features laid in running bond: spans alternate so seams never line up. */
 const features = [
-  { title: 'Multi-Tenant SaaS', body: 'Organizations, Projects, and Submissions with role-based access control', icon: Building2, span: 'md:col-span-5', face: tan },
-  { title: 'CAD & Document Analysis', body: 'Support for IFC, DXF, PDF, DOCX with intelligent extraction', icon: ScanSearch, span: 'md:col-span-7', face: ivory },
-  { title: 'AI-Powered Validation', body: 'RAG + rules engine with local LLMs for compliance checking', icon: FileSearch, span: 'md:col-span-7', face: terracotta },
-  { title: 'Human-in-the-Loop', body: 'Review workflow with feedback learning for continuous improvement', icon: Users, span: 'md:col-span-5', face: ivory },
-  { title: 'Compliance Reports', body: 'PDF reports with citations, evidence, and detailed findings', icon: FileText, span: 'md:col-span-4', face: ivory },
-  { title: 'Enterprise Security', body: 'RBAC, audit logs, secure file handling, and data isolation', icon: ShieldCheck, span: 'md:col-span-8', face: brown },
-]
+  { key: 'tenants', icon: Building2, span: 'md:col-span-5', face: tan },
+  { key: 'analysis', icon: ScanSearch, span: 'md:col-span-7', face: ivory },
+  { key: 'validation', icon: FileSearch, span: 'md:col-span-7', face: terracotta },
+  { key: 'review', icon: Users, span: 'md:col-span-5', face: ivory },
+  { key: 'reports', icon: FileText, span: 'md:col-span-4', face: ivory },
+  { key: 'security', icon: ShieldCheck, span: 'md:col-span-8', face: brown },
+] as const
 
 /* Callouts around the hero scene, timed to the build */
 const chips = [
-  { text: 'Package uploaded', pos: 'left-[2%] top-[70%] sm:left-[4%]', delay: '0.5s', face: ivory },
-  { text: 'Checked against the codes', pos: 'right-[0%] top-[26%] sm:right-[2%]', delay: '1.5s', face: tan },
-  { text: 'Report issued', pos: 'left-[8%] top-[10%] sm:left-[14%]', delay: '2.6s', face: terracotta },
-]
+  { key: 'uploaded', pos: 'left-[2%] top-[70%] sm:left-[4%]', delay: '0.5s', face: ivory },
+  { key: 'checked', pos: 'right-[0%] top-[26%] sm:right-[2%]', delay: '1.5s', face: tan },
+  { key: 'issued', pos: 'left-[8%] top-[10%] sm:left-[14%]', delay: '2.6s', face: terracotta },
+] as const
 
 export default function Home() {
+  const m = getMessages(messages)
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
       {/* Header */}
@@ -58,12 +62,13 @@ export default function Home() {
             <Logo width={34} height={34} showText={true} compact />
           </LoadingLink>
           <nav className="flex items-center gap-1.5 sm:gap-3">
+            <LanguageSwitcher />
             <ThemeToggle />
             <Button variant="ghost" asChild>
-              <LoadingLink href="/auth/login">Login</LoadingLink>
+              <LoadingLink href="/auth/login">{m.login}</LoadingLink>
             </Button>
             <Button asChild>
-              <LoadingLink href="/auth/signup">Sign Up</LoadingLink>
+              <LoadingLink href="/auth/signup">{m.signUp}</LoadingLink>
             </Button>
           </nav>
         </div>
@@ -76,12 +81,12 @@ export default function Home() {
             <div className="assemble relative z-10 max-w-xl">
               <p className="mb-6 inline-flex items-center gap-2 rounded-[3px] border border-tan-deep bg-secondary px-2.5 py-1 text-xs font-bold uppercase tracking-[0.12em] text-secondary-foreground">
                 <span className="h-2 w-2 rounded-full bg-plate" aria-hidden="true" />
-                AI-Powered Building Compliance Platform
+                {m.badge}
               </p>
               <h1 className="font-display text-[2.7rem] font-extrabold leading-[1] tracking-tight sm:text-6xl xl:text-[4.6rem]">
-                Validate building submissions,{' '}
+                {m.heroLead}{' '}
                 <span className="relative whitespace-nowrap">
-                  <span className="relative z-10">piece by piece</span>
+                  <span className="relative z-10">{m.heroMark}</span>
                   <span
                     className="absolute inset-x-[-0.12em] bottom-[0.06em] z-0 h-[0.34em] rounded-[3px] bg-plate"
                     aria-hidden="true"
@@ -90,37 +95,35 @@ export default function Home() {
                 .
               </h1>
               <p className="mt-6 text-lg leading-8 text-muted-foreground">
-                CADVisor helps construction companies validate building submission packages
-                against standards, legal norms, and internal guidelines using AI-powered analysis
-                and human-in-the-loop review.
+                {m.heroBody}
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-4">
                 <Button size="lg" asChild>
                   <LoadingLink href="/auth/signup">
-                    Start Free Trial
+                    {m.startTrial}
                     <ArrowRight />
                   </LoadingLink>
                 </Button>
                 <Button size="lg" variant="outline" asChild>
-                  <LoadingLink href="#how">See how it works</LoadingLink>
+                  <LoadingLink href="#how">{m.seeHow}</LoadingLink>
                 </Button>
               </div>
               <p className="mt-6 text-sm text-muted-foreground">
-                14-day free trial · No credit card required · Cancel anytime
+                {m.trialTerms}
               </p>
             </div>
 
             <div className="relative">
               <HeroScene />
               <div aria-hidden="true">
-                {chips.map(({ text, pos, delay, face }) => (
+                {chips.map(({ key, pos, delay, face }) => (
                   <span
-                    key={text}
+                    key={key}
                     className={`l3d-chip brick brick-thick hidden items-center gap-2 rounded-md px-3 py-2 text-sm font-bold min-[420px]:inline-flex ${face} ${pos}`}
                     style={{ animationDelay: `${delay}, ${delay}` }}
                   >
                     <Check className="h-4 w-4" />
-                    {text}
+                    {m.chips[key]}
                   </span>
                 ))}
               </div>
@@ -132,7 +135,7 @@ export default function Home() {
         <section className="container px-4 pb-6 pt-2 sm:px-8">
           <Reveal className="text-center">
             <p className="l3d-rise text-xs font-bold uppercase tracking-[0.14em] text-muted-foreground">
-              Reads the files your team already produces
+              {m.formatsTitle}
             </p>
             <FormatsScene formats={['IFC', 'DXF', 'PDF', 'DOCX']} />
           </Reveal>
@@ -144,14 +147,14 @@ export default function Home() {
             <Reveal>
               <div className="l3d-rise mb-14 max-w-2xl">
                 <h2 className="font-display text-3xl font-extrabold tracking-tight lg:text-5xl">
-                  From upload to signed-off report
+                  {m.howTitle}
                 </h2>
                 <p className="mt-3 text-base text-muted-foreground">
-                  Five steps, each one seated on the last. A reviewer stays in the loop before anything is issued.
+                  {m.howBody}
                 </p>
               </div>
               <ol className="grid gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-5">
-                {steps.map(({ n, title, detail, icon: Icon, face, lip }, i) => (
+                {steps.map(({ n, key, icon: Icon, face, lip }, i) => (
                   <li key={n} className="l3d-rise" style={{ ['--i' as string]: i + 1 }}>
                     <div
                       className={`l3d-slab flex h-full flex-col gap-6 rounded-md border border-black/10 p-5 ${face}`}
@@ -162,8 +165,8 @@ export default function Home() {
                         <Icon className="h-6 w-6 opacity-80" aria-hidden="true" />
                       </div>
                       <div>
-                        <h3 className="font-display text-lg font-bold leading-tight">{title}</h3>
-                        <p className="mt-1 text-sm font-medium opacity-75">{detail}</p>
+                        <h3 className="font-display text-lg font-bold leading-tight">{m.steps[key].title}</h3>
+                        <p className="mt-1 text-sm font-medium opacity-75">{m.steps[key].detail}</p>
                       </div>
                     </div>
                   </li>
@@ -181,15 +184,15 @@ export default function Home() {
           <Reveal>
             <div className="l3d-rise mb-10 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
               <h2 className="font-display text-3xl font-extrabold tracking-tight lg:text-5xl">
-                Powerful Features
+                {m.featuresTitle}
               </h2>
               <p className="max-w-md text-base text-muted-foreground md:text-right">
-                Everything you need to streamline building compliance validation
+                {m.featuresBody}
               </p>
             </div>
             <div className="grid gap-x-[6px] gap-y-[12px] md:grid-cols-12">
-              {features.map(({ title, body, icon: Icon, span, face }, i) => (
-                <div key={title} className={`l3d-rise ${span}`} style={{ ['--i' as string]: i + 1 }}>
+              {features.map(({ key, icon: Icon, span, face }, i) => (
+                <div key={key} className={`l3d-rise ${span}`} style={{ ['--i' as string]: i + 1 }}>
                   <Tilt className={`brick brick-thick relative flex h-full gap-5 rounded-md p-6 lg:p-7 ${face}`}>
                     <span
                       className="l3d-depth-2 l3d-knob flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-black/15 bg-plate text-plate-foreground"
@@ -198,8 +201,8 @@ export default function Home() {
                       <Icon className="h-6 w-6" aria-hidden="true" />
                     </span>
                     <article className="l3d-depth-1">
-                      <h3 className="mb-1.5 font-display text-xl font-bold leading-tight">{title}</h3>
-                      <p className="text-sm leading-relaxed opacity-80">{body}</p>
+                      <h3 className="mb-1.5 font-display text-xl font-bold leading-tight">{m.features[key].title}</h3>
+                      <p className="text-sm leading-relaxed opacity-80">{m.features[key].body}</p>
                     </article>
                   </Tilt>
                 </div>
@@ -213,11 +216,9 @@ export default function Home() {
           <div className="container flex gap-4 px-4 py-6 sm:px-8">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div className="max-w-4xl">
-              <h2 className="mb-1 font-display text-base font-bold">Important Disclaimer</h2>
+              <h2 className="mb-1 font-display text-base font-bold">{m.disclaimerTitle}</h2>
               <p className="text-sm leading-relaxed opacity-90">
-                CADVisor provides decision-support suggestions and does not replace certified
-                engineering or legal review. This system is not a legal authority or certified
-                compliance body. Always consult with qualified professionals for final approval.
+                {m.disclaimerBody}
               </p>
             </div>
           </div>
@@ -229,20 +230,20 @@ export default function Home() {
             <Reveal>
               <div className="l3d-rise brick brick-thick mx-auto max-w-2xl rounded-md bg-tan p-8 text-center text-plate-foreground [--lip-color:var(--tan-deep)] sm:p-12">
                 <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">
-                  Start your first review today
+                  {m.closingTitle}
                 </h2>
                 <p className="mx-auto mt-3 max-w-md text-base opacity-80">
-                  14-day free trial · No credit card required · Cancel anytime
+                  {m.trialTerms}
                 </p>
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
                   <Button size="lg" asChild>
                     <LoadingLink href="/auth/signup">
-                      Start Free Trial
+                      {m.startTrial}
                       <ArrowRight />
                     </LoadingLink>
                   </Button>
                   <Button size="lg" variant="outline" asChild>
-                    <LoadingLink href="/auth/login">Login</LoadingLink>
+                    <LoadingLink href="/auth/login">{m.login}</LoadingLink>
                   </Button>
                 </div>
               </div>
@@ -255,7 +256,7 @@ export default function Home() {
       <footer className="border-t border-plate-deep bg-brown py-6 text-brown-foreground">
         <div className="container flex flex-col items-center justify-between gap-2 px-4 text-sm font-medium sm:flex-row sm:px-8">
           <Logo width={24} height={24} showText={false} tone="plate" />
-          <p>&copy; {new Date().getFullYear()} CADVisor. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} CADVisor. {m.rights}</p>
         </div>
       </footer>
     </div>

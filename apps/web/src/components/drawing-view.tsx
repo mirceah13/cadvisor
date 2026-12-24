@@ -6,6 +6,8 @@ import { apiClient } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './drawing-view.messages'
 
 interface Pin {
   finding_id: string
@@ -61,6 +63,7 @@ export function DrawingView({
   onSelect: (findingId: string) => void
   onPlaced: (findingIds: string[]) => void
 }) {
+  const m = useMessages(messages)
   const [data, setData] = useState<DrawingData | null>(null)
   const [fileId, setFileId] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -206,11 +209,11 @@ export function DrawingView({
         <div className="flex flex-wrap items-center gap-2">
           <MapIcon className="h-4 w-4 text-muted-foreground" />
           <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            On the drawing
+            {m.title}
           </CardTitle>
           {data.file_id && (
             <span className="text-xs text-muted-foreground">
-              {placed} of {findings.length} findings have a place on the plan
+              {m.placed(placed, findings.length)}
             </span>
           )}
           <div className="flex-1" />
@@ -265,7 +268,7 @@ export function DrawingView({
               >
                 {imageUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={imageUrl} alt="The plan" draggable={false} className="h-full w-full" />
+                  <img src={imageUrl} alt={m.planAlt} draggable={false} className="h-full w-full" />
                 )}
                 {imageUrl &&
                   numbered.map((f) =>
@@ -276,7 +279,7 @@ export function DrawingView({
                           key={`${f.id}-${i}`}
                           type="button"
                           title={f.title}
-                          aria-label={`Finding ${f.n}: ${f.title}`}
+                          aria-label={m.pinLabel(f.n, f.title)}
                           onClick={() => onSelect(f.id)}
                           className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white font-bold shadow-md transition-transform ${pinColor(f.severity)} ${
                             selected ? 'z-20 h-8 w-8 text-xs ring-4 ring-primary/60' : 'z-10 h-6 w-6 text-[10px] hover:scale-125'
@@ -290,17 +293,17 @@ export function DrawingView({
                   )}
               </div>
               <div className="absolute right-2 top-2 z-30 flex flex-col gap-1">
-                <Button size="icon" variant="secondary" className="h-7 w-7" aria-label="Zoom in" onClick={() => zoomAt(1.6)}>
+                <Button size="icon" variant="secondary" className="h-7 w-7" aria-label={m.zoomIn} onClick={() => zoomAt(1.6)}>
                   <Plus className="h-4 w-4" />
                 </Button>
-                <Button size="icon" variant="secondary" className="h-7 w-7" aria-label="Zoom out" onClick={() => zoomAt(1 / 1.6)}>
+                <Button size="icon" variant="secondary" className="h-7 w-7" aria-label={m.zoomOut} onClick={() => zoomAt(1 / 1.6)}>
                   <Minus className="h-4 w-4" />
                 </Button>
                 <Button
                   size="icon"
                   variant="secondary"
                   className="h-7 w-7"
-                  aria-label="Show the whole plan"
+                  aria-label={m.showWholePlan}
                   onClick={() => setView(clamp(1, 0, 0))}
                 >
                   <Maximize className="h-4 w-4" />
@@ -308,9 +311,8 @@ export function DrawingView({
               </div>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-              Drag to move, double-click or pinch to zoom. A pin carries the number of its finding in the list below.
-              {placed < findings.length &&
-                ' Findings without a pin are about the whole building or about something missing, so they have no place on the plan.'}
+              {m.hint}
+              {placed < findings.length && ` ${m.hintUnplaced}`}
             </p>
           </>
         )}

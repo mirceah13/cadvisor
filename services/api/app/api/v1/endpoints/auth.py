@@ -18,7 +18,7 @@ from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core import audit
+from app.core import audit, i18n
 from app.core.database import get_db
 from app.core.org import get_current_membership
 from app.core.email import (
@@ -109,6 +109,14 @@ def _home_org(user: User, db: Session):
     return membership.org_id if membership else None
 
 
+def _language_of(user: User, db: Session) -> str:
+    """The language to write to a person in: the one they chose, else their organization's."""
+    if user.language:
+        return i18n.normalise(user.language)
+    membership = get_current_membership(user, db)
+    return i18n.normalise(membership.organization.language if membership else None)
+
+
 def _clear_failed_attempts(email: str) -> None:
     try:
         _redis().delete(f"{_FAIL_PREFIX}{email}")
@@ -141,6 +149,8 @@ class SignupRequest(BaseModel):
     password: str = Field(..., min_length=8)
     full_name: str
     organization_name: str
+    # The interface language at sign-up: the organization starts in it
+    language: Optional[str] = None
 
     @field_validator("password")
     @classmethod
@@ -206,6 +216,7 @@ def _user_payload(user: User, org_member: OrgMember) -> dict:
         "name": user.name,
         "organization_id": str(org_member.org_id),
         "role": org_member.role.value,
+        "language": user.language,
     }
 
 
@@ -225,6 +236,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
     organization = Organization(
         name=body.organization_name,
         slug=slugify(body.organization_name),
+        language=i18n.normalise(body.language),
     )
     db.add(organization)
     db.flush()
@@ -254,6 +266,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         email_verified=False,
         email_verify_token=_hash_token(verify_token),
         email_verify_token_expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+        language=i18n.normalise(body.language) if body.language else None,
     )
     db.add(user)
     db.flush()
@@ -273,7 +286,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
     logger.info(f"User registered: {user.email}, org: {organization.name}")
     if settings.DEBUG and settings.ENVIRONMENT == "development":
         logger.info(f"[DEV] Email verification token for {user.email}: {verify_token}")
-    background_tasks.add_task(send_verification_email, user.email, verify_token)
+    background_tasks.add_task(send_verification_email, user.email, verify_token, organization.language)
 
     data = _token_data(user, organization.id)
     return TokenResponse(
@@ -444,7 +457,7 @@ async def forgot_password(request: PasswordResetRequestSchema, background_tasks:
         db.commit()
         if settings.DEBUG and settings.ENVIRONMENT == "development":
             logger.info(f"[DEV] Password reset token for {user.email}: {reset_token}")
-        background_tasks.add_task(send_password_reset_email, user.email, reset_token)
+        background_tasks.add_task(send_password_reset_email, user.email, reset_token, _language_of(user, db))
 
 
 @router.post("/reset-password")
@@ -478,7 +491,7 @@ async def change_password(
     audit.record(db, "auth.password_changed", org_id=_home_org(current_user, db), user=current_user)
     db.commit()
     logger.info(f"Password changed for: {current_user.email}")
-    background_tasks.add_task(send_password_changed_email, current_user.email)
+    background_tasks.add_task(send_password_changed_email, current_user.email, _language_of(current_user, db))
 
 
 @router.get("/me")
@@ -496,4 +509,29 @@ async def get_me(
         "is_active": current_user.is_active,
         "organization_id": str(org_member.org_id) if org_member else None,
         "role": org_member.role.value if org_member else None,
+        "language": current_user.language,
+        "organization_language": org_member.organization.language if org_member else None,
     }
+
+
+class LanguageChoice(BaseModel):
+    language: str
+
+    @field_validator("language")
+    @classmethod
+    def known(cls, v: str) -> str:
+        if str(v).strip().lower() not in i18n.LANGUAGES:
+            raise ValueError(f"language must be one of: {', '.join(i18n.LANGUAGES)}")
+        return str(v).strip().lower()
+
+
+@router.put("/me/language")
+async def set_my_language(
+    body: LanguageChoice,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The language of the interface a person chose. Emails to them follow it."""
+    current_user.language = body.language
+    db.commit()
+    return {"language": current_user.language}

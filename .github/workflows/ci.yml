@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   web:
-    name: Web typecheck and build
+    name: Web typecheck, tests and build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,6 +24,7 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --workspaces=false
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
@@ -31,17 +32,48 @@ jobs:
           NEXTAUTH_URL: http://localhost:3000
 
   api:
-    name: API import check
+    name: API tests
     runs-on: ubuntu-latest
+    services:
+      # The same database image the app runs on; the tests create and migrate their own database in it
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: cadvisor
+          POSTGRES_PASSWORD: ci-only-not-a-real-password
+          POSTGRES_DB: cadvisor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cadvisor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Storage, Redis, the task queue, email and the model are stand-ins inside the tests,
+      # so these only have to be present. No test reaches a hosted model.
+      DATABASE_URL: postgresql://cadvisor:ci-only-not-a-real-password@localhost:5432/cadvisor
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET: ci-only-not-a-real-secret-ci-only-not-a-real-secret
+      SESSION_SECRET: ci-only-not-a-real-secret-ci-only-not-a-real-secret
+      MINIO_ENDPOINT: localhost:9000
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/api/requirements.txt
       - name: Byte-compile API and AI service
         run: python -m compileall -q services/api/app services/ai/app
-      - name: Unit tests
+      - name: Pure-logic tests with nothing installed but pytest
+        # Guards the rule that app.grounding and app.rules import no third-party package
         working-directory: services/api
         run: |
           pip install --quiet pytest==7.4.4
           python -m pytest -q
+      - name: Install the API's requirements
+        run: pip install --quiet -r services/api/requirements.txt
+      - name: Full test suite, against a database of its own
+        working-directory: services/api
+        run: python -m pytest -q

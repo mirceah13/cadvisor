@@ -274,6 +274,13 @@ class AnalysisEngine:
                 submission_id, profile, check_type, org_id, analysis_run_id, progress_callback,
             )
 
+        if not self._drawing_files(submission_id):
+            # Nothing to read: say so, instead of reporting what is "missing" from drawings that are not there
+            reason = "No drawing has been uploaded. Add the plans (DWG, DXF, IFC or PDF) and run the analysis again."
+            logger.warning(f"Check fire_safety not_assessed: {reason}")
+            self._coverage["fire_safety"] = {"status": "not_assessed", "reason": reason, "findings": 0}
+            return []
+
         # Fire safety runs twice over the same drawings: fixed rules first, then the
         # model against the fire regulations, told what the rules already reported.
         def part(start: int, end: int):
@@ -499,7 +506,10 @@ class AnalysisEngine:
 
     def _drawing_files(self, submission_id: UUID) -> List[Dict[str, Any]]:
         """Parsed metadata of the submission's drawings, in the shape the analyzers take."""
-        files = self.db.query(File).filter(File.submission_id == submission_id).all()
+        files = self.db.query(File).filter(
+            File.submission_id == submission_id,
+            File.is_deleted == False,  # noqa: E712  a removed drawing is no longer part of the submission
+        ).all()
         out = []
         for file in files:
             ext = file.filename.rsplit('.', 1)[-1].lower() if '.' in file.filename else ''
@@ -682,7 +692,7 @@ class AnalysisEngine:
         building = profile.get("building", {})
         has_cad_files = any(
             f.filename.lower().endswith(('.dwg', '.dxf', '.ifc'))
-            for f in submission.files
+            for f in submission.files if not f.is_deleted
         )
         
         if has_cad_files or building.get("floors", 0) > 1:

@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import { RunRecord } from '@/components/run-record'
+import { RunChanges } from '@/components/run-changes'
 import type { RunInputs } from '@/lib/activity'
 
 interface AnalysisRun {
@@ -172,6 +173,11 @@ export default function AnalysisDetailPage() {
 
         <div className="mb-6">
           <RunRecord inputs={analysisRun.inputs} startedBy={analysisRun.started_by} outdated={analysisRun.outdated} />
+          {analysisRun.status === 'completed' && (
+            <div className="mt-3">
+              <RunChanges runId={analysisRun.id} />
+            </div>
+          )}
         </div>
 
         {/* Metrics Dashboard */}

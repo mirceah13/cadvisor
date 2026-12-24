@@ -47,7 +47,8 @@ def inputs(
     }
 
 
-def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any]) -> List[str]:
+def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any],
+             when: str = "after this run") -> List[str]:
     """
     Why a run no longer describes the submission as it stands. Empty when it
     still does, and for runs made before inputs were recorded (nothing to compare).
@@ -61,21 +62,21 @@ def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any]) -> Lis
     before_names, now_names = set(before.values()), set(now.values())
     for sha, name in sorted(now.items(), key=lambda item: item[1]):
         if sha not in before:
-            reasons.append(f"{name} was replaced after this run" if name in before_names
-                           else f"{name} was added after this run")
+            reasons.append(f"{name} was replaced {when}" if name in before_names
+                           else f"{name} was added {when}")
     for sha, name in sorted(before.items(), key=lambda item: item[1]):
         if sha not in now and name not in now_names:
-            reasons.append(f"{name} was removed after this run")
+            reasons.append(f"{name} was removed {when}")
 
     if (recorded.get("declared") or {}) != (current.get("declared") or {}):
         changed = sorted(k for k in set(recorded.get("declared") or {}) | set(current.get("declared") or {})
                          if (recorded.get("declared") or {}).get(k) != (current.get("declared") or {}).get(k))
-        reasons.append("The building details changed after this run: " + ", ".join(changed))
+        reasons.append(f"The building details changed {when}: " + ", ".join(changed))
 
     then = {b["id"]: b["version"] for b in recorded.get("rulebooks", [])}
     for book in current.get("rulebooks", []):
         if book["id"] not in then:
-            reasons.append(f"Rule book {book['id']} was added after this run")
+            reasons.append(f"Rule book {book['id']} was added {when}")
         elif then[book["id"]] != book["version"]:
             reasons.append(f"Rule book {book['id']} changed from version {then[book['id']]} to {book['version']}")
 
@@ -83,13 +84,13 @@ def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any]) -> Lis
     have = {r["id"]: r for r in current.get("regulations", [])}
     for rid, regulation in sorted(have.items(), key=lambda item: item[1]["title"]):
         if rid not in had:
-            reasons.append(f"The regulation \"{regulation['title']}\" was added after this run")
+            reasons.append(f"The regulation \"{regulation['title']}\" was added {when}")
         elif had[rid].get("excerpts") != regulation.get("excerpts"):
-            reasons.append(f"The regulation \"{regulation['title']}\" was read again after this run")
+            reasons.append(f"The regulation \"{regulation['title']}\" was read again {when}")
     for rid, regulation in sorted(had.items(), key=lambda item: item[1]["title"]):
         if rid not in have:
-            reasons.append(f"The regulation \"{regulation['title']}\" was removed after this run")
+            reasons.append(f"The regulation \"{regulation['title']}\" was removed {when}")
 
     if recorded.get("prompt_version") and recorded["prompt_version"] != current.get("prompt_version"):
-        reasons.append("The model's instructions changed after this run")
+        reasons.append(f"The model's instructions changed {when}")
     return reasons

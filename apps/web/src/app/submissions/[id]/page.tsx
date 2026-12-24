@@ -32,6 +32,7 @@ import { PageHeader } from '@/components/page-header'
 import { BuildingDetails, type DeclaredDetails } from '@/components/building-details'
 import { DrawingView } from '@/components/drawing-view'
 import { RunRecord } from '@/components/run-record'
+import { RunChanges } from '@/components/run-changes'
 import { SubmissionHistory } from '@/components/submission-history'
 import type { RunInputs } from '@/lib/activity'
 import { 
@@ -1421,6 +1422,7 @@ export default function SubmissionDetailPage() {
                 outdated={analysisRuns[0].outdated}
               />
             )}
+            {!analyzing && analysisRuns[0]?.status === 'completed' && <RunChanges runId={analysisRuns[0].id} />}
             {!analyzing && analysisRuns[0]?.status === 'completed' && (
               <AnalysisCoverage coverage={analysisRuns[0].coverage} />
             )}

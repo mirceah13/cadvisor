@@ -11,11 +11,11 @@ from pydantic import BaseModel, Field
 from datetime import datetime
 
 from app.core import audit
-from app.grounding import run_record
+from app.grounding import run_compare, run_record
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rbac import require
-from app.core.org import get_current_org_id, get_submission_for_org, get_finding_for_org
+from app.core.org import get_current_org_id, get_submission_for_org, get_finding_for_org, get_run_for_org
 from app.models import User, Submission, AnalysisRun, Finding, FindingStatus
 from app.services.analysis import AnalysisEngine
 from app.tasks.analysis import run_compliance_analysis, reanalyze_submission
@@ -332,6 +332,53 @@ def get_analysis_progress(
         checks_completed=checks_completed,
         total_checks=config.get("total_checks", 0)
     )
+
+
+@router.get("/runs/{run_id}/changes")
+def get_run_changes(
+    run_id: UUID,
+    against: Optional[UUID] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    What this run found differently from an earlier run of the same submission, and why.
+
+    Compares with the completed run before it unless `against` names another one.
+    `against` is null in the answer when there is no earlier run to compare with.
+    """
+    org_id = get_current_org_id(current_user, db)
+    run = get_run_for_org(db, run_id, org_id)
+    completed = db.query(AnalysisRun).filter(
+        AnalysisRun.submission_id == run.submission_id, AnalysisRun.status == "completed",
+    ).order_by(AnalysisRun.created_at).all()
+    numbers = {r.id: n for n, r in enumerate(completed, start=1)}
+
+    if against:
+        earlier = get_run_for_org(db, against, org_id)
+        if earlier.submission_id != run.submission_id or earlier.id == run.id:
+            raise HTTPException(status_code=400, detail="Compare with another run of the same submission")
+    else:
+        before = [r for r in completed if r.created_at < run.created_at]
+        earlier = before[-1] if before else None
+    if run.status != "completed" or earlier is None or earlier.status != "completed":
+        return {"run_id": run.id, "against": None}
+
+    def findings(of: AnalysisRun):
+        rows = db.query(Finding).filter(Finding.analysis_run_id == of.id).order_by(Finding.created_at).all()
+        return [{"id": str(f.id), "severity": f.severity.value, "evidence": f.evidence or {}, "statement": f.statement}
+                for f in rows]
+
+    result = run_compare.compare(
+        findings(earlier), findings(run),
+        (earlier.config or {}).get("inputs"), (run.config or {}).get("inputs"),
+    )
+    return {
+        "run_id": run.id,
+        "number": numbers.get(run.id),
+        "against": {"id": earlier.id, "number": numbers.get(earlier.id), "created_at": earlier.created_at.isoformat()},
+        **result,
+    }
 
 
 @router.get("/submissions/{submission_id}/findings", response_model=List[FindingResponse])

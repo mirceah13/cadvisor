@@ -229,3 +229,39 @@ def test_deleting_a_run_records_what_went_with_it(world, outside, regulation, up
     gone = trail(world.owner, action="analysis.run_deleted")[0]
     assert gone["details"]["findings"] == len(findings) and gone["details"]["reviewed"] == 1
     assert gone["details"]["submission"] == "Faza DTAC"
+
+
+def test_a_run_is_compared_with_the_one_before_it(world, outside, regulation, member, upgrade, signup):
+    upgrade(world.owner)
+    first, _ = analyse(world, outside, narrow_door)
+    # the fixture's run came before it and holds one finding of its own
+    changes = world.owner.get(f"/api/v1/analysis/runs/{first['id']}/changes").json()
+    assert changes["against"]["id"] == world.run_id
+
+    second, findings = analyse(world, outside, None)                 # the same input, and the model does not answer
+    changes = world.owner.get(f"/api/v1/analysis/runs/{second['id']}/changes").json()
+    assert changes["against"]["id"] == first["id"] and changes["number"] == changes["against"]["number"] + 1
+    assert changes["inputs_known"] is True and changes["input_changes"] == []
+    assert changes["new"] == [] and changes["same"] == len(findings)
+    gone = changes["gone"]
+    assert [f["title"] for f in gone] == ["Door U2 is narrower than one escape flow"]
+    assert gone[0]["source"] == "model" and "vary from run to run" in gone[0]["why"]
+
+    # changing what the next run is given is named as the cause
+    world.owner.put(f"/api/v1/submissions/{world.submission_id}", json={"declared": {"exits_floor": 1}})
+    third, _ = analyse(world, outside, None)
+    changes = world.owner.get(f"/api/v1/analysis/runs/{third['id']}/changes").json()
+    assert changes["input_changes"] == ["The building details changed between the two runs: exits_floor"]
+
+    # any earlier run can be named; another submission's or organization's cannot
+    chosen = world.owner.get(f"/api/v1/analysis/runs/{third['id']}/changes", params={"against": first["id"]}).json()
+    assert chosen["against"]["id"] == first["id"]
+    assert world.owner.get(f"/api/v1/analysis/runs/{third['id']}/changes",
+                           params={"against": third["id"]}).status_code == 400
+    assert member(world.owner, "viewer").get(f"/api/v1/analysis/runs/{third['id']}/changes").status_code == 200
+    assert signup("Alt Birou").get(f"/api/v1/analysis/runs/{third['id']}/changes").status_code == 404
+
+
+def test_a_first_run_has_nothing_to_be_compared_with(world):
+    assert world.owner.get(f"/api/v1/analysis/runs/{world.run_id}/changes").json() == {
+        "run_id": world.run_id, "against": None}

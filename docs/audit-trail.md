@@ -68,6 +68,25 @@ When any of these differs from the submission as it stands, the run is marked
 [`app/grounding/run_record.py`](../services/api/app/grounding/run_record.py).
 Runs made before this was added have no record and are never marked.
 
+## Why two runs differ
+
+Each completed run after the first shows "Compared with analysis #N": the
+findings that are new, the ones no longer reported, and the reason for each
+(`GET /api/v1/analysis/runs/{id}/changes`, optionally `?against=<run id>`).
+
+Findings are matched by what they rest on, not their wording: a rule finding by
+its rule and drawing, a model finding by the drawing facts it cites. The reason
+given is the most specific one the two runs' records support:
+
+- the finding's drawing was not part of the other run
+- what the run was given changed (building details, rule book version, regulations, the model's instructions)
+- the finding came from the model, whose answers vary from run to run on the same input (and more so when the two runs read different drawings)
+- the input was the same and the finding came from a rule, so the product itself changed
+- one of the runs predates rule numbers or the record of inputs, and can only be compared loosely
+
+Rule findings are repeatable; model findings are not. The comparison is
+[`app/grounding/run_compare.py`](../services/api/app/grounding/run_compare.py).
+
 ## Nothing disappears silently
 
 - Deleting a submission now hides it instead of removing it. Its files, runs,

@@ -1,0 +1,159 @@
+"""
+What changed between two analysis runs of the same submission, and why.
+
+Findings are matched by what they rest on, not by their wording: a rule
+finding by its rule and drawing, a model finding by the drawing facts it cites
+(a model words the same observation differently each time). Each difference
+then gets the most specific cause the two runs' records support.
+
+No third-party imports: tested where only pytest is installed.
+"""
+import re
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple
+
+from app.grounding.run_record import outdated
+
+Finding = Dict[str, Any]     # {"id", "severity", "evidence": {...}, "statement"}
+
+UNNUMBERED = ("One of these runs was made before findings carried a rule number, "
+              "so its findings cannot be matched one to one with the other run's.")
+MODEL_SAW_OTHER = ("The model was shown a different set of drawings in the two runs, "
+                   "and its answers also vary from run to run.")
+MODEL_VARIES = "The model's answers vary from run to run, even on the same input."
+
+
+def drawing(finding: Finding) -> str:
+    """The file a finding is about: the part of its location before the layer."""
+    name = ((finding.get("evidence") or {}).get("location") or "").split(" · ")[0].strip()
+    return name if re.search(r"\.\w{2,5}$", name) else ""       # "Floor plans" is a place, not a file
+
+
+def source(finding: Finding) -> str:
+    evidence = finding.get("evidence") or {}
+    if evidence.get("rule"):
+        return "rule"
+    return "model" if str(evidence.get("method") or "").startswith("model") else "check"
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", (text or "").lower()))
+
+
+def key(finding: Finding) -> Tuple:
+    """What makes two findings of different runs the same finding."""
+    evidence = finding.get("evidence") or {}
+    kind = source(finding)
+    if kind == "rule":
+        return ("rule", evidence["rule"].get("id"), drawing(finding))
+    if kind == "model":
+        facts = sorted({_words(f.get("text", "")) for f in evidence.get("facts") or [] if f.get("text")})
+        if facts:
+            return ("model", drawing(finding), tuple(facts))
+    return (kind, drawing(finding), _words(evidence.get("title") or finding.get("statement") or ""))
+
+
+def _keyed(findings: List[Finding]) -> Dict[Tuple, Finding]:
+    """Findings by key; a second finding with the same key in one run gets its own slot."""
+    seen: Counter = Counter()
+    out = {}
+    for finding in findings:
+        k = key(finding)
+        out[k + (seen[k],)] = finding
+        seen[k] += 1
+    return out
+
+
+def _drawings(inputs: Optional[Dict[str, Any]], findings: List[Finding]) -> Optional[set]:
+    """The drawings a run read: from its record, else (older runs) from its findings."""
+    if inputs:
+        return {f["name"] for f in inputs.get("files", [])}
+    names = {drawing(f) for f in findings} - {""}
+    return names or None
+
+
+def _shown(finding: Finding, why: str) -> Dict[str, Any]:
+    evidence = finding.get("evidence") or {}
+    return {
+        "id": finding.get("id"),
+        "title": evidence.get("title") or (finding.get("statement") or "")[:120],
+        "severity": finding.get("severity"),
+        "source": source(finding),
+        "rule": (evidence.get("rule") or {}).get("id"),
+        "drawing": drawing(finding) or None,
+        "why": why,
+    }
+
+
+def compare(
+    earlier: List[Finding], later: List[Finding],
+    earlier_inputs: Optional[Dict[str, Any]] = None, later_inputs: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    {"same", "new", "gone", "severity_changed", "input_changes", "inputs_known", "summary"}.
+    "new" and "gone" list findings with the reason each one differs.
+    """
+    before, after = _keyed(earlier), _keyed(later)
+    drawings_before = _drawings(earlier_inputs, earlier)
+    drawings_after = _drawings(later_inputs, later)
+    inputs_known = bool(earlier_inputs and later_inputs)
+    input_changes = outdated(earlier_inputs, later_inputs, when="between the two runs") if inputs_known else []
+    if not inputs_known and drawings_before is not None and drawings_after is not None:
+        # An older run recorded nothing, but its findings still name the drawings it read
+        input_changes = (
+            [f"{name} was analysed in the earlier run but not in this one" for name in sorted(drawings_before - drawings_after)]
+            + [f"{name} was analysed in this run but not in the earlier one" for name in sorted(drawings_after - drawings_before)]
+        )
+    # Changes that are not about which drawings were read (those are explained per drawing)
+    other_changes = [c for c in input_changes
+                     if c.startswith(("The building details", "Rule book", "The regulation", "The model's instructions"))]
+
+    # Findings from before the rule library carry no rule number to match on
+    unnumbered = any(source(f) == "check" for f in earlier + later)
+
+    def why(finding: Finding, gone: bool) -> str:
+        name = drawing(finding)
+        if name and gone and drawings_after is not None and name not in drawings_after:
+            return f"{name} was not part of this run."
+        if name and not gone and drawings_before is not None and name not in drawings_before:
+            return f"{name} was not part of the earlier run."
+        if other_changes:
+            return "What the run was given changed: " + "; ".join(other_changes) + "."
+        if source(finding) == "model":
+            # With other drawings in the run the model was shown different facts, which alone can change its answer
+            return MODEL_SAW_OTHER if input_changes else MODEL_VARIES
+        if unnumbered:
+            return UNNUMBERED
+        if inputs_known:
+            return "The run was given the same input, so the way the product reads the drawing or applies this rule changed."
+        return ("The earlier run did not record what it was given. A rule gives the same result for the same input, "
+                "so the input or the product changed in between.")
+
+    gone = [_shown(before[k], why(before[k], True)) for k in before if k not in after]
+    new = [_shown(after[k], why(after[k], False)) for k in after if k not in before]
+    severity_changed = [
+        {**_shown(after[k], ""), "from": before[k].get("severity"), "to": after[k].get("severity")}
+        for k in after if k in before and before[k].get("severity") != after[k].get("severity")
+    ]
+    same = sum(1 for k in after if k in before)
+
+    order = {"critical": 0, "warning": 1, "info": 2}
+    for group in (gone, new):
+        group.sort(key=lambda f: (order.get(f["severity"], 3), f["title"]))
+
+    if not gone and not new and not severity_changed:
+        summary = "The same findings as the earlier run."
+    else:
+        parts = []
+        if new:
+            parts.append(f"{len(new)} new")
+        if gone:
+            parts.append(f"{len(gone)} no longer reported")
+        if severity_changed:
+            parts.append(f"{len(severity_changed)} with a different severity")
+        summary = ", ".join(parts) + f"; {same} unchanged."
+        summary = summary[0].upper() + summary[1:]
+    return {
+        "same": same, "new": new, "gone": gone, "severity_changed": severity_changed,
+        "input_changes": input_changes, "inputs_known": inputs_known, "summary": summary,
+    }

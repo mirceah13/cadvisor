@@ -29,7 +29,7 @@ FROM python:3.11-slim
 WORKDIR /app
 
 # System dependencies
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libpq-dev \
     tesseract-ocr \
@@ -46,15 +46,21 @@ RUN pip install --no-cache-dir -r requirements.prod.txt
 # DWG converter built above
 COPY --from=libredwg /opt/libredwg/bin/dwg2dxf /usr/local/bin/dwg2dxf
 
-# Application code
-COPY services/api/ .
+# Application code, owned by an unprivileged user: nothing in the image runs as root
+RUN useradd --system --uid 10001 --home-dir /app cadvisor
+COPY --chown=cadvisor:cadvisor services/api/ .
+RUN mkdir -p uploads temp logs && chown -R cadvisor:cadvisor /app
+USER cadvisor
 
-RUN mkdir -p uploads temp logs
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD curl -f http://localhost:${PORT:-8000}/health || exit 1
 
-# Railway sets $PORT automatically; fall back to 8000 for other hosts
-CMD sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 2"
+# The API: migrate, then serve. A host that sets $PORT overrides 8000.
+# --proxy-headers makes the audit trail record the visitor's address, not the proxy's;
+# FORWARDED_ALLOW_IPS says which proxies to believe (the default trusts only localhost).
+# The worker uses this same image with another command: see docs/PRODUCTION.md.
+CMD sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${API_WORKERS:-2} --proxy-headers"

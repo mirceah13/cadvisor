@@ -55,6 +55,9 @@ class FakeRedis:
     def __init__(self):
         self.data = {}
 
+    def ping(self):
+        return True
+
     def get(self, key):
         return self.data.get(key)
 

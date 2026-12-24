@@ -8,7 +8,7 @@
 
 - 🏗️ **Multi-tenant SaaS** - Organizations, Projects, and Submissions
 - 📁 **CAD & Document Analysis** - IFC, DXF, PDF, DOCX support
-- 🤖 **AI-Powered Validation** - RAG + rules engine with local LLMs (Ollama)
+- 🤖 **AI-Powered Validation** - a versioned rule library plus a hosted model, grounded in the regulations you upload
 - 👥 **Human-in-the-Loop** - Review workflow with feedback learning
 - 📊 **Compliance Reports** - PDF reports with citations and evidence
 - 🔐 **Enterprise Security** - RBAC, audit logs, secure file handling
@@ -19,17 +19,18 @@
 
 - **Frontend**: Next.js 14.2 (App Router), TypeScript, TailwindCSS, shadcn/ui
 - **API**: Python FastAPI
-- **AI Service**: Python FastAPI + Ollama + IfcOpenShell + ezdxf
+- **Drawing readers**: IfcOpenShell, ezdxf, PyMuPDF (DWG through Autodesk APS or a bundled converter)
 - **Database**: PostgreSQL + pgvector
 - **Queue**: Celery + Redis
 - **Storage**: MinIO (S3-compatible)
-- **Inference**: Ollama (local LLMs + embeddings)
+- **Model**: OpenAI by default (checks and embeddings); Anthropic or a local Ollama you run yourself are options
 
 ## Prerequisites
 
 - Docker Desktop with Docker Compose
-- 16GB+ RAM recommended (for running Ollama models)
-- 20GB+ free disk space
+- 8GB+ RAM
+- 10GB+ free disk space
+- An OpenAI API key in `.env` (`OPENAI_API_KEY`). Without one, analyses run on the rule library only.
 
 ## Quick Start
 
@@ -73,16 +74,6 @@ docker compose exec api python scripts/seed.py
 - Email: `admin@cadvisor.local`
 - Password: `CADVisor2025!`
 
-### 4. Setup Ollama Models
-
-```bash
-# Download LLM (mistral recommended for dev)
-docker compose exec ollama ollama pull mistral:7b-instruct
-
-# Download embedding model
-docker compose exec ollama ollama pull nomic-embed-text
-```
-
 ### Verify the stack
 
 ```bash
@@ -91,13 +82,6 @@ make smoke   # end-to-end API + tenant-isolation checks against the running stac
 
 Other local URLs: MinIO S3 API on http://localhost:9002, Mailpit (catches all outgoing email,
 including verification and password-reset links) on http://localhost:8025.
-
-### 5. Ingest Sample Knowledge Base
-
-```bash
-# Upload sample building codes/standards
-docker compose exec api python scripts/ingest_sample_kb.py
-```
 
 ## Usage Workflow
 
@@ -181,7 +165,6 @@ docker compose exec api python scripts/ingest_sample_kb.py
 
 ### Unsupported Formats
 
-- **DWG**: Export to DXF from AutoCAD
 - **ArchiCAD proprietary**: Export to IFC
 - **Revit RVT**: Export to IFC
 
@@ -189,8 +172,8 @@ docker compose exec api python scripts/ingest_sample_kb.py
 
 ```
 ┌─────────────┐      ┌─────────────┐      ┌─────────────┐
-│   Next.js   │─────▶│   FastAPI   │─────▶│ AI Service  │
-│     Web     │      │     API     │      │   (Ollama)  │
+│   Next.js   │─────▶│   FastAPI   │─────▶│ Hosted model│
+│     Web     │      │     API     │      │  (OpenAI)   │
 └─────────────┘      └─────────────┘      └─────────────┘
                             │                      │
                             ▼                      ▼
@@ -215,15 +198,14 @@ CADVISOR/
 ├── apps/
 │   └── web/                 # Next.js frontend
 ├── services/
-│   ├── api/                 # FastAPI main API
-│   └── ai/                  # AI orchestration service
-├── packages/
-│   └── shared/              # Shared types + OpenAPI client
+│   └── api/                 # FastAPI API, Celery worker, rule library, evals
+├── docs/                    # One page per area, guides, regulations
 ├── infra/
 │   ├── docker/              # Dockerfiles
-│   └── migrations/          # Database migrations
+│   └── deploy/              # Host service definitions
 ├── scripts/                 # Utility scripts
-└── docker-compose.yml       # Local development stack
+├── docker-compose.yml       # Local development stack
+└── docker-compose.prod.yml  # The production images as one stack
 ```
 
 ### Running Services Individually
@@ -293,10 +275,10 @@ MINIO_ENDPOINT=minio:9000
 MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
 
-# AI
-OLLAMA_BASE_URL=http://ollama:11434
-DEFAULT_LLM_MODEL=mistral:7b-instruct
-DEFAULT_EMBEDDING_MODEL=nomic-embed-text
+# Model
+LLM_PROVIDER=openai
+OPENAI_API_KEY=
+EMBEDDING_PROVIDER=openai
 
 # Auth
 JWT_SECRET=<generate-strong-secret>
@@ -370,38 +352,32 @@ curl -X POST http://localhost:8000/api/billing/mock/upgrade-plan \
   -d '{"plan": "pro"}'
 ```
 
-## Production Deployment
+## Production
 
-See [docs/PRODUCTION.md](docs/PRODUCTION.md) for:
-- Kubernetes manifests
-- Secrets management (Vault, AWS Secrets Manager)
-- S3 storage configuration
-- Horizontal scaling (API, AI, Celery workers)
-- SSL/TLS setup
-- Monitoring and observability
-- Backup strategies
-- Disaster recovery
+Nothing is deployed yet, but a release can be rehearsed on your machine:
 
-### Recommended Hosting
+```bash
+scripts/prod_check.sh
+```
 
-- **Cloud**: AWS (ECS/EKS), Google Cloud (GKE), Azure (AKS)
-- **Platform**: Railway, Render, Fly.io
-- **Self-hosted**: Any Docker/K8s cluster
+It builds the production images, starts them as their own stack with throwaway
+secrets and empty data, checks the product end to end and removes the stack
+again. CI runs it on every pull request.
+
+```bash
+scripts/backup.sh                         # database + stored files, into backups/
+scripts/verify_backup.sh backups/<time>   # proves the backup restores
+```
+
+Settings, health checks, backups, deleted-data retention and what is still to
+decide before a first deployment: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## Troubleshooting
 
-### Ollama Out of Memory
-
-Reduce model size:
-```bash
-docker compose exec ollama ollama pull mistral:7b-instruct-q4_0
-```
-
 ### Slow Analysis
 
-- Check Celery worker logs: `docker compose logs -f celery`
+- Check Celery worker logs: `docker compose logs -f celery-worker`
 - Increase worker concurrency: `CELERY_WORKERS=4` in `.env`
-- Use GPU acceleration (requires CUDA-enabled Ollama)
 
 ### Upload Fails
 

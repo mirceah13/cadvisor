@@ -1,0 +1,44 @@
+# Keeps secrets, local state and bulk out of every image build.
+# The build context is the repo root for all Dockerfiles in infra/docker.
+
+# Secrets and local configuration: never in an image
+.env
+.env.*
+!.env.example
+!.env.local.example
+!.env.production.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Version control, editor and agent state
+.git
+.github
+.claude
+.agents
+.vscode
+.idea
+
+# Installed and built output: rebuilt inside the image
+**/node_modules
+**/.next
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.venv
+**/venv
+
+# Local data
+**/uploads
+**/temp
+**/logs
+*.log
+backups
+
+# Not needed to run the product
+docs
+*.md
+services/api/tests
+services/api/evals
+apps/web/src/__tests__
+celerybeat-schedule*

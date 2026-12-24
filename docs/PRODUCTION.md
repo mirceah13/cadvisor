@@ -1,363 +1,141 @@
-# Production Deployment Guide
+# Running CADVisor in production
 
-## Prerequisites
+Nothing here has been deployed yet. This page describes what is ready, how to
+rehearse a release on your own machine, and what is still to decide before the
+first real deployment.
 
-- Kubernetes cluster (1.20+) or Docker Swarm
-- PostgreSQL 16+ with pgvector extension
-- Redis 7+
-- S3-compatible object storage (AWS S3, MinIO, etc.)
-- Domain name with SSL certificate
-- SMTP server (for email notifications)
-- GPU instance (optional, for faster Ollama inference)
+## What a deployment consists of
 
-## Environment Variables (Production)
+| Part | Image | Notes |
+| --- | --- | --- |
+| API | `infra/docker/api.prod.Dockerfile` | Runs the migrations, then serves on port 8000 |
+| Worker | the same image, another command | Reads drawings, runs analyses, builds reports, runs the scheduled jobs |
+| Web app | `infra/docker/web.prod.Dockerfile` | Next.js standalone server on port 3000 |
+| PostgreSQL 16 with pgvector | `pgvector/pgvector:pg16` | or a managed database that offers pgvector |
+| Redis 7 | `redis:7-alpine` | queue for the worker, sign-in lockouts |
+| File storage | MinIO or any S3-compatible service | drawings, regulations, reports |
 
-```env
-# Application
-ENVIRONMENT=production
-DEBUG=false
-LOG_LEVEL=info
+[`docker-compose.prod.yml`](../docker-compose.prod.yml) runs all of them on one
+machine and is the reference for any other host. `infra/deploy/*.toml` are
+Railway service definitions for the same images.
 
-# Database
-DATABASE_URL=postgresql://user:password@postgres:5432/buildguard?sslmode=require
-DB_POOL_SIZE=50
-DB_MAX_OVERFLOW=100
+Both application images run as unprivileged users, contain no source mounts,
+tests or `.env` files (see [`.dockerignore`](../.dockerignore)) and have health checks.
 
-# Redis
-REDIS_URL=redis://redis:6379/0
-
-# Security (GENERATE STRONG SECRETS!)
-JWT_SECRET=<generate-64-char-random-string>
-SESSION_SECRET=<generate-64-char-random-string>
-
-# Storage (AWS S3)
-MINIO_ENDPOINT=s3.amazonaws.com
-MINIO_ROOT_USER=<aws-access-key>
-MINIO_ROOT_PASSWORD=<aws-secret-key>
-MINIO_USE_SSL=true
-MINIO_BUCKET_NAME=buildguard-production-files
-MINIO_REGION=us-east-1
-
-# CORS (production domains)
-CORS_ORIGINS=https://buildguard.example.com,https://app.buildguard.example.com
-ALLOWED_HOSTS=buildguard.example.com,app.buildguard.example.com
-
-# Ollama (dedicated GPU instance)
-OLLAMA_BASE_URL=http://ollama-gpu:11434
-
-# Email
-ENABLE_EMAIL_VERIFICATION=true
-SMTP_HOST=smtp.sendgrid.net
-SMTP_PORT=587
-SMTP_USER=apikey
-SMTP_PASSWORD=<sendgrid-api-key>
-SMTP_FROM_EMAIL=noreply@buildguard.example.com
-
-# Monitoring
-SENTRY_DSN=<sentry-dsn>
-ENABLE_METRICS=true
-
-# Billing (Stripe)
-BILLING_PROVIDER=stripe
-STRIPE_SECRET_KEY=<stripe-secret-key>
-STRIPE_WEBHOOK_SECRET=<stripe-webhook-secret>
-```
-
-## Docker Production Images
-
-### Build Production Images
+## Rehearsing a release
 
 ```bash
-# API Service
-docker build -f infra/docker/api.Dockerfile -t buildguard/api:1.0.0 .
-
-# AI Service
-docker build -f infra/docker/ai.Dockerfile -t buildguard/ai:1.0.0 .
-
-# Web Frontend
-docker build -f infra/docker/web.Dockerfile --target production -t buildguard/web:1.0.0 .
+scripts/prod_check.sh
 ```
 
-### Push to Registry
+Builds the production images, starts them as a stack of their own with
+throwaway secrets and empty data, and checks that:
+
+- the API is ready (database, Redis and storage answer) and the web app answers
+- neither image runs as root, and neither contains an `.env` file
+- the API documentation is not public
+- sign-up, creating a project and a submission work (so the migrations ran)
+- the worker reads an uploaded drawing, and the stored file downloads again
+
+Then it removes the stack and its data. It deploys nothing and does not touch
+the development stack. `--keep` leaves it running on http://localhost:3100 to
+look at; `--down` removes it. CI runs the same script on every pull request.
+
+It does not call a hosted model, so analyses are not exercised.
+
+## Settings
+
+[`.env.production.example`](../.env.production.example) lists every setting
+with what it is for. Keep the filled-in file out of the repository.
+
+### What the API checks at startup
+
+With `ENVIRONMENT=production` the API refuses to start when:
+
+- `DEBUG` or `SQL_ECHO` is on
+- `JWT_SECRET` or `SESSION_SECRET` is shorter than 32 characters, a placeholder, or the two are equal
+- `CORS_ORIGINS` contains `*`, localhost or an http address
+- `FRONTEND_URL` is localhost or http (it goes into emailed links)
+- the storage credentials are missing or the MinIO defaults
+
+It starts, but logs a warning, when `ALLOWED_HOSTS` is `*`, email is off,
+billing is the mock provider, or the purge of deleted files is off.
+
+## Health
+
+| Address | Says | Use it for |
+| --- | --- | --- |
+| `GET /health` | the process is up | restarting a hung container |
+| `GET /health/ready` | database, Redis and storage answer; 503 and which one otherwise | load balancers, uptime monitoring |
+
+Neither reveals why something is down; the reason is in the API log. Every
+request is logged with an id that is also returned as `X-Request-ID`.
+
+There is no metrics endpoint and no error-tracking service wired in yet.
+
+## Releasing a new version
+
+1. `scripts/backup.sh` (below).
+2. Build and start the new images. The API runs `alembic upgrade head` before
+   it serves; migrations so far only add to the schema.
+3. Restart the worker: it does not pick up new code on its own.
+4. Check `/health/ready`.
+
+To go back, start the previous images. A migration that the old code cannot
+live with has to be reversed first with `alembic downgrade <revision>`.
+
+After changing how regulations are split or embedded, run
+`python scripts/rechunk_kb.py` or `python scripts/reembed_kb.py` in the API
+container (see [analysis-grounding.md](analysis-grounding.md)).
+
+## Backups
 
 ```bash
-docker tag buildguard/api:1.0.0 registry.example.com/buildguard/api:1.0.0
-docker push registry.example.com/buildguard/api:1.0.0
-
-docker tag buildguard/ai:1.0.0 registry.example.com/buildguard/ai:1.0.0
-docker push registry.example.com/buildguard/ai:1.0.0
-
-docker tag buildguard/web:1.0.0 registry.example.com/buildguard/web:1.0.0
-docker push registry.example.com/buildguard/web:1.0.0
+scripts/backup.sh [folder]              # database dump + every stored file + checksums
+scripts/verify_backup.sh <backup>       # restores into a scratch database and compares
+scripts/restore.sh <backup> --replace-everything
 ```
 
-## Kubernetes Deployment
+- A backup is `database.dump` (pg_dump custom format), `storage.tar` and
+  `SHA256SUMS`, in a folder only its owner can read. It contains everything
+  the product knows: store it encrypted and off the machine.
+- `verify_backup.sh` proves the dump restores, without touching live data.
+  Run it after each backup; a backup that was never restored is a hope.
+- `restore.sh` replaces the database and asks for its name to be typed first.
+  Stop the API and the worker before running it.
+- The scripts find the containers by name (`DB_CONTAINER`, `API_CONTAINER`).
+  With a managed database, use its own point-in-time recovery and keep
+  `storage.tar`, or turn on versioning in the storage service.
 
-### 1. Create Namespace
+Nothing schedules backups yet: run `scripts/backup.sh` from cron or the host's scheduler.
 
-```yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: cadvisor
-```
+## Deleted data
 
-### 2. Secrets
+Deleting a file, submission or project hides it and keeps the data. With
+`PURGE_DELETED_FILES=true` a daily job (03:15 UTC) removes the stored copy of
+files deleted more than `SOFT_DELETE_RETENTION_DAYS` ago. The database row
+(name, size, SHA-256) stays so an old analysis can still name the file it
+read, and the removal is written to the audit trail.
 
 ```bash
-kubectl create secret generic buildguard-secrets \
-  --from-literal=jwt-secret=<secret> \
-  --from-literal=session-secret=<secret> \
-  --from-literal=database-url=<url> \
-  --from-literal=redis-url=<url> \
-  -n buildguard
+python -m app.tasks.maintenance            # what would be removed; changes nothing
+python -m app.tasks.maintenance --purge    # remove it now
 ```
 
-### 3. ConfigMap
+The scheduled jobs run on the worker started with `--beat`. Run exactly one such worker.
 
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: buildguard-config
-  namespace: buildguard
-data:
-  ENVIRONMENT: "production"
-  LOG_LEVEL: "info"
-  # Add other non-sensitive config
-```
+## Behind a proxy
 
-### 4. Deployments
+The API is started with `--proxy-headers`. Set `FORWARDED_ALLOW_IPS` to the
+proxy's address, otherwise the audit trail records the proxy and not the
+visitor. Terminate TLS at the proxy; the containers speak http to each other.
 
-**API Deployment:**
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: buildguard-api
-  namespace: buildguard
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: buildguard-api
-  template:
-    metadata:
-      labels:
-        app: buildguard-api
-    spec:
-      containers:
-      - name: api
-        image: registry.example.com/buildguard/api:1.0.0
-        ports:
-        - containerPort: 8000
-        envFrom:
-        - configMapRef:
-            name: buildguard-config
-        - secretRef:
-            name: buildguard-secrets
-        resources:
-          requests:
-            memory: "512Mi"
-            cpu: "500m"
-          limits:
-            memory: "2Gi"
-            cpu: "2000m"
-        livenessProbe:
-          httpGet:
-            path: /health
-            port: 8000
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /health
-            port: 8000
-          initialDelaySeconds: 10
-          periodSeconds: 5
-```
+## Before the first real deployment
 
-**Similar deployments for:**
-- AI Service (2 replicas, GPU nodeSelector)
-- Celery Worker (4 replicas, CPU-heavy)
-- Web Frontend (3 replicas behind CDN)
-
-### 5. Services & Ingress
-
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: buildguard-api
-  namespace: buildguard
-spec:
-  selector:
-    app: buildguard-api
-  ports:
-  - port: 8000
-    targetPort: 8000
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: buildguard-ingress
-  namespace: buildguard
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
-spec:
-  tls:
-  - hosts:
-    - app.buildguard.example.com
-    secretName: buildguard-tls
-  rules:
-  - host: app.buildguard.example.com
-    http:
-      paths:
-      - path: /api
-        pathType: Prefix
-        backend:
-          service:
-            name: buildguard-api
-            port:
-              number: 8000
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: buildguard-web
-            port:
-              number: 3000
-```
-
-## Database Migration
-
-```bash
-# Run migrations via Job
-kubectl run migration-job \
-  --image=registry.example.com/buildguard/api:1.0.0 \
-  --env-from=secret/buildguard-secrets \
-  --restart=Never \
-  --command -- alembic upgrade head
-```
-
-## Horizontal Pod Autoscaling
-
-```yaml
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: buildguard-api-hpa
-  namespace: buildguard
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: buildguard-api
-  minReplicas: 3
-  maxReplicas: 10
-  metrics:
-  - type: Resource
-    resource:
-      name: cpu
-      target:
-        type: Utilization
-        averageUtilization: 70
-```
-
-## Monitoring
-
-### Prometheus Metrics
-
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: buildguard-api-metrics
-  namespace: buildguard
-  labels:
-    prometheus: "true"
-spec:
-  selector:
-    app: buildguard-api
-  ports:
-  - port: 9090
-    name: metrics
-```
-
-### Grafana Dashboards
-
-- API request rate, latency, errors
-- Celery task queue length, processing time
-- Database connection pool usage
-- File upload/download metrics
-- Analysis run duration
-- LLM token usage
-
-## Backup Strategy
-
-### Database Backups
-
-```bash
-# Daily automated backups to S3
-pg_dump -h $DB_HOST -U $DB_USER -d buildguard | gzip > backup-$(date +%Y%m%d).sql.gz
-aws s3 cp backup-$(date +%Y%m%d).sql.gz s3://buildguard-backups/db/
-```
-
-### S3 Object Versioning
-
-Enable versioning on the S3 bucket for file uploads.
-
-## Disaster Recovery
-
-1. **RTO (Recovery Time Objective)**: 1 hour
-2. **RPO (Recovery Point Objective)**: 15 minutes
-
-**Recovery Steps:**
-1. Restore database from latest backup
-2. Deploy application from latest stable images
-3. Verify health checks pass
-4. Restore DNS and ingress routes
-
-## Security Checklist
-
-- [ ] All secrets in external secret manager (AWS Secrets Manager, Vault)
-- [ ] Database connections use SSL
-- [ ] S3 bucket has encryption at rest enabled
-- [ ] API rate limiting configured
-- [ ] WAF rules active (AWS WAF, Cloudflare)
-- [ ] DDoS protection enabled
-- [ ] Audit logs shipped to SIEM
-- [ ] Regular security scans (Trivy, Snyk)
-- [ ] Least privilege IAM roles
-- [ ] Network policies for pod-to-pod communication
-
-## Cost Optimization
-
-- Use spot/preemptible instances for Celery workers
-- Enable S3 lifecycle policies for old files
-- Use CloudFront/CDN for static assets
-- Implement caching (Redis) aggressively
-- Use reserved instances for baseline capacity
-
-## Scaling Guidelines
-
-**< 100 users:**
-- 2 API pods
-- 1 AI pod
-- 2 Celery workers
-
-**100-1000 users:**
-- 5 API pods
-- 2 AI pods (with GPU)
-- 5 Celery workers
-
-**1000+ users:**
-- 10+ API pods
-- 4+ AI pods (GPU cluster)
-- 10+ Celery workers
-- Consider microservices split
-
-## Support
-
-For production support, contact: devops@buildguard.example
+- **Billing**: the mock provider takes no payment (roadmap point 7).
+- **Email**: an SMTP account, and `SMTP_FROM` on a domain you control.
+- **The sign-in page pre-fills a test account** for convenience during
+  development. Remove it before the product is reachable by anyone else.
+- **Scheduled backups** and where they are stored.
+- **Error tracking and metrics**: none yet.
+- **API image size**: about 1.6 GB, mostly CAD and PDF libraries.

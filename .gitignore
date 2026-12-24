@@ -108,3 +108,6 @@ $RECYCLE.BIN/
 
 # Evaluation results of single runs (the baseline is kept)
 services/api/evals/results/
+
+# Backups made by scripts/backup.sh: they hold all customer data
+backups/

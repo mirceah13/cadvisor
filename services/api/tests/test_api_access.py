@@ -12,7 +12,7 @@ pytest.importorskip("sqlalchemy")
 
 # Reachable without signing in, by design
 PUBLIC = {
-    ("GET", "/"), ("GET", "/health"),
+    ("GET", "/"), ("GET", "/health"), ("GET", "/health/ready"),
     ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/verify-email"), ("POST", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/reset-password"),

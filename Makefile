@@ -1,4 +1,4 @@
-.PHONY: smoke help dev up down build clean migrate seed test lint format logs local-setup local-infra local-worker logs-worker
+.PHONY: prod-check backup backup-verify smoke help dev up down build clean migrate seed test lint format logs local-setup local-infra local-worker logs-worker
 
 # Compose v2 plugin; override with `make COMPOSE=docker-compose ...` on old installs
 COMPOSE ?= docker compose
@@ -54,17 +54,6 @@ db-reset: ## Reset database (WARNING: deletes all data)
 	$(MAKE) migrate
 	$(MAKE) seed
 
-# Ollama commands
-ollama-pull: ## Download Ollama models
-	$(COMPOSE) exec ollama ollama pull mistral:7b-instruct
-	$(COMPOSE) exec ollama ollama pull nomic-embed-text
-
-ollama-list: ## List installed Ollama models
-	$(COMPOSE) exec ollama ollama list
-
-ollama-remove: ## Remove a model (use MODEL=name)
-	$(COMPOSE) exec ollama ollama rm $(MODEL)
-
 # Testing commands
 test: ## Run all tests
 	$(COMPOSE) exec api pytest
@@ -108,9 +97,6 @@ logs: ## Show logs for all services
 logs-api: ## Show API logs
 	$(COMPOSE) logs -f api
 
-logs-ai: ## Show AI service logs
-	$(COMPOSE) logs -f ai
-
 logs-web: ## Show web logs
 	$(COMPOSE) logs -f web
 
@@ -123,9 +109,6 @@ logs-postgres: ## Show PostgreSQL logs
 # Shell access
 shell-api: ## Open shell in API container
 	$(COMPOSE) exec api bash
-
-shell-ai: ## Open shell in AI container
-	$(COMPOSE) exec ai bash
 
 shell-web: ## Open shell in web container
 	$(COMPOSE) exec web sh
@@ -146,25 +129,20 @@ stats: ## Show resource usage
 health: ## Check health of all services
 	@echo "Checking service health..."
 	@curl -f http://localhost:8000/health && echo "✓ API healthy" || echo "✗ API unhealthy"
-	@curl -f http://localhost:8001/health && echo "✓ AI service healthy" || echo "✗ AI unhealthy"
 	@curl -f http://localhost:3000 && echo "✓ Web healthy" || echo "✗ Web unhealthy"
 
-setup: ## Initial setup (build, migrate, seed, pull models)
+setup: ## Initial setup (build, migrate, seed)
 	@echo "Setting up CADVisor..."
 	$(COMPOSE) up -d postgres redis minio
 	@echo "Waiting for database..."
 	sleep 10
 	$(MAKE) migrate
 	$(MAKE) seed
-	$(COMPOSE) up -d ollama
-	@echo "Waiting for Ollama..."
-	sleep 15
-	$(MAKE) ollama-pull
 	$(COMPOSE) up -d
 	@echo "Setup complete! Access the app at http://localhost:3000"
 
 # -------------------------------------------------------
-# Local development (without Ollama — uses Jina API + MinIO)
+# Local development
 # -------------------------------------------------------
 local-setup: ## First-time local setup: copy env, start infra, run migrations
 	@if [ ! -f .env ]; then \
@@ -188,7 +166,7 @@ local-setup: ## First-time local setup: copy env, start infra, run migrations
 	@echo ""
 	@echo "To watch Celery logs:  make logs-worker"
 
-local-infra: ## Start only infra + API + worker (no Ollama)
+local-infra: ## Start only infra + API + worker 
 	$(COMPOSE) up -d postgres redis minio minio-init api celery-worker web
 
 local-worker: ## Restart the Celery worker (after code changes)
@@ -212,3 +190,12 @@ prod-up: ## Start production stack
 
 prod-down: ## Stop production stack
 	$(COMPOSE) -f $(COMPOSE).yml -f $(COMPOSE).prod.yml down
+
+prod-check: ## Build the production images and rehearse a release locally (deploys nothing)
+	scripts/prod_check.sh
+
+backup: ## Back up the database and stored files to backups/
+	scripts/backup.sh
+
+backup-verify: ## Prove the latest backup restores (does not touch live data)
+	scripts/verify_backup.sh "$$(ls -d backups/*/ | tail -1)"

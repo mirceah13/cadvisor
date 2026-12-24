@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
     logger.info("Starting CADVisor API...")
     logger.info(f"Environment: {settings.ENVIRONMENT}")
     logger.info(f"Debug mode: {settings.DEBUG}")
+    for warning in settings.production_warnings():
+        logger.warning(f"Production configuration: {warning}")
     
     # Database tables are created via Alembic migrations
     # await create_db_tables()
@@ -167,6 +169,51 @@ async def health_check():
         "version": "1.0.0",
         "environment": settings.ENVIRONMENT,
     }
+
+
+def _dependencies() -> dict:
+    """Whether each thing the API cannot work without answers right now."""
+    from sqlalchemy import text
+    from app.core.database import SessionLocal
+    from app.core.security import get_redis
+    from app.services.storage import StorageService
+
+    def database():
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+
+    def storage():
+        service = StorageService()
+        if not service.client.bucket_exists(service.bucket_name):
+            raise RuntimeError("bucket missing")
+
+    checks = {"database": database, "redis": lambda: get_redis().ping(), "storage": storage}
+    result = {}
+    for name, check in checks.items():
+        try:
+            check()
+            result[name] = "ok"
+        except Exception as e:
+            # The cause goes to the log, never to whoever asks: this endpoint is public
+            logger.error(f"Readiness: {name} failed: {e}")
+            result[name] = "unavailable"
+    return result
+
+
+@app.get("/health/ready", tags=["Health"])
+def readiness_check():
+    """
+    Ready to serve: the database, Redis and file storage all answer.
+
+    /health says the process is up (for restarts); this says traffic can be
+    sent to it (for load balancers and monitoring). 503 when anything is down.
+    """
+    checks = _dependencies()
+    ready = all(state == "ok" for state in checks.values())
+    return JSONResponse(
+        status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"status": "ready" if ready else "not ready", "checks": checks},
+    )
 
 
 # Include API routes

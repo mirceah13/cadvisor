@@ -1,6 +1,7 @@
 """
 Dashboard endpoints - Aggregate statistics and recent activity
 """
+import os
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, and_, text
@@ -377,19 +378,16 @@ async def get_dashboard_health(
     except Exception as exc:
         services.append(ServiceHealth(name="Database", status="unavailable", message=str(exc)[:120]))
 
-    # 3. AI Analysis service
-    try:
-        t0 = _time.monotonic()
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            resp = await client.get(f"{settings.AI_SERVICE_BASE_URL}/health")
-        latency = round((_time.monotonic() - t0) * 1000, 1)
-        svc_status = "healthy" if resp.status_code == 200 else "degraded"
-        msg = None if resp.status_code == 200 else f"HTTP {resp.status_code}"
-        services.append(ServiceHealth(name="AI Analysis", status=svc_status, latency_ms=latency, message=msg))
-    except httpx.TimeoutException:
-        services.append(ServiceHealth(name="AI Analysis", status="degraded", message="Timeout"))
-    except Exception as exc:
-        services.append(ServiceHealth(name="AI Analysis", status="unavailable", message=str(exc)[:120]))
+    # 3. The model that runs the checks: configured or not. No call is made (a call costs money).
+    provider = settings.LLM_PROVIDER
+    key = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}.get(provider)
+    if key is None:
+        services.append(ServiceHealth(name="Analysis model", status="healthy", message=f"Local model ({provider})"))
+    elif (os.environ.get(key) or getattr(settings, key, None)):
+        services.append(ServiceHealth(name="Analysis model", status="healthy", message=f"Hosted model ({provider})"))
+    else:
+        services.append(ServiceHealth(name="Analysis model", status="unavailable",
+                                      message=f"{key} is not set: analyses run on rules only"))
 
     # 4. File Storage — S3-compatible check (works with MinIO and Cloudflare R2)
     try:

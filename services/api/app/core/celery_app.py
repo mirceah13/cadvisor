@@ -22,6 +22,7 @@ celery_app = Celery(
         "app.tasks.analysis_tasks",
         "app.tasks.report_tasks",
         "app.tasks.report",
+        "app.tasks.maintenance",
     ]
 )
 
@@ -45,3 +46,12 @@ celery_app.conf.update(
     # Event heartbeat interval (for monitoring) — also 60s
     worker_send_task_events=False,  # disable per-task events unless needed
 )
+
+# Jobs on a clock. They run only where a worker is started with --beat (-B),
+# and only one worker should be: see docs/PRODUCTION.md.
+if settings.PURGE_DELETED_FILES:
+    from celery.schedules import crontab
+
+    celery_app.conf.beat_schedule = {
+        "purge-deleted-files": {"task": "purge_deleted_files", "schedule": crontab(hour=3, minute=15)},
+    }

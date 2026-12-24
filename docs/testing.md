@@ -43,6 +43,10 @@ One file or one test: add `tests/test_api_isolation.py` or `-k outsider` to the 
 - **`test_run_record.py`** (needs only pytest): the reasons a run counts as out of date.
 - **`test_run_compare.py`** (needs only pytest): matching the findings of two runs and the reason given for each difference.
 
+- **`test_production.py`**: production refuses development settings (weak or equal secrets, http or localhost addresses, default storage credentials) and warns about choices left open, `/health/ready` says which dependency is down without saying why, the purge removes only stored files deleted long ago and never one a regulation uses, and the dashboard reports whether a model is configured without calling it.
+
+The production images themselves are checked by `scripts/prod_check.sh` (see [PRODUCTION.md](PRODUCTION.md)), which CI runs as its own job.
+
 Fixtures worth knowing (`tests/conftest.py`): `signup()` registers an owner with a new organization; `member(owner, "viewer")` adds a signed-in member with a role; `world` is an organization with a project, a submission, a parsed drawing, a finished run with findings and a regulation; `upgrade(account)` moves it to a paid plan; `outside` holds the stand-ins and what was sent to them (`emails`, `tasks`, `prompts`, `bucket`).
 
 ## Adding an endpoint

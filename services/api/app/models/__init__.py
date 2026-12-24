@@ -255,6 +255,8 @@ class File(Base, TimestampMixin, SoftDeleteMixin):
     parsed_metadata = Column('file_metadata', JSONB, nullable=True)
     
     uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    # When the stored copy was removed for good (app.tasks.maintenance); the row stays
+    purged_at = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     submission = relationship("Submission", back_populates="files")

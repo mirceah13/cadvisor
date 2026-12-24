@@ -123,10 +123,9 @@ export const authOptions: NextAuthOptions = {
   },
 
   pages: {
+    // Only pages that exist: naming a missing one sends people to a 404
     signIn: '/auth/login',
-    signOut: '/auth/logout',
     error: '/auth/error',
-    newUser: '/auth/welcome'
   },
 
   session: {

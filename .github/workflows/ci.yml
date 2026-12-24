@@ -77,3 +77,13 @@ jobs:
       - name: Full test suite, against a database of its own
         working-directory: services/api
         run: python -m pytest -q
+
+  release:
+    name: Production images build and run
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Builds the production images, starts them with throwaway secrets and
+      # empty data, exercises the product and removes the stack again.
+      - run: scripts/prod_check.sh

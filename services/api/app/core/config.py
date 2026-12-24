@@ -91,8 +91,8 @@ class Settings(BaseSettings):
     MINIO_BUCKET_NAME: str = Field(default="buildguard-files", env="MINIO_BUCKET_NAME")
     MINIO_REGION: str = Field(default="us-east-1", env="MINIO_REGION")
     
-    # Ollama (legacy local dev only)
-    OLLAMA_BASE_URL: str = Field(default="http://ollama:11434", env="OLLAMA_BASE_URL")
+    # A local model you run yourself (only with LLM_PROVIDER=ollama); the stack no longer ships one
+    OLLAMA_BASE_URL: str = Field(default="http://host.docker.internal:11434", env="OLLAMA_BASE_URL")
     DEFAULT_LLM_MODEL: str = Field(default="mistral:7b-instruct", env="DEFAULT_LLM_MODEL")
     # Which model runs the compliance checks:
     #   "anthropic" (default) - a hosted Claude model. Facts read from the drawings and the
@@ -150,7 +150,6 @@ class Settings(BaseSettings):
     CLAMAV_PORT: int = Field(default=3310, env="CLAMAV_PORT")
     
     # AI Service
-    AI_SERVICE_BASE_URL: str = Field(default="http://localhost:8001", env="AI_SERVICE_BASE_URL")
     
     # Celery
     CELERY_BROKER_URL: str = Field(default="redis://redis:6379/0", env="CELERY_BROKER_URL")
@@ -174,6 +173,9 @@ class Settings(BaseSettings):
     
     # Data retention
     SOFT_DELETE_RETENTION_DAYS: int = Field(default=90, env="SOFT_DELETE_RETENTION_DAYS")
+    # Off by default: when on, the stored copy of a file deleted more than
+    # SOFT_DELETE_RETENTION_DAYS ago is removed for good by a daily job.
+    PURGE_DELETED_FILES: bool = Field(default=False, env="PURGE_DELETED_FILES")
     AUDIT_LOG_RETENTION_DAYS: int = Field(default=365, env="AUDIT_LOG_RETENTION_DAYS")
     
     @model_validator(mode="after")
@@ -188,9 +190,38 @@ class Settings(BaseSettings):
             problems.append("SQL_ECHO must be false")
         if len(self.JWT_SECRET) < 32 or self.JWT_SECRET.startswith("generate_"):
             problems.append("JWT_SECRET must be a random value of at least 32 characters")
+        if len(self.SESSION_SECRET) < 32 or self.SESSION_SECRET.startswith("generate_"):
+            problems.append("SESSION_SECRET must be a random value of at least 32 characters")
+        elif self.SESSION_SECRET == self.JWT_SECRET:
+            problems.append("SESSION_SECRET and JWT_SECRET must differ")
+        origins = self.CORS_ORIGINS
+        if any(o == "*" or "localhost" in o or "127.0.0.1" in o or not o.startswith("https://") for o in origins):
+            problems.append("CORS_ORIGINS must list the web app's https address only (no *, no localhost)")
+        if "localhost" in self.FRONTEND_URL or not self.FRONTEND_URL.startswith("https://"):
+            problems.append("FRONTEND_URL must be the web app's https address (it goes into emailed links)")
+        if "minioadmin" in (self.minio_access_key, self.minio_secret_key) or not self.minio_secret_key:
+            problems.append("storage credentials must be set and not the MinIO defaults")
         if problems:
             raise ValueError("Insecure production configuration: " + "; ".join(problems))
         return self
+
+    def production_warnings(self) -> List[str]:
+        """
+        Settings a production API can start with but that an operator should
+        have chosen on purpose. Logged at startup; empty outside production.
+        """
+        if self.ENVIRONMENT.lower() != "production":
+            return []
+        warnings = []
+        if self.ALLOWED_HOSTS == ["*"]:
+            warnings.append("ALLOWED_HOSTS is *: any Host header is accepted. Set it to the API's own hostname.")
+        if not self.SMTP_ENABLED:
+            warnings.append("SMTP_ENABLED is false: invitations, email confirmation and password resets are not sent.")
+        if self.BILLING_PROVIDER == "mock":
+            warnings.append("BILLING_PROVIDER is mock: plans cannot be bought, and upgrades answer 501.")
+        if not self.PURGE_DELETED_FILES:
+            warnings.append("PURGE_DELETED_FILES is false: files of deleted items stay in storage indefinitely.")
+        return warnings
 
     @validator("ALLOWED_MIME_TYPES", pre=True)
     def parse_mime_types(cls, v):

@@ -61,7 +61,8 @@ def test_request_shape(service):
     assert call["output_config"]["effort"] == "high"
     assert call["fallbacks"] == "default" and call["betas"] == ["server-side-fallback-2026-07-01"]
     assert "temperature" not in call and "thinking" not in call
-    assert out == {"text": '{"findings": [], "not_assessed": []}', "model": "claude-opus-5-6", "cut_off": False}
+    assert out == {"text": '{"findings": [], "not_assessed": []}', "model": "claude-opus-5-6", "cut_off": False,
+                   "tokens": (10, 5)}
 
 
 def test_stops_that_carry_no_usable_answer(service):
@@ -168,3 +169,30 @@ def test_openai_embeddings_keep_order_and_skip_blanks(monkeypatch):
     out = asyncio.run(service._openai_batch(["a", "", "ccc"], 10, client=types.SimpleNamespace(embeddings=Emb())))
     assert out == [[1.0], None, [3.0]]
     assert calls[0]["dimensions"] == 768 and calls[0]["model"] == "text-embedding-3-small"
+
+
+def test_a_planned_job_runs_on_its_own_model_and_says_what_it_used(monkeypatch):
+    from app.services import llm
+    monkeypatch.setattr(llm.settings, "LLM_PROVIDER", "openai")
+    service = llm.LLMService(plan={"fire_safety": {"model": "gpt-6.1-terra", "effort": "high"}})
+    assert service.choice("accessibility").model == "gpt-6.2-sol"      # other jobs keep the default
+    choice = service.choice("fire_safety")
+
+    client = OAClient(OAResponse())
+    asyncio.run(service._openai_json("prompt", {"type": "object"}, None, client=client, choice=choice))
+    assert client.calls[0]["model"] == "gpt-6.1-terra" and client.calls[0]["reasoning"] == {"effort": "high"}
+
+    async def answered(prompt, schema, system_prompt, client=None, choice=None):
+        return {"text": '{"findings": [], "not_assessed": []}', "model": choice.model, "cut_off": False,
+                "tokens": (1000, 100)}
+    monkeypatch.setattr(service, "_openai_json", answered)
+    out = asyncio.run(service.analyze_compliance("fire_safety", {}, [], []))
+    assert out["success"] and out["model"] == "gpt-6.1-terra" and out["effort"] == "high"
+    assert out["usage"]["input_tokens"] == 1000 and out["usage"]["cost_usd"] == 0.0015 and out["usage"]["calls"] == 1
+
+
+def test_a_mistyped_plan_stops_the_service(monkeypatch):
+    from app.services import llm
+    monkeypatch.setattr(llm.settings, "MODEL_PLAN", '{"fire_safety": {"effort": "extreme"}}')
+    with pytest.raises(ValueError, match="MODEL_PLAN"):
+        llm.LLMService()

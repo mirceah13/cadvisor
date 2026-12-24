@@ -264,11 +264,13 @@ def test_understated_numeric_violation_is_raised_from_info():
 
 
 def test_finding_without_comparable_numbers_rests_on_its_citation():
-    kept, _ = validate_findings([finding(
+    # 21 m against a 25 m maximum: compared, and it meets. A requirement that is met is
+    # not a finding, even when the model files it under "info".
+    kept, discarded = validate_findings([finding(
         title="Door opening direction", evidence_ids=["E2"],
         regulation_quote="Lungimea de evacuare într-o direcție este de maximum 25 m pentru clădirile civile",
         severity="info")], REGS, FACTS)
-    assert kept[0]["verified"] == "numbers"      # 21 m against a 25 m maximum: compared, and it meets
+    assert kept == [] and "nothing to report" in discarded[0]["reason"]
     kept, _ = validate_findings([finding(evidence_ids=["E1", "E2"])], REGS, FACTS)
     assert kept[0]["verified"] == "citation" and kept[0]["numeric_check"] is None
 

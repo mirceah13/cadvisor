@@ -1,0 +1,51 @@
+{
+  "id": "mixed-ratings",
+  "title": "Three floors with one structural rating below the rest",
+  "about": "REI 120 walls beside a REI 45 floor on a three-storey building. Compartment wall and stair are drawn.",
+  "building": {
+    "floors": 3,
+    "area": 900,
+    "room_count": 9
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 120",
+        "Planseu REI 45",
+        "Perete compartimentare incendiu EI 90",
+        "Casa scarii",
+        "Birou",
+        "Hol"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 5
+        }
+      ],
+      "stairs": [
+        {
+          "width": 1.2,
+          "tread": 0.3
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-005",
+      "RO-FIRE-031",
+      "RO-FIRE-032",
+      "RO-FIRE-040"
+    ],
+    "model": {}
+  }
+}

@@ -8,6 +8,7 @@ import re
 from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 
+from app.grounding.evidence import clean_cad_text
 from app.rules.library import rule_index
 
 logger = logging.getLogger(__name__)
@@ -35,12 +36,10 @@ class FireSafetyLegendDetector:
         r"legend.*fire.*rating",
         r"fire.*rating.*legend",
         r"fire.*protection.*legend",
-        # Specific patterns for fire resistance notations
-        r"REI\s*[-:=]?\s*\d+",  # REI 120, REI: 120, REI-120, REI=120
-        r"R\s*[-:=]?\s*\d+",     # R 60, R: 60, R-60
-        r"E\s*[-:=]?\s*\d+",     # E 60
-        r"I\s*[-:=]?\s*\d+",     # I 60
-        r"EI\s*[-:=]?\s*\d+",    # EI 90, EI-90
+        # A fire resistance notation: REI 120, REI: 120, REI-120, EI 90, R 60.
+        # It must stand on its own and carry a real rating, so a room label
+        # such as "Dormitor 2" or "Birou 12" is not taken for a legend.
+        r"(?<![a-z])(?:REI|REW|EI|EW|RE|R|E|I)\s*[-:=]?\s*(?:15|20|30|45|60|90|120|180|240)(?!\d)",
         # Romanian specific terms
         r"clasificare.*foc",
         r"protec[țt]ie.*incendiu",
@@ -171,7 +170,7 @@ class FireSafetyLegendDetector:
         
         # Search for legend in all collected texts
         for text_item in texts_to_search:
-            content = text_item.get("content", "").lower()
+            content = clean_cad_text(text_item.get("content", "")).lower()
             
             # Check if this text matches legend patterns
             for pattern in self.LEGEND_PATTERNS:
@@ -224,7 +223,8 @@ class FireSafetyLegendDetector:
         elements = []
         
         for text_item in text_items:
-            content = text_item.get("content", "")
+            # As a person reads it: without formatting codes, with tabs as spaces
+            content = clean_cad_text(text_item.get("content", ""))
             
             # Check for each resistance class with flexible patterns
             for class_name, class_info in self.RESISTANCE_CLASSES.items():
@@ -232,12 +232,13 @@ class FireSafetyLegendDetector:
                 base_class = class_name.split()[0]  # Get REI, EI, or R
                 minutes = class_name.split()[1]      # Get the number
                 
-                # Multiple pattern variations
+                # REI 120, REI-120, REI:120, REI=120, REI120, REI(120). The class must
+                # stand on its own: "REI 60" is not also "EI 60", and "EI 15" is not
+                # found inside "EI 150".
+                start, end = r"(?<![A-Za-z])", r"(?!\d)"
                 patterns = [
-                    f"{base_class}\\s*{minutes}",           # REI 120
-                    f"{base_class}\\s*[-:=]\\s*{minutes}",  # REI-120, REI:120, REI=120
-                    f"{base_class}{minutes}",                # REI120
-                    f"{base_class}\\s*\\({minutes}\\)",      # REI(120)
+                    f"{start}{base_class}\\s*[-:=]?\\s*{minutes}{end}",
+                    f"{start}{base_class}\\s*\\({minutes}\\)",
                 ]
                 
                 for pattern in patterns:
@@ -267,7 +268,8 @@ class FireSafetyLegendDetector:
         elements = []
         
         for text_item in text_items:
-            content = text_item.get("content", "")
+            # As a person reads it: without formatting codes, with tabs as spaces
+            content = clean_cad_text(text_item.get("content", ""))
             
             # Check for each resistance class with flexible patterns
             for class_name, class_info in self.RESISTANCE_CLASSES.items():
@@ -275,12 +277,13 @@ class FireSafetyLegendDetector:
                 base_class = class_name.split()[0]  # Get REI, EI, or R
                 minutes = class_name.split()[1]      # Get the number
                 
-                # Multiple pattern variations
+                # REI 120, REI-120, REI:120, REI=120, REI120, REI(120). The class must
+                # stand on its own: "REI 60" is not also "EI 60", and "EI 15" is not
+                # found inside "EI 150".
+                start, end = r"(?<![A-Za-z])", r"(?!\d)"
                 patterns = [
-                    f"{base_class}\\s*{minutes}",           # REI 120
-                    f"{base_class}\\s*[-:=]\\s*{minutes}",  # REI-120, REI:120, REI=120
-                    f"{base_class}{minutes}",                # REI120
-                    f"{base_class}\\s*\\({minutes}\\)",      # REI(120)
+                    f"{start}{base_class}\\s*[-:=]?\\s*{minutes}{end}",
+                    f"{start}{base_class}\\s*\\({minutes}\\)",
                 ]
                 
                 for pattern in patterns:

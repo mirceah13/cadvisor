@@ -1,0 +1,44 @@
+{
+  "id": "tall-building-gaps",
+  "title": "A five-storey building with low ratings and no compartments",
+  "about": "Five floors, 60 minutes at most, no stair named and nothing that marks a fire compartment.",
+  "building": {
+    "floors": 5,
+    "area": 2400,
+    "room_count": 12
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Birou",
+        "Hol",
+        "Depozit"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 6
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-005",
+      "RO-FIRE-010",
+      "RO-FIRE-020",
+      "RO-FIRE-030",
+      "RO-FIRE-040"
+    ]
+  }
+}

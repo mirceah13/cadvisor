@@ -1,0 +1,83 @@
+{
+  "id": "school-narrow-routes",
+  "title": "A school with a 1.00 m stair and 0.85 m escape doors",
+  "about": "A lower-secondary school, which Art. 3.2.6.1 of P 118-1/2025 counts as an education building. Art. 3.2.6.10 (3) asks for escape doors at least 90 cm clear and stair flights and corridors at least 1,20 m wide, whatever the flow calculation gives. The stair is drawn 1.00 m wide and the doors are tagged 0.85 m. The doors pass the general 80 cm rule, so RO-FIRE-110 is silent; only the model can report both.",
+  "building": {
+    "floors": 2,
+    "area": 620,
+    "room_count": 6
+  },
+  "drawings": [
+    {
+      "name": "plan-etaj.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Sala de clasa 1",
+        "Sala de clasa 2",
+        "Sala de clasa 3",
+        "Cancelarie",
+        "Casa scarii"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.85,
+          "height": 2.1,
+          "count": 5
+        }
+      ],
+      "stairs": [
+        {
+          "width": 1.0,
+          "tread": 0.3
+        }
+      ],
+      "table": {
+        "Destinatia": "Invatamant - scoala gimnaziala",
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic",
+        "Regim de inaltime": "P+1"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 60,
+    "exits_floor": 2,
+    "escape_doors": "U1",
+    "building_use": "școală gimnazială (clădire pentru învățământ)"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-040"
+    ],
+    "model": {
+      "expect": [
+        {
+          "id": "school-stair-under-1.20",
+          "fact": "Stair flight width 1.00",
+          "quote": "1,20 m",
+          "severity": [
+            "critical",
+            "warning"
+          ]
+        },
+        {
+          "id": "school-door-under-0.90",
+          "fact": "Door U1",
+          "quote": "90 cm",
+          "severity": [
+            "critical",
+            "warning"
+          ]
+        }
+      ]
+    }
+  }
+}

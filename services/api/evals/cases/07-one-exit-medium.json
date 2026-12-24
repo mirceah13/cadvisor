@@ -1,0 +1,44 @@
+{
+  "id": "one-exit-medium",
+  "title": "One exit for 60 people",
+  "about": "Between 10 and 100 people a single exit is allowed only within the one-way travel distance.",
+  "building": {
+    "floors": 1,
+    "area": 300,
+    "room_count": 2
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Sala",
+        "Hol"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 1.0,
+          "height": 2.1,
+          "count": 2
+        }
+      ]
+    }
+  ],
+  "declared": {
+    "occupants_floor": 60,
+    "exits_floor": 1
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-102"
+    ]
+  }
+}

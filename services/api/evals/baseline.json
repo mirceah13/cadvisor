@@ -1,0 +1,131 @@
+{
+  "rulebooks": [
+    {
+      "id": "ro-fire-p118",
+      "version": "1.0.0",
+      "regulation": "P 118-1/2025"
+    }
+  ],
+  "results": [
+    {
+      "id": "sound-small-office",
+      "rules": {
+        "expected": 1,
+        "reported": 1,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "no-legend",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "incomplete-legend",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "tall-building-gaps",
+      "rules": {
+        "expected": 5,
+        "reported": 5,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "mixed-ratings",
+      "rules": {
+        "expected": 4,
+        "reported": 4,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "one-exit-crowded",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "one-exit-medium",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "narrow-low-escape-door",
+      "rules": {
+        "expected": 4,
+        "reported": 4,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "legend-as-drawn",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "narrow-stair",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "school-narrow-routes",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    }
+  ],
+  "summary": {
+    "cases": 11,
+    "rules": {
+      "cases_passed": 11,
+      "cases": 11,
+      "expected": 31,
+      "missed": 0,
+      "unexpected": 0
+    }
+  }
+}

@@ -123,3 +123,17 @@ def test_quotes_are_looked_up_word_for_word():
     assert found["Înălțimea liberă a căilor de evacuare trebuie să fie de minimum 2,10 m"] == {"verified": True, "source": "P 118"}
     assert found["Înălţimea liberă a căilor de evacuare trebuie să fie de minimum 2,50 m"] == {"verified": False}
     assert found[""] == {"verified": False}
+
+
+def test_a_rating_is_read_as_written_and_a_room_number_is_not_a_legend():
+    module = pytest.importorskip("app.services.fire_safety_analyzer")
+    detector = module.FireSafetyLegendDetector()
+    classes = lambda *texts: sorted(e["class"] for e in detector._parse_resistance_elements_from_texts(
+        [{"content": t} for t in texts]))
+    assert classes("Pereti portanti REI 60") == ["REI 60"]                 # not also EI 60
+    assert classes("usi EI 150") == []                                      # not EI 15
+    assert classes("{\\fArial|b0|i0;planseu rezistent la foc^I^I^IREI 30 }", "pereti^IEI-15") == ["EI 15", "REI 30"]
+
+    plan = lambda *texts: {"text_annotations": {"sample_texts": [{"content": t} for t in texts]}}
+    assert detector.detect_legend(plan("Dormitor 2", "Birou 12", "Etaj 1")) is None
+    assert detector.detect_legend(plan("Dormitor 2", "Pereti REI 120"))["found"]

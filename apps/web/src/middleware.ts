@@ -8,6 +8,9 @@ export const config = {
     '/knowledge-base/:path*',
     '/reports/:path*',
     '/settings/:path*',
+    '/billing/:path*',
+    '/profile/:path*',
+    '/rules/:path*',
     '/api/:path*'
   ]
 }

@@ -319,7 +319,8 @@ async def get_recent_activity(
             title = 'New submission uploaded'
             activity_status = 'info'
             file_count = db.query(func.count(File.id)).filter(
-                File.submission_id == submission.id
+                File.submission_id == submission.id,
+                File.is_deleted == False,  # noqa: E712
             ).scalar() or 0
             description = f'{project.name} - {submission.name or "Submission"} with {file_count} files'
         

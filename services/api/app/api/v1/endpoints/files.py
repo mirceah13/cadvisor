@@ -23,6 +23,20 @@ from app.tasks.cad import process_cad_file
 
 router = APIRouter(redirect_slashes=False)
 
+# What the product reads: drawings, and the documents a regulation or a submission comes as.
+# The check is on the name because browsers send drawings as application/octet-stream.
+UPLOAD_EXTENSIONS = {"dwg", "dxf", "ifc", "pdf", "doc", "docx", "txt", "md", "png", "jpg", "jpeg"}
+
+
+def _require_supported_type(filename: Optional[str]) -> None:
+    """415 unless the file is of a kind the product reads."""
+    extension = (filename or "").rsplit(".", 1)[-1].lower() if "." in (filename or "") else ""
+    if extension not in UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="This file type is not supported. Upload " + ", ".join(sorted(UPLOAD_EXTENSIONS)).upper() + ".",
+        )
+
 
 def _safe_filename(filename: Optional[str]) -> str:
     """Basename only, conservative character set, bounded length."""
@@ -184,6 +198,7 @@ async def upload_file(
     _require_submission_in_org(db, submission_uuid, org_id)
 
     safe_name = _safe_filename(file.filename)
+    _require_supported_type(safe_name)
 
     # Read file content, refusing anything over the configured limit
     from app.core.config import settings
@@ -288,6 +303,7 @@ def complete_upload(
             detail="Invalid storage key"
         )
     _require_submission_in_org(db, request.submission_id, org_id)
+    _require_supported_type(request.filename)
     try:
         storage_service = StorageService()
         stored = storage_service.client.stat_object(storage_service.bucket_name, request.storage_key)

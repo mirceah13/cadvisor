@@ -265,19 +265,14 @@ docker compose exec api alembic downgrade -1
 ### Running Tests
 
 ```bash
-# API tests
-docker compose exec api pytest
+# API tests: on a database of their own (cadvisor_test), never your data; no model is called
+docker compose exec -w /app api python -m pytest -q
 
-# Frontend tests
-docker compose exec web npm test
-
-# Integration tests
-docker compose exec api pytest tests/integration/
-
-# E2E tests (optional)
-cd apps/web
-npm run test:e2e
+# Web tests
+docker compose exec web npx jest
 ```
+
+What they cover, how they stay away from real data and what to do when adding an endpoint: [docs/testing.md](docs/testing.md).
 
 ## Configuration
 

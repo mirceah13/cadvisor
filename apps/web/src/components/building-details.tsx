@@ -28,7 +28,7 @@ const EMPTY: Form = {
   escape_stairs: '', escape_doors: '', building_height_m: '', sprinklers: '',
 }
 
-function toForm(d?: DeclaredDetails | null): Form {
+export function toForm(d?: DeclaredDetails | null): Form {
   if (!d) return EMPTY
   const text = (v: unknown) => (v === undefined || v === null ? '' : String(v))
   return {
@@ -43,7 +43,7 @@ function toForm(d?: DeclaredDetails | null): Form {
   }
 }
 
-function toPayload(f: Form) {
+export function toPayload(f: Form) {
   const int = (v: string) => (v.trim() === '' ? null : Math.round(Number(v)))
   return {
     building_use: f.building_use.trim() || null,

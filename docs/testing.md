@@ -39,6 +39,8 @@ One file or one test: add `tests/test_api_isolation.py` or `-k outsider` to the 
 - **`test_api_auth.py`**: registration, password policy, lockout after five wrong passwords, refresh tokens that work once, email verification, password reset and change, invitations (accept, cancel, expire), suspension, and switching between two organizations.
 - **`test_api_limits.py`**: trial limits, an ended trial (read yes, add no), team size, analyses per day, file size, and who may change the plan.
 - **`test_api_flow.py`**: upload a drawing, read it, analyse it with a scripted model, keep what the regulation supports and drop what it does not, pin findings on the drawing, review them, take the PDF report, delete things.
+- **`test_api_audit.py`**: each step leaves an audit record with who did it and the old and new values, records cannot be changed, only admins and owners read the organization's trail, the CSV export, one-time tokens stored hashed, a deleted submission kept but gone from every route, and what a run was given and when it is out of date.
+- **`test_run_record.py`** (needs only pytest): the reasons a run counts as out of date.
 
 Fixtures worth knowing (`tests/conftest.py`): `signup()` registers an owner with a new organization; `member(owner, "viewer")` adds a signed-in member with a role; `world` is an organization with a project, a submission, a parsed drawing, a finished run with findings and a regulation; `upgrade(account)` moves it to a paid plan; `outside` holds the stand-ins and what was sent to them (`emails`, `tasks`, `prompts`, `bucket`).
 

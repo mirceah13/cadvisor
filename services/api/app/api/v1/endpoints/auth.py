@@ -1,6 +1,7 @@
 """
 Authentication endpoints
 """
+import hashlib
 import re
 import secrets
 import logging
@@ -17,6 +18,7 @@ from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core import audit
 from app.core.database import get_db
 from app.core.org import get_current_membership
 from app.core.email import (
@@ -80,7 +82,7 @@ def _check_lockout(email: str) -> None:
         logger.error(f"Redis lockout check failed: {e}")
 
 
-def _record_failed_attempt(email: str) -> None:
+def _record_failed_attempt(email: str) -> bool:
     """Increment failed login counter; lock account after MAX_FAILED_ATTEMPTS."""
     try:
         r = _redis()
@@ -90,8 +92,21 @@ def _record_failed_attempt(email: str) -> None:
         if count >= MAX_FAILED_ATTEMPTS:
             r.setex(f"{_LOCKOUT_PREFIX}{email}", LOCKOUT_SECONDS, "1")
             r.delete(key)
+            return True
     except Exception as e:
         logger.error(f"Redis failed attempt recording failed: {e}")
+    return False
+
+
+def _hash_token(token: str) -> str:
+    """One-time tokens are stored hashed: a copy of the database must not yield a working link."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _home_org(user: User, db: Session):
+    """The organization an account event is filed under: the one the user acts in."""
+    membership = get_current_membership(user, db)
+    return membership.org_id if membership else None
 
 
 def _clear_failed_attempts(email: str) -> None:
@@ -237,7 +252,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         name=body.full_name,
         is_active=True,
         email_verified=False,
-        email_verify_token=verify_token,
+        email_verify_token=_hash_token(verify_token),
         email_verify_token_expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
     )
     db.add(user)
@@ -250,6 +265,8 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         status=OrgMemberStatus.ACTIVE,
     )
     db.add(org_member)
+    audit.record(db, "auth.registered", org_id=organization.id, user=user,
+                 details={"organization": organization.name})
     db.commit()
     db.refresh(user)
 
@@ -274,7 +291,12 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
 
     user = db.query(User).filter(User.email == body.email).first()
     if not user or not verify_password(body.password, user.password_hash):
-        _record_failed_attempt(body.email)
+        locked = _record_failed_attempt(body.email)
+        if user:
+            # Only for real accounts: their organization should see someone trying the door
+            audit.record(db, "auth.locked_out" if locked else "auth.sign_in_failed",
+                         org_id=_home_org(user, db), user=user)
+            db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -295,6 +317,7 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
 
     _clear_failed_attempts(body.email)
     user.last_login_at = datetime.now(timezone.utc)
+    audit.record(db, "auth.signed_in", org_id=org_member.org_id, user=user)
     db.commit()
 
     logger.info(f"User logged in: {user.email}")
@@ -368,6 +391,8 @@ async def switch_organization(
     if not org_member:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
+    audit.record(db, "auth.switched_organization", org_id=org_member.org_id, user=current_user)
+    db.commit()
     data = _token_data(current_user, org_member.org_id)
     return TokenResponse(
         access_token=create_access_token(data),
@@ -394,7 +419,7 @@ async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
 @router.post("/verify-email")
 async def verify_email(request: EmailVerifySchema, db: Session = Depends(get_db)):
     """Mark email as verified using the one-time token sent at registration."""
-    user = db.query(User).filter(User.email_verify_token == request.token).first()
+    user = db.query(User).filter(User.email_verify_token == _hash_token(request.token)).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired verification token")
     if user.email_verify_token_expires_at and user.email_verify_token_expires_at < datetime.now(timezone.utc):
@@ -402,6 +427,7 @@ async def verify_email(request: EmailVerifySchema, db: Session = Depends(get_db)
     user.email_verified = True
     user.email_verify_token = None
     user.email_verify_token_expires_at = None
+    audit.record(db, "auth.email_verified", org_id=_home_org(user, db), user=user)
     db.commit()
     return {"message": "Email verified successfully"}
 
@@ -412,8 +438,9 @@ async def forgot_password(request: PasswordResetRequestSchema, background_tasks:
     user = db.query(User).filter(User.email == request.email).first()
     if user and user.is_active:
         reset_token = secrets.token_urlsafe(32)
-        user.password_reset_token = reset_token
+        user.password_reset_token = _hash_token(reset_token)
         user.password_reset_token_expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        audit.record(db, "auth.password_reset_requested", org_id=_home_org(user, db), user=user)
         db.commit()
         if settings.DEBUG and settings.ENVIRONMENT == "development":
             logger.info(f"[DEV] Password reset token for {user.email}: {reset_token}")
@@ -423,7 +450,7 @@ async def forgot_password(request: PasswordResetRequestSchema, background_tasks:
 @router.post("/reset-password")
 async def reset_password(request: PasswordResetConfirmSchema, db: Session = Depends(get_db)):
     """Reset the password using the token from the forgot-password email."""
-    user = db.query(User).filter(User.password_reset_token == request.token).first()
+    user = db.query(User).filter(User.password_reset_token == _hash_token(request.token)).first()
     if not user or (
         user.password_reset_token_expires_at and user.password_reset_token_expires_at < datetime.now(timezone.utc)
     ):
@@ -431,6 +458,7 @@ async def reset_password(request: PasswordResetConfirmSchema, db: Session = Depe
     user.password_hash = get_password_hash(request.new_password)
     user.password_reset_token = None
     user.password_reset_token_expires_at = None
+    audit.record(db, "auth.password_reset", org_id=_home_org(user, db), user=user)
     db.commit()
     logger.info(f"Password reset for user: {user.email}")
     return {"message": "Password reset successfully"}
@@ -447,6 +475,7 @@ async def change_password(
     if not verify_password(request.current_password, current_user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
     current_user.password_hash = get_password_hash(request.new_password)
+    audit.record(db, "auth.password_changed", org_id=_home_org(current_user, db), user=current_user)
     db.commit()
     logger.info(f"Password changed for: {current_user.email}")
     background_tasks.add_task(send_password_changed_email, current_user.email)

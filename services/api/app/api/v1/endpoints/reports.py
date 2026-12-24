@@ -4,6 +4,7 @@ Compliance report endpoints.
 A "report" is the PDF rendering of one completed analysis run, so reports are
 addressed by analysis run id. All access is scoped to the caller's organization.
 """
+import hashlib
 import io
 import logging
 import re
@@ -15,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.core import audit
 from app.core.database import get_db
 from app.core.org import get_current_org_id, get_run_for_org
 from app.core.security import get_current_user
@@ -74,7 +76,7 @@ def _completed_run(db: Session, analysis_run_id: UUID, org_id: UUID) -> Analysis
     return run
 
 
-def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict) -> StreamingResponse:
+def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict, user: User) -> StreamingResponse:
     try:
         pdf_bytes = ReportService(db).generate_compliance_report(
             analysis_run_id=run.id, org_id=org_id, options=options
@@ -82,6 +84,12 @@ def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict) ->
     except Exception:
         logger.exception(f"Report generation failed for analysis run {run.id}")
         raise HTTPException(status_code=500, detail="Report generation failed")
+
+    # A report is what leaves the product: who took it, of which run, and exactly which document
+    audit.record(db, "report.generated", org_id=org_id, user=user, resource=("analysis_run", run.id),
+                 details={"submission": run.submission.name, "submission_id": run.submission_id,
+                          "size_bytes": len(pdf_bytes), "sha256": hashlib.sha256(pdf_bytes).hexdigest()})
+    db.commit()
 
     name = re.sub(r"[^A-Za-z0-9_-]+", "_", run.submission.name or "submission").strip("_") or "submission"
     filename = f"compliance_report_{name}_{run.created_at:%Y%m%d}.pdf"
@@ -154,6 +162,7 @@ def list_reports(
 @router.post("/generate")
 def generate_report(
     request: ReportGenerateRequest,
+    current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
@@ -167,7 +176,7 @@ def generate_report(
     options = request.options.as_task_dict() if request.options else {}
 
     if not request.async_generation:
-        return _pdf_response(db, run, org_id, options)
+        return _pdf_response(db, run, org_id, options, current_user)
 
     task = generate_compliance_report.delay(
         analysis_run_id=str(run.id),
@@ -249,4 +258,4 @@ def download_report(
 ):
     """Download the compliance report PDF for a completed analysis run (rendered on request)."""
     run = _completed_run(db, analysis_run_id, org_id)
-    return _pdf_response(db, run, org_id, {"page_size": page_size})
+    return _pdf_response(db, run, org_id, {"page_size": page_size}, current_user)

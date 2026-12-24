@@ -135,7 +135,7 @@ class FeedbackService:
             Submission, AnalysisRun.submission_id == Submission.id
         ).join(
             Project, Submission.project_id == Project.id
-        ).filter(Project.org_id == org_id)
+        ).filter(Project.org_id == org_id, Submission.is_deleted == False)  # noqa: E712
 
     def get_findings_needing_review(self, org_id: UUID, limit: int = 50) -> List[Finding]:
         """Findings still waiting for a reviewer, most severe first"""

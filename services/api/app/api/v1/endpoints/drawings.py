@@ -41,7 +41,8 @@ def get_drawing(
     """
     org_id = _org(current_user, db)
     submission = db.query(Submission).join(Project).filter(
-        Submission.id == submission_id, Project.org_id == org_id).first()
+        Submission.id == submission_id, Project.org_id == org_id,
+        Submission.is_deleted == False).first()  # noqa: E712
     if not submission:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
 

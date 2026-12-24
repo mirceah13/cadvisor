@@ -31,6 +31,9 @@ import { Progress } from '@/components/ui/progress'
 import { PageHeader } from '@/components/page-header'
 import { BuildingDetails, type DeclaredDetails } from '@/components/building-details'
 import { DrawingView } from '@/components/drawing-view'
+import { RunRecord } from '@/components/run-record'
+import { SubmissionHistory } from '@/components/submission-history'
+import type { RunInputs } from '@/lib/activity'
 import { 
   ArrowLeft, 
   Upload, 
@@ -44,6 +47,7 @@ import {
   Calendar,
   BarChart3,
   Settings,
+  History,
   Download,
   ExternalLink,
   RefreshCw,
@@ -72,6 +76,9 @@ interface AnalysisRun {
   findings_count?: number
   checks_completed: string[]
   coverage?: Record<string, CheckCoverage>
+  inputs?: RunInputs | null
+  started_by?: string | null
+  outdated?: string[]
   error_message?: string
   created_at: string
 }
@@ -909,6 +916,10 @@ export default function SubmissionDetailPage() {
                 <Settings className="h-4 w-4" />
                 Settings
               </TabsTrigger>
+              <TabsTrigger value="history" className="flex-1">
+                <History className="h-4 w-4" />
+                History
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -1404,6 +1415,13 @@ export default function SubmissionDetailPage() {
 
             {/* What the latest run did and did not check */}
             {!analyzing && analysisRuns[0]?.status === 'completed' && (
+              <RunRecord
+                inputs={analysisRuns[0].inputs}
+                startedBy={analysisRuns[0].started_by}
+                outdated={analysisRuns[0].outdated}
+              />
+            )}
+            {!analyzing && analysisRuns[0]?.status === 'completed' && (
               <AnalysisCoverage coverage={analysisRuns[0].coverage} />
             )}
 
@@ -1547,6 +1565,10 @@ export default function SubmissionDetailPage() {
                 </CardContent>
               </Card>
             ) : null}
+          </TabsContent>
+
+          <TabsContent value="history" className="space-y-4">
+            <SubmissionHistory submissionId={String(params.id)} />
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-4">

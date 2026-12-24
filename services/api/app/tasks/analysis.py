@@ -29,7 +29,8 @@ def run_compliance_analysis(
     self,
     submission_id: str,
     ruleset_ids: Optional[List[str]] = None,
-    check_types: Optional[List[str]] = None
+    check_types: Optional[List[str]] = None,
+    started_by: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Run compliance analysis on submission
@@ -73,7 +74,8 @@ def run_compliance_analysis(
                 engine.analyze_submission(
                     submission_id=submission_uuid,
                     ruleset_ids=ruleset_uuids,
-                    check_types=check_types
+                    check_types=check_types,
+                    started_by=started_by,
                 )
             )
         finally:
@@ -124,7 +126,7 @@ def run_compliance_analysis(
 
 
 @celery_app.task(name="reanalyze_submission")
-def reanalyze_submission(submission_id: str) -> Dict[str, Any]:
+def reanalyze_submission(submission_id: str, started_by: Optional[str] = None) -> Dict[str, Any]:
     """
     Rerun analysis on submission
     
@@ -135,7 +137,7 @@ def reanalyze_submission(submission_id: str) -> Dict[str, Any]:
         Task info
     """
     # Queue new analysis
-    task = run_compliance_analysis.delay(submission_id)
+    task = run_compliance_analysis.delay(submission_id, started_by=started_by)
     
     logger.info(f"Queued reanalysis for submission {submission_id}, task_id={task.id}")
     

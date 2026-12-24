@@ -71,12 +71,13 @@ def get_submission_for_org(db: Session, submission_id: UUID, org_id: UUID) -> Su
 
 
 def get_run_for_org(db: Session, analysis_run_id: UUID, org_id: UUID) -> AnalysisRun:
-    """The analysis run, or 404 if it is missing or in another organization."""
+    """The analysis run, or 404 if it is missing, of a deleted submission or in another organization."""
     run = db.query(AnalysisRun).join(
         Submission, AnalysisRun.submission_id == Submission.id
     ).join(Project).filter(
         AnalysisRun.id == analysis_run_id,
         Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     if not run:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis run not found")
@@ -84,7 +85,7 @@ def get_run_for_org(db: Session, analysis_run_id: UUID, org_id: UUID) -> Analysi
 
 
 def get_finding_for_org(db: Session, finding_id: UUID, org_id: UUID) -> Finding:
-    """The finding, or 404 if it is missing or in another organization."""
+    """The finding, or 404 if it is missing, of a deleted submission or in another organization."""
     finding = db.query(Finding).join(
         AnalysisRun, Finding.analysis_run_id == AnalysisRun.id
     ).join(
@@ -92,6 +93,7 @@ def get_finding_for_org(db: Session, finding_id: UUID, org_id: UUID) -> Finding:
     ).join(Project).filter(
         Finding.id == finding_id,
         Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     if not finding:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found")

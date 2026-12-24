@@ -6,14 +6,15 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from typing import List, Optional
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import BaseModel, Field
 
+from app.core import audit
 from app.core.database import get_db
 from app.models import Submission, User, OrgMember, Project
 from app.core.security import get_current_user
 from app.core.rbac import require
-from app.core.org import get_current_org_id, get_current_membership
+from app.core.org import get_current_org_id, get_current_membership, get_submission_for_org
 
 router = APIRouter()
 
@@ -95,7 +96,8 @@ async def create_submission(
         )
     project = db.query(Project).filter(
         Project.id == submission_data.project_id,
-        Project.org_id == org_member.org_id
+        Project.org_id == org_member.org_id,
+        Project.is_deleted == False,  # noqa: E712
     ).first()
     
     if not project:
@@ -114,6 +116,10 @@ async def create_submission(
     )
     
     db.add(submission)
+    db.flush()
+    audit.record(db, "submission.created", org_id=org_member.org_id, user=current_user,
+                 resource=("submission", submission.id),
+                 details={"name": submission.name, "project": project.name, "project_id": project.id})
     db.commit()
     db.refresh(submission)
     
@@ -355,18 +361,17 @@ async def update_submission(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Update a submission"""
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.created_by == current_user.id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
-    
+    """Update a submission. Anyone in the organization whose role allows it, not only its creator."""
+    org_id = get_current_org_id(current_user, db)
+    submission = get_submission_for_org(db, submission_id, org_id)
+
+    def state():
+        return {"name": submission.name, "description": submission.description,
+                "status": getattr(submission.status, "value", submission.status),
+                "declared": submission.declared or {}}
+
+    before = state()
+
     # Update fields
     if submission_data.name is not None:
         submission.name = submission_data.name
@@ -378,7 +383,17 @@ async def update_submission(
         # Stored without the unanswered questions; an empty form clears it
         answers = {k: v for k, v in submission_data.declared.model_dump().items() if v not in (None, "")}
         submission.declared = answers or None
-    
+
+    after = state()
+    changed = audit.changes({k: v for k, v in before.items() if k != "declared"},
+                            {k: v for k, v in after.items() if k != "declared"})
+    # Field by field: these answers drive the checks
+    for field, change in audit.changes(before["declared"], after["declared"]).items():
+        changed[f"declared.{field}"] = change
+    if changed:
+        audit.record(db, "submission.updated", org_id=org_id, user=current_user,
+                     resource=("submission", submission.id),
+                     details={"name": submission.name, "changes": changed})
     db.commit()
     db.refresh(submission)
     
@@ -416,19 +431,24 @@ async def delete_submission(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Delete a submission"""
-    submission = db.query(Submission).filter(
-        Submission.id == submission_id,
-        Submission.created_by == current_user.id
-    ).first()
-    
-    if not submission:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Submission not found"
-        )
-    
-    db.delete(submission)
+    """
+    Delete a submission. It disappears from the product, but the record, its
+    files, runs, findings and reviews are kept: a compliance decision must stay
+    explainable after someone tidies up.
+    """
+    org_id = get_current_org_id(current_user, db)
+    submission = get_submission_for_org(db, submission_id, org_id)
+
+    kept_files = [f for f in submission.files if not f.is_deleted]
+    submission.is_deleted = True
+    submission.deleted_at = datetime.now(timezone.utc)
+    for file in kept_files:              # its files leave the lists and the storage count with it
+        file.is_deleted = True
+        file.deleted_at = submission.deleted_at
+    audit.record(db, "submission.deleted", org_id=org_id, user=current_user,
+                 resource=("submission", submission.id),
+                 details={"name": submission.name, "files": len(kept_files),
+                          "analysis_runs": len(submission.analysis_runs)})
     db.commit()
     
     return None
@@ -458,7 +478,8 @@ def get_processing_status(
     submission = db.query(Submission).filter(
         Submission.id == submission_id
     ).join(Project).filter(
-        Project.org_id == org_id  
+        Project.org_id == org_id,
+        Submission.is_deleted == False,  # noqa: E712
     ).first()
     
     if not submission:

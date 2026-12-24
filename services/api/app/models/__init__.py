@@ -524,6 +524,7 @@ class AuditLog(Base, TimestampMixin):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True, index=True)
+    actor_email = Column(String(320), nullable=True)  # as known when it happened; empty for the system
     
     action = Column(String(100), nullable=False, index=True)
     resource_type = Column(String(100), nullable=True)

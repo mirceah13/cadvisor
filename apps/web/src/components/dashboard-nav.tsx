@@ -40,7 +40,10 @@ export function DashboardNav() {
   }, [pathname])
 
   const links = navigation.map((item) => {
-    const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
+    // The activity page hangs off Team: it has no brick of its own on the bar
+    const isActive =
+      pathname === item.href || pathname.startsWith(item.href + '/') ||
+      (item.href === '/settings/team' && pathname.startsWith('/settings/activity'))
     return (
       <LoadingLink
         key={item.name}

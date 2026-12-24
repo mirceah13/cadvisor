@@ -215,9 +215,9 @@ def test_deleting_keeps_the_record_but_hides_it(world, outside, regulation, memb
     assert "Bloc A" not in world.owner.get("/api/v1/projects").text
     db.expire_all()
     assert db.query(Project).filter(Project.id == world.project_id).one().is_deleted is True
-    # a submission, unlike a project or a file, is removed for good, with its files and runs
-    assert db.query(Submission).filter(Submission.id == world.submission_id).count() == 0
-    assert db.query(File).filter(File.id == world.file_id).count() == 0
+    # a submission is kept too, with its files: what was analysed stays answerable
+    assert db.query(Submission).filter(Submission.id == world.submission_id).one().is_deleted is True
+    assert db.query(File).filter(File.id == world.file_id).one().is_deleted is True
 
 
 def test_a_deleted_drawing_is_not_analysed(world, outside, regulation):

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.core import audit
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rbac import require
@@ -178,6 +179,8 @@ def upgrade_subscription(
         )
         
         # Track upgrade event
+        audit.record(db, "plan.changed", org_id=org_id, user=current_user, resource=("subscription", subscription.id),
+                     details={"changes": {"plan": {"from": previous_plan, "to": request.tier}}})
         service.track_usage_event(
             org_id=org_id,
             event_type="subscription_upgraded",
@@ -209,6 +212,9 @@ def cancel_subscription(
     """
     service = SubscriptionService(db)
     subscription = service.cancel_subscription(org_id)
+    audit.record(db, "plan.cancelled", org_id=org_id, user=current_user, resource=("subscription", subscription.id),
+                 details={"plan": subscription.plan,
+                          "ends": subscription.current_period_end.isoformat() if subscription.current_period_end else None})
     
     # Track cancellation
     service.track_usage_event(

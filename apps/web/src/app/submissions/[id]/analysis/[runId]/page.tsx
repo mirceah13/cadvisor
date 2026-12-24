@@ -11,6 +11,8 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { RunRecord } from '@/components/run-record'
+import type { RunInputs } from '@/lib/activity'
 
 interface AnalysisRun {
   id: string
@@ -18,6 +20,9 @@ interface AnalysisRun {
   status: string
   findings_count?: number
   checks_completed: string[]
+  inputs?: RunInputs | null
+  started_by?: string | null
+  outdated?: string[]
   error_message?: string
   created_at: string
 }
@@ -163,6 +168,10 @@ export default function AnalysisDetailPage() {
           >
             {analysisRun.status}
           </Badge>
+        </div>
+
+        <div className="mb-6">
+          <RunRecord inputs={analysisRun.inputs} startedBy={analysisRun.started_by} outdated={analysisRun.outdated} />
         </div>
 
         {/* Metrics Dashboard */}

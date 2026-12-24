@@ -8,6 +8,8 @@ import re
 from typing import Dict, Any, List, Optional, Tuple
 from pathlib import Path
 
+from app.rules.library import rule_index
+
 logger = logging.getLogger(__name__)
 
 
@@ -411,14 +413,17 @@ class FireSafetyLegendDetector:
 class FireSafetyAnalyzer:
     """Comprehensive fire safety analyzer for building submissions"""
     
-    def __init__(self):
+    def __init__(self, rules: Optional[Dict[str, Any]] = None):
         self.legend_detector = FireSafetyLegendDetector()
+        # Wording, severity, thresholds and basis of every finding come from the rule library.
+        self.rules = rules if rules is not None else rule_index("fire_safety")
     
     def analyze_fire_safety(
         self,
         submission_profile: Dict[str, Any],
         cad_files_metadata: List[Dict[str, Any]],
-        kb_context: List[Dict[str, Any]]
+        kb_context: List[Dict[str, Any]],
+        declared: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """
         Perform comprehensive fire safety analysis
@@ -479,6 +484,10 @@ class FireSafetyAnalyzer:
         analysis["findings"].extend(separation_findings)
         analysis["checks_performed"].append("fire_separations")
         
+        # 7. What the submitter declared about the escape route
+        analysis["findings"].extend(self._check_declared_escape(declared, cad_files_metadata))
+        analysis["checks_performed"].append("declared_escape_route")
+
         # Generate compliance summary
         analysis["compliance_summary"] = self._generate_compliance_summary(analysis["findings"])
         
@@ -552,60 +561,57 @@ class FireSafetyAnalyzer:
 
         return legend_findings
     
+    def _emit(self, findings: List[Dict[str, Any]], rule_id: str, location: Optional[str] = None, **values: Any) -> None:
+        """Report through a rule of the library; a rule that is retired reports nothing."""
+        rule = self.rules.get(rule_id)
+        if rule is not None:
+            findings.append(rule.finding(location=location, **values))
+
+    def _params(self, rule_id: str) -> Dict[str, Any]:
+        rule = self.rules.get(rule_id)
+        return rule.params if rule is not None else {}
+
     def _check_fire_compartments(
         self,
         profile: Dict[str, Any],
         cad_files: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Check fire compartmentation requirements"""
-        findings = []
-        
+        """RO-FIRE-010: a building large enough to need compartments shows none."""
+        findings: List[Dict[str, Any]] = []
+        params = self._params("RO-FIRE-010")
+        if not params:
+            return findings
+
         building = profile.get("building", {})
         floors = building.get("floors", 0)
         area = building.get("area", 0)
-        building_type = building.get("type", "unknown")
-        
-        # Count fire elements across all CAD files
         fire_elements_count = sum(
             f.get("data", {}).get("fire_elements", {}).get("count", 0)
             for f in cad_files
         )
-        room_count = building.get("room_count", 0)
 
-        # Check if compartmentation is required
-        # Trigger on: many floors, large area, OR presence of fire-rated elements (they imply compartmentation intent)
-        if floors > 2 or area > 1000 or fire_elements_count > 5:  # Typical thresholds
-            # Look for compartment indicators in CAD (pre-extracted fire_elements count as compartmentation evidence)
-            has_compartmentation = self._detect_compartmentation(cad_files)
-
-            if not has_compartmentation:
-                findings.append({
-                    "severity": "critical",
-                    "title": "Missing Fire Compartmentation",
-                    "description": f"Building with {floors} floors and {area}m² requires fire compartmentation but none detected in plans.",
-                    "location": "Floor plans",
-                    "recommendation": "Add fire-rated walls to divide building into compartments according to P118-2025 requirements.",
-                    "references": ["P118-2025 Section 2.3", "Fire compartmentation requirements"],
-                    "confidence": 0.85
-                })
-        
+        needed = (floors > params["floors_over"] or area > params["area_over_m2"]
+                  or fire_elements_count > params["fire_elements_over"])
+        if needed and not self._detect_compartmentation(cad_files):
+            self._emit(findings, "RO-FIRE-010", "Floor plans", floors=floors, area=area)
         return findings
-    
+
     def _check_means_of_egress(
         self,
         profile: Dict[str, Any],
         cad_files: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Check means of egress and escape routes"""
-        findings = []
-        
+        """RO-FIRE-020: a building with more than one floor names no stair."""
+        findings: List[Dict[str, Any]] = []
+        params = self._params("RO-FIRE-020")
+        if not params:
+            return findings
+
         building = profile.get("building", {})
         floors = building.get("floors", 0)
         room_count = building.get("room_count", 0)
-        
-        # Check for stairways in multi-story OR substantial single-floor buildings
-        if floors > 1 or room_count > 3:
-            stairs_found = False
+
+        if floors > params["floors_over"] or room_count > params["rooms_over"]:
             stair_keywords = [
                 "scara", "scari", "scarа",  # Romanian
                 "stair", "stairs", "stairway", "staircase",  # English
@@ -613,88 +619,53 @@ class FireSafetyAnalyzer:
                 "scala", "scale",  # Italian
                 "evac",  # Evacuation abbreviation
             ]
-
+            stairs_found = False
             for file_meta in cad_files:
                 cad_data = file_meta.get("data", {})
                 ta = cad_data.get("text_annotations", {})
-
-                # Search both old format (sample_texts/content) and new (items/text)
-                # plus rooms names and fire_element texts
                 all_texts = (
                     [t.get("content", "") for t in ta.get("sample_texts", [])]
                     + [t.get("text", "") for t in ta.get("items", [])]
                     + [fe.get("text", "") for fe in cad_data.get("fire_elements", {}).get("items", [])]
                     + [r.get("name", "") for r in cad_data.get("rooms", {}).get("rooms", [])]
                 )
-
-                for content in all_texts:
-                    if any(kw in content.lower() for kw in stair_keywords):
-                        stairs_found = True
-                        break
-
-                if stairs_found:
+                if any(kw in content.lower() for content in all_texts for kw in stair_keywords):
+                    stairs_found = True
                     break
-            
+                if (cad_data.get("measures") or {}).get("stairs"):
+                    stairs_found = True
+                    break
+
             if not stairs_found:
-                findings.append({
-                    "severity": "critical",
-                    "title": "Missing Stairways",
-                    "description": f"Multi-story building ({floors} floors) must have designated stairways for egress.",
-                    "location": "Floor plans",
-                    "recommendation": "Add required stairways with proper fire rating according to P118-2025.",
-                    "references": ["P118-2025 Section 2.4", "Means of egress requirements"],
-                    "confidence": 0.90
-                })
-        
+                self._emit(findings, "RO-FIRE-020", "Floor plans", floors=floors)
+
         return findings
-    
+
     def _check_resistance_consistency(
         self,
         legend_analysis: List[Dict[str, Any]],
         cad_files: List[Dict[str, Any]],
         kb_context: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Check consistency of fire resistance ratings"""
-        findings = []
-        
-        # Check if legend was found
-        legends_with_info = [l for l in legend_analysis if l.get("legend_found")]
+        """RO-FIRE-001 to 005: the fire resistance legend and what it lists."""
+        findings: List[Dict[str, Any]] = []
 
-        # Also collect all pre-extracted fire elements across all files
+        legends_with_info = [l for l in legend_analysis if l.get("legend_found")]
         all_pre_fire: List[Dict] = []
         for l in legend_analysis:
             all_pre_fire.extend(l.get("pre_extracted_fire_elements") or [])
 
         if not legends_with_info and not all_pre_fire:
-            findings.append({
-                "severity": "critical",
-                "title": "Fire Resistance Legend Missing",
-                "description": "No fire resistance legend (\"Legenda rezistenta la foc\") found in any plan. This is required by Romanian fire safety regulations.",
-                "location": "All drawings",
-                "recommendation": "Add a clear fire resistance legend showing color codes and REI classifications for all building elements.",
-                "references": ["P118-2025 Fire Safety Requirements", "Drawing standards for fire safety"],
-                "confidence": 0.95
-            })
+            self._emit(findings, "RO-FIRE-001", "All drawings")
         elif not legends_with_info and all_pre_fire:
-            # Pre-extracted fire ratings found → legend content exists even if header text wasn't matched
-            ratings_found = list({fe.get("rating") for fe in all_pre_fire if fe.get("rating")})
-            findings.append({
-                "severity": "info",
-                "title": "Fire Resistance Ratings Detected",
-                "description": (
-                    f"Fire resistance ratings found in drawing annotations: {', '.join(sorted(ratings_found))}. "
-                    f"Verify that a clear fire resistance legend table is visible on the plan."
-                ),
-                "location": "Drawing annotations",
-                "recommendation": "Ensure the fire resistance legend is clearly labelled as 'Legenda rezistenta la foc' per Romanian drawing standards.",
-                "references": ["P118-2025 Fire Safety Requirements"],
-                "confidence": 0.75
-            })
+            ratings_found = sorted({fe.get("rating") for fe in all_pre_fire if fe.get("rating")})
+            self._emit(findings, "RO-FIRE-002", "Drawing annotations", ratings=", ".join(ratings_found))
         else:
-            # Legend found — check completeness
+            min_classes = self._params("RO-FIRE-004").get("min_classes", 2)
             for legend in legends_with_info:
                 elements = legend.get("elements", [])
                 color_codes = legend.get("color_codes", {})
+                file_name = legend.get("file_name")
 
                 # Supplement with any pre-extracted items not yet in elements
                 existing_classes = {e["class"] for e in elements}
@@ -708,160 +679,118 @@ class FireSafetyAnalyzer:
                                              "found_in": fe.get("text", "")[:80],
                                              "source": "pre_extracted"})
 
-                # Report evacuation distances if found
                 for ev in (legend.get("evacuation") or []):
-                    findings.append({
-                        "severity": "info",
-                        "title": "Evacuation Distance Annotated",
-                        "description": f"Drawing contains evacuation distance annotation: {ev.get('value')} {ev.get('unit')}",
-                        "location": legend.get("file_name"),
-                        "recommendation": "Verify this evacuation route length meets P118-2025 maximum travel distance requirements for the occupancy type.",
-                        "references": ["P118-2025 Section 2.4"],
-                        "confidence": 0.90
-                    })
+                    self._emit(findings, "RO-FIRE-003", file_name, value=ev.get("value"), unit=ev.get("unit"))
 
-                if len(elements) < 2:
-                    findings.append({
-                        "severity": "warning",
-                        "title": "Incomplete Fire Resistance Legend",
-                        "description": f"Legend in {legend.get('file_name')} has only {len(elements)} resistance class(es). Typical buildings require 3-5 different ratings.",
-                        "location": legend.get("file_name"),
-                        "recommendation": "Ensure legend includes all fire resistance classes used in the building (REI 120, REI 90, REI 60, EI 60-C, etc.).",
-                        "references": ["P118-2025 Section 2.3"],
-                        "confidence": 0.75
-                    })
+                if len(elements) < min_classes:
+                    self._emit(findings, "RO-FIRE-004", file_name, file=file_name,
+                               count=len(elements), min_classes=min_classes)
 
                 if not color_codes:
-                    findings.append({
-                        "severity": "info",
-                        "title": "Color Coding Not Parsed",
-                        "description": f"Could not extract explicit color codes from fire resistance legend in {legend.get('file_name')}. Manual review recommended.",
-                        "location": legend.get("file_name"),
-                        "recommendation": "Verify that each fire resistance rating is represented by a distinct color on the plan per drawing standards.",
-                        "references": ["Drawing standards"],
-                        "confidence": 0.60
-                    })
+                    self._emit(findings, "RO-FIRE-005", file_name, file=file_name)
 
         return findings
-    
+
     def _check_structural_fire_rating(
         self,
         profile: Dict[str, Any],
         legend_analysis: List[Dict[str, Any]],
         kb_context: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Check if structural elements have adequate fire rating"""
-        findings = []
-        
-        building = profile.get("building", {})
-        floors = building.get("floors", 0)
-        building_type = building.get("type", "unknown")
-        
-        # Determine required fire resistance based on building height/type
-        required_rei = self._get_required_fire_resistance(floors, building_type)
-        
-        # Check if detected elements meet requirements
+        """RO-FIRE-030 to 032: the ratings found against a rule of thumb by number of floors."""
+        findings: List[Dict[str, Any]] = []
+
+        floors = profile.get("building", {}).get("floors", 0)
+        low_required = self._required_minutes("RO-FIRE-030", floors)
+        mixed_required = self._required_minutes("RO-FIRE-031", floors)
+
         for legend in legend_analysis:
-            if legend.get("legend_found"):
-                elements = legend.get("elements", [])
-                if not elements:
-                    continue
-                
-                # Structural elements (REI / R) typically carry load, check against required_rei
-                structural_elements = [e for e in elements if e.get("class", "").startswith(("REI", "R "))]
-                all_minutes = [e.get("minutes", 0) for e in elements]
-                max_resistance = max(all_minutes, default=0)
-                
-                if max_resistance < required_rei:
-                    findings.append({
-                        "severity": "critical",
-                        "title": "Insufficient Fire Resistance Rating",
-                        "description": (
-                            f"Building with {floors} floor(s) requires minimum REI {required_rei} min. "
-                            f"but the highest rated element found is only {max_resistance} min."
-                        ),
-                        "location": legend.get("file_name"),
-                        "recommendation": f"Structural elements must have at least REI {required_rei} fire resistance rating per P118-2025 Table 2.3.1.",
-                        "references": ["P118-2025 Table 2.3.1 - Fire resistance requirements"],
-                        "confidence": 0.88
-                    })
-                else:
-                    # Check for structural elements BELOW the minimum (mixed ratings)
-                    under_rated = [
-                        e["class"] for e in structural_elements
-                        if e.get("minutes", 0) < required_rei
-                    ]
-                    if under_rated:
-                        findings.append({
-                            "severity": "warning",
-                            "title": "Mixed Fire Resistance Ratings — Some Elements Under Minimum",
-                            "description": (
-                                f"Building with {floors} floor(s) requires minimum REI {required_rei} min. "
-                                f"but these structural ratings are below that threshold: {', '.join(sorted(set(under_rated)))}. "
-                                f"Verify that under-rated elements are non-structural or have compensating measures."
-                            ),
-                            "location": legend.get("file_name"),
-                            "recommendation": (
-                                f"Review elements annotated as {', '.join(sorted(set(under_rated)))} and confirm they either "
-                                f"do not carry structural load or are protected to achieve REI {required_rei}."
-                            ),
-                            "references": ["P118-2025 Table 2.3.1 - Fire resistance requirements"],
-                            "confidence": 0.80
-                        })
-                    
-                    # Positive confirmation
-                    all_classes = sorted({e["class"] for e in elements})
-                    findings.append({
-                        "severity": "info",
-                        "title": "Fire Resistance Ratings Summary",
-                        "description": (
-                            f"Drawing contains {len(elements)} fire-resistance rating class(es): "
-                            f"{', '.join(all_classes)}. "
-                            f"Maximum structural rating detected: {max_resistance} min. "
-                            f"Required minimum for {floors}-floor building: REI {required_rei} min."
-                        ),
-                        "location": legend.get("file_name"),
-                        "recommendation": "Cross-check annotated ratings against the fire resistance schedule in the structural drawings.",
-                        "references": ["P118-2025 Table 2.3.1"],
-                        "confidence": 0.85
-                    })
-        
+            elements = legend.get("elements", []) if legend.get("legend_found") else []
+            if not elements:
+                continue
+            file_name = legend.get("file_name")
+            structural_elements = [e for e in elements if e.get("class", "").startswith(("REI", "R "))]
+            max_resistance = max((e.get("minutes", 0) for e in elements), default=0)
+
+            if low_required is not None and max_resistance < low_required:
+                self._emit(findings, "RO-FIRE-030", file_name, floors=floors,
+                           required=low_required, found=max_resistance)
+                continue
+
+            if mixed_required is not None:
+                under_rated = sorted({e["class"] for e in structural_elements if e.get("minutes", 0) < mixed_required})
+                if under_rated:
+                    self._emit(findings, "RO-FIRE-031", file_name, floors=floors,
+                               required=mixed_required, classes=", ".join(under_rated))
+
+            self._emit(findings, "RO-FIRE-032", file_name, count=len(elements),
+                       classes=", ".join(sorted({e["class"] for e in elements})), found=max_resistance)
+
         return findings
-    
+
     def _check_fire_separations(
         self,
         profile: Dict[str, Any],
         cad_files: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
-        """Check fire separation distances and walls"""
-        findings = []
-        
-        # This would require more sophisticated geometry analysis
-        # For now, provide a general check
-        
-        building = profile.get("building", {})
-        floors = building.get("floors", 0)
-        # Also trigger when fire-rated elements exist — they imply rated separations are present/intended
+        """RO-FIRE-040: separations that a plan cannot show and a person must check."""
+        findings: List[Dict[str, Any]] = []
+        floors = profile.get("building", {}).get("floors", 0)
         has_fire_elements = any(
             f.get("data", {}).get("fire_elements", {}).get("count", 0) > 0
             for f in cad_files
         )
         if floors > 1 or has_fire_elements:
-            findings.append({
-                "severity": "info",
-                "title": "Fire Separation Verification Required",
-                "description": (
-                    f"Building with {floors} floor(s) and fire-rated elements requires verification "
-                    "of fire separation between zones."
-                ) if has_fire_elements else "Multi-story building requires verification of fire separation between floors.",
-                "location": "Floor plans",
-                "recommendation": "Verify that floor slabs and penetrations have proper fire rating according to P118-2025.",
-                "references": ["P118-2025 Section 2.3.6"],
-                "confidence": 0.70
-            })
-        
+            self._emit(findings, "RO-FIRE-040", "Floor plans", floors=floors,
+                       with_elements=" and fire-rated elements" if has_fire_elements else "")
         return findings
-    
+
+    def _check_declared_escape(
+        self,
+        declared: Optional[Dict[str, Any]],
+        cad_files: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """
+        RO-FIRE-101 to 112: what the submitter declared about the escape route,
+        held against clauses of the regulation and the door sizes read from the plan.
+        """
+        findings: List[Dict[str, Any]] = []
+        declared = declared or {}
+        source = "Declared by the submitter"
+
+        people, exits = declared.get("occupants_floor"), declared.get("exits_floor")
+        if isinstance(people, int) and exits == 1:
+            over = self._params("RO-FIRE-101")
+            conditional = self._params("RO-FIRE-102")
+            if over and people >= over["limit"]:
+                self._emit(findings, "RO-FIRE-101", source, people=people, exits=exits, limit=over["limit"])
+            elif conditional and conditional["free_up_to"] < people < conditional["limit"]:
+                self._emit(findings, "RO-FIRE-102", source, people=people, exits=exits,
+                           free_up_to=conditional["free_up_to"], limit=conditional["limit"])
+
+        tags = [t for t in re.split(r"[,;\s]+", str(declared.get("escape_doors") or "")) if t]
+        if tags:
+            doors: Dict[str, Dict[str, Any]] = {}
+            for file_meta in cad_files:
+                for door in ((file_meta.get("data") or {}).get("measures") or {}).get("doors") or []:
+                    if isinstance(door, dict) and door.get("tag"):
+                        doors.setdefault(str(door["tag"]).upper(), {**door, "file": file_meta.get("file_name")})
+            min_width = self._params("RO-FIRE-110").get("min_width_m")
+            min_height = self._params("RO-FIRE-111").get("min_height_m")
+            for tag in dict.fromkeys(tags):
+                door = doors.get(tag.upper())
+                if door is None:
+                    self._emit(findings, "RO-FIRE-112", source, tag=tag)
+                    continue
+                width, height = door.get("width_m"), door.get("height_m")
+                if min_width and width is not None and width < min_width - 1e-9:
+                    self._emit(findings, "RO-FIRE-110", door["file"], tag=door["tag"],
+                               width=f"{width:.2f}", minimum=f"{min_width:.2f}")
+                if min_height and height is not None and height < min_height - 1e-9:
+                    self._emit(findings, "RO-FIRE-111", door["file"], tag=door["tag"],
+                               height=f"{height:.2f}", minimum=f"{min_height:.2f}")
+        return findings
+
     def _detect_compartmentation(self, cad_files: List[Dict[str, Any]]) -> bool:
         """Detect if fire compartmentation is present in CAD files"""
         # Romanian and English fire-related keywords for layers and text
@@ -904,20 +833,16 @@ class FireSafetyAnalyzer:
 
         return False
     
-    def _get_required_fire_resistance(self, floors: int, building_type: str) -> int:
-        """Determine required fire resistance based on building characteristics"""
-        # Based on P118-2025 typical requirements
-        if floors >= 10:
-            return 120  # REI 120 for high-rise
-        elif floors >= 5:
-            return 90   # REI 90 for mid-rise
-        elif floors >= 3:
-            return 60   # REI 60
-        elif floors >= 2:
-            return 45   # REI 45
-        else:
-            return 30   # REI 30 for single story
-    
+    def _required_minutes(self, rule_id: str, floors: int) -> Optional[int]:
+        """The rule's rule-of-thumb rating for a building of this many floors; None if the rule is retired."""
+        table = self._params(rule_id).get("minutes_by_floors")
+        if not table:
+            return None
+        for at_least, minutes in table:
+            if floors >= at_least:
+                return minutes
+        return table[-1][1]
+
     def _generate_compliance_summary(self, findings: List[Dict[str, Any]]) -> Dict[str, Any]:
         """Generate summary of compliance status"""
         critical_count = sum(1 for f in findings if f.get("severity") == "critical")

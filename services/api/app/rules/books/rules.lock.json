@@ -1,0 +1,71 @@
+{
+  "ro-fire-p118": {
+    "rules": {
+      "RO-FIRE-001": {
+        "fingerprint": "84b066a5e0c46a50",
+        "version": 1
+      },
+      "RO-FIRE-002": {
+        "fingerprint": "e9a9ef7d03cbb00b",
+        "version": 1
+      },
+      "RO-FIRE-003": {
+        "fingerprint": "bd1fd5f8797ef19c",
+        "version": 1
+      },
+      "RO-FIRE-004": {
+        "fingerprint": "695f555f7a2823f4",
+        "version": 1
+      },
+      "RO-FIRE-005": {
+        "fingerprint": "959a6c492c8f9263",
+        "version": 1
+      },
+      "RO-FIRE-010": {
+        "fingerprint": "7eb1cc87b0f4306a",
+        "version": 1
+      },
+      "RO-FIRE-020": {
+        "fingerprint": "1bfc844f0f6b273c",
+        "version": 1
+      },
+      "RO-FIRE-030": {
+        "fingerprint": "3d256e275bcc5526",
+        "version": 1
+      },
+      "RO-FIRE-031": {
+        "fingerprint": "50c763c7132349ef",
+        "version": 1
+      },
+      "RO-FIRE-032": {
+        "fingerprint": "2d8d6dcb7b1e58f3",
+        "version": 1
+      },
+      "RO-FIRE-040": {
+        "fingerprint": "1c393acfbaa3a24c",
+        "version": 1
+      },
+      "RO-FIRE-101": {
+        "fingerprint": "d43f58391ac4252a",
+        "version": 1
+      },
+      "RO-FIRE-102": {
+        "fingerprint": "be219f8e9a85011f",
+        "version": 1
+      },
+      "RO-FIRE-110": {
+        "fingerprint": "2eb0ae6ecc4ba442",
+        "version": 1
+      },
+      "RO-FIRE-111": {
+        "fingerprint": "63c6c201d2f573e1",
+        "version": 1
+      },
+      "RO-FIRE-112": {
+        "fingerprint": "449ca17ab104341a",
+        "version": 1
+      }
+    },
+    "version": "1.0.0"
+  }
+}

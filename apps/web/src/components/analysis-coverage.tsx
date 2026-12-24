@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { CheckCircle2, CircleDashed, CircleSlash, Ruler, XCircle } from 'lucide-react'
+import { BookMarked, CheckCircle2, CircleDashed, CircleSlash, Ruler, XCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 
@@ -9,6 +9,7 @@ export interface CheckCoverage {
   status: 'assessed' | 'not_assessed' | 'failed'
   method?: 'rules' | 'model_grounded' | 'rules_and_model'
   rule_findings?: number
+  rulebooks?: { id: string; version: string; regulation: string }[]
   model_findings?: number
   model_pass?: { status?: string; reason?: string; action?: 'add_regulation' }
   reason?: string
@@ -126,6 +127,8 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                       c.model && `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : ''}`,
                       c.method === 'rules_and_model' &&
                         `${c.rule_findings ?? 0} from rules, ${c.model_findings ?? 0} from the model`,
+                      c.rulebooks?.length &&
+                        `rulebook ${c.rulebooks.map(b => `${b.regulation} v${b.version}`).join(', ')}`,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -207,6 +210,54 @@ interface Fact {
 }
 
 /** Under a finding: the regulation words it relies on and the drawing facts it rests on. */
+export interface FindingRuleRef {
+  id: string
+  version: number
+  rulebook: string
+  rulebook_version: string
+  basis: 'regulation' | 'practice'
+  citation?: { clause: string; quote: string; verified?: boolean; source?: string } | null
+}
+
+/** Which rule of the library produced a finding, in which version, and what it rests on. */
+export function FindingRule({ metadata }: { metadata?: any }) {
+  const rule: FindingRuleRef | undefined = metadata?.rule
+  if (!rule?.id) return null
+  return (
+    <div className="mt-1 rounded-md border bg-muted/40 p-3 text-xs">
+      <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+        <BookMarked className="h-3.5 w-3.5 shrink-0 text-primary" />
+        <Link href={`/rules#${rule.id}`} className="font-semibold text-foreground underline-offset-2 hover:underline">
+          Rule {rule.id}
+        </Link>
+        <span>
+          version {rule.version} · rulebook {rule.rulebook_version}
+        </span>
+        <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+          {rule.basis === 'regulation' ? 'Based on the regulation' : 'House rule'}
+        </Badge>
+      </p>
+      {rule.citation ? (
+        <div className="mt-2">
+          <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">
+            “{rule.citation.quote}”
+          </blockquote>
+          <p className="mt-1 break-words text-[11px] text-muted-foreground">
+            {rule.citation.clause}
+            {rule.citation.verified
+              ? ` · found in ${rule.citation.source ?? 'your knowledge base'}`
+              : ' · not found in your knowledge base, so check it against your copy of the regulation'}
+          </p>
+        </div>
+      ) : (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          A rule of good practice, not a clause of the regulation. Treat it as a prompt to check.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function FindingEvidence({ metadata }: { metadata?: any }) {
   const citation: Citation | undefined = metadata?.citation
   const facts: Fact[] = Array.isArray(metadata?.facts) ? metadata.facts : []

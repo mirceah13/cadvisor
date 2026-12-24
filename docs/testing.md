@@ -45,9 +45,13 @@ One file or one test: add `tests/test_api_isolation.py` or `-k outsider` to the 
 
 - **`test_production.py`**: production refuses development settings (weak or equal secrets, http or localhost addresses, default storage credentials) and warns about choices left open, `/health/ready` says which dependency is down without saying why, the purge removes only stored files deleted long ago and never one a regulation uses, and the dashboard reports whether a model is configured without calling it.
 
-The production images themselves are checked by `scripts/prod_check.sh` (see [PRODUCTION.md](PRODUCTION.md)), which CI runs as its own job.
+The production images themselves are checked by `scripts/prod_check.sh` (see [PRODUCTION.md](PRODUCTION.md)), which CI runs as its own job. It takes about five minutes, so it runs only when a change touches what the images are built from (the Dockerfiles and `infra/`, the production compose file, the dependency lists, the migrations, the rehearsal script or the workflow itself), or when started by hand with **Run workflow** on the CI workflow's page on GitHub. Other changes are not rehearsed until then.
 
 Fixtures worth knowing (`tests/conftest.py`): `signup()` registers an owner with a new organization; `member(owner, "viewer")` adds a signed-in member with a role; `world` is an organization with a project, a submission, a parsed drawing, a finished run with findings and a regulation; `upgrade(account)` moves it to a paid plan; `outside` holds the stand-ins and what was sent to them (`emails`, `tasks`, `prompts`, `bucket`).
+
+## Languages
+
+`tests/test_i18n.py` keeps Romanian complete: every sentence the server writes through `tr(...)` has a translation naming the same values, every rule is worded in Romanian, and a whole analysis and its PDF report come out in the organization's language (with a scripted model). On the web, a bundle whose two languages differ in shape does not compile. See [languages.md](languages.md).
 
 ## Adding an endpoint
 

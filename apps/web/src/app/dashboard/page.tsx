@@ -14,6 +14,17 @@ import { LoadingLink } from '@/components/loading-link'
 import { triggerLoading } from '@/components/global-loading-spinner'
 import { useEffect, useState, useCallback, useRef, Component, ReactNode } from 'react'
 import { dashboardApi, DashboardStats, TrendsData } from '@/lib/api-client'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './messages'
+
+function SectionError() {
+  const m = useMessages(messages)
+  return (
+    <div className="brick rounded-md bg-card p-6 text-center text-sm text-muted-foreground">
+      {m.sectionError}
+    </div>
+  )
+}
 
 // ── Simple error boundary ────────────────────────────────────
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -21,11 +32,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   static getDerivedStateFromError(error: Error) { return { error } }
   render() {
     if (this.state.error) {
-      return (
-        <div className="brick rounded-md bg-card p-6 text-center text-sm text-muted-foreground">
-          Something went wrong loading this section.
-        </div>
-      )
+      return <SectionError />
     }
     return this.props.children
   }
@@ -33,11 +40,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 // ── Date range options ────────────────────────────────────────
 type Range = 7 | 30 | 90
-const RANGES: { label: string; value: Range }[] = [
-  { label: '7d', value: 7 },
-  { label: '30d', value: 30 },
-  { label: '90d', value: 90 },
-]
+const RANGES: Range[] = [7, 30, 90]
 
 const STATS_POLL_MS = 30_000
 
@@ -48,6 +51,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null)
   const [range, setRange] = useState<Range>(30)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const m = useMessages(messages)
 
   const fetchAll = useCallback(async () => {
     try {
@@ -59,11 +63,11 @@ export default function DashboardPage() {
       setStats(statsData)
       setTrends(trendsData)
     } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Failed to load dashboard statistics')
+      setError(err?.response?.data?.detail || m.loadFailed)
     } finally {
       setLoading(false)
     }
-  }, [range])
+  }, [range, m])
 
   useEffect(() => {
     setLoading(true)
@@ -81,13 +85,13 @@ export default function DashboardPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-8 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
-          title="Dashboard"
-          description="CAD compliance analysis for your architectural projects"
+          title={m.title}
+          description={m.description}
           actions={
             <>
               {/* Date range selector */}
-              <div className="flex items-end gap-1 rounded-md border border-tan-deep bg-secondary px-1 pb-[6px] pt-1 shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]" role="group" aria-label="Date range">
-                {RANGES.map(({ label, value }) => (
+              <div className="flex items-end gap-1 rounded-md border border-tan-deep bg-secondary px-1 pb-[6px] pt-1 shadow-[inset_0_2px_0_0_hsl(var(--stud-shade))]" role="group" aria-label={m.dateRange}>
+                {RANGES.map((value) => (
                   <button
                     key={value}
                     onClick={() => setRange(value)}
@@ -98,20 +102,20 @@ export default function DashboardPage() {
                         : 'border-transparent text-secondary-foreground/75 hover:text-secondary-foreground'
                     }`}
                   >
-                    {label}
+                    {m.rangeDays(value)}
                   </button>
                 ))}
               </div>
               <Button variant="outline" size="sm" asChild onClick={() => triggerLoading()}>
                 <LoadingLink href="/projects">
                   <FolderPlus className="mr-2 h-4 w-4" />
-                  Projects
+                  {m.projects}
                 </LoadingLink>
               </Button>
               <Button size="sm" asChild onClick={() => triggerLoading()}>
                 <LoadingLink href="/submissions/new">
                   <Plus className="mr-2 h-4 w-4" />
-                  New Submission
+                  {m.newSubmission}
                 </LoadingLink>
               </Button>
             </>
@@ -153,14 +157,14 @@ export default function DashboardPage() {
             {/* Quick Actions */}
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
+                <CardTitle className="text-sm font-semibold">{m.quickActions}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-1 pt-0">
                 {[
-                  { href: '/submissions/new', icon: Upload, label: 'New Submission', desc: 'Upload CAD files for analysis' },
-                  { href: '/knowledge-base/upload', icon: Database, label: 'Add to Knowledge Base', desc: 'Upload building codes' },
-                  { href: '/projects', icon: FolderPlus, label: 'Manage Projects', desc: 'View and organize projects' },
-                  { href: '/reports', icon: BarChart3, label: 'View Reports', desc: 'Compliance reports and analytics' },
+                  { href: '/submissions/new', icon: Upload, label: m.newSubmission, desc: m.actionNewSubmissionDesc },
+                  { href: '/knowledge-base/upload', icon: Database, label: m.actionKnowledgeBase, desc: m.actionKnowledgeBaseDesc },
+                  { href: '/projects', icon: FolderPlus, label: m.actionProjects, desc: m.actionProjectsDesc },
+                  { href: '/reports', icon: BarChart3, label: m.actionReports, desc: m.actionReportsDesc },
                 ].map(({ href, icon: Icon, label, desc }) => (
                   <Button
                     key={href}

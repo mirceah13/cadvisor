@@ -93,3 +93,15 @@ describe('runUsed', () => {
     expect(runUsed(null)).toEqual([])
   })
 })
+
+describe('in Romanian', () => {
+  it('says the same things with Romanian words and counts', () => {
+    expect(changeLines({ role: { from: 'viewer', to: 'reviewer' }, sprinklers: { from: null, to: true } }, 'ro'))
+      .toEqual(['rol: cititor → verificator', 'sprinklere: nimic → da'])
+    expect(subject(entry('member.invited', { member: 'dan@example.com', role: 'viewer' }), 'ro')).toBe('dan@example.com (cititor)')
+    expect(detailLines(entry('submission.deleted', { files: 1, analysis_runs: 22 }), 'ro'))
+      .toEqual(['1 fișier și 22 de rulări păstrate împreună cu ea'])
+    expect(runUsed({ files: [], declared: {}, rulebooks: [], regulations: [{ id: '9', title: 'P 118', excerpts: 1643 }], prompt_version: 'abc' }, 'ro'))
+      .toEqual(['Nicio planșă', 'Nu au fost declarate date despre clădire', 'Normative: P 118 (1643 de fragmente)'])
+  })
+})

@@ -8,6 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useToast } from '@/hooks/use-toast'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './building-details.messages'
 
 /** What the submitter states about the building; nothing here can be read from a plan. */
 export interface DeclaredDetails {
@@ -57,12 +60,13 @@ export function toPayload(f: Form) {
   }
 }
 
-const NUMBER_FIELDS: { key: keyof Form; label: string; hint?: string; step?: string }[] = [
-  { key: 'occupants_floor', label: 'People on this floor' },
-  { key: 'occupants_building', label: 'People in the building' },
-  { key: 'exits_floor', label: 'Exits from this floor' },
-  { key: 'escape_stairs', label: 'Escape stairs' },
-  { key: 'building_height_m', label: 'Building height (m)', step: '0.1' },
+// Labels are in the message bundle, under the same keys
+const NUMBER_FIELDS: { key: keyof Form; step?: string }[] = [
+  { key: 'occupants_floor' },
+  { key: 'occupants_building' },
+  { key: 'exits_floor' },
+  { key: 'escape_stairs' },
+  { key: 'building_height_m', step: '0.1' },
 ]
 
 export function BuildingDetails({
@@ -75,6 +79,8 @@ export function BuildingDetails({
   onSaved?: (submission: any) => void
 }) {
   const { toast } = useToast()
+  const m = useMessages(messages)
+  const c = useMessages(common)
   const [form, setForm] = useState<Form>(toForm(declared))
   const [saving, setSaving] = useState(false)
 
@@ -90,13 +96,13 @@ export function BuildingDetails({
     try {
       const updated = await apiClient.put<any>(`/submissions/${submissionId}`, { declared: toPayload(form) })
       onSaved?.(updated)
-      toast({ title: 'Saved', description: 'The next analysis will use these details.' })
+      toast({ title: m.savedTitle, description: m.savedBody })
     } catch (err: any) {
       const detail = err.response?.data?.detail
       toast({
         variant: 'destructive',
-        title: 'Save failed',
-        description: typeof detail === 'string' ? detail : 'Check the values and try again.',
+        title: m.saveFailedTitle,
+        description: typeof detail === 'string' ? detail : m.saveFailedBody,
       })
     } finally {
       setSaving(false)
@@ -108,48 +114,47 @@ export function BuildingDetails({
       <CardHeader className="border-b">
         <CardTitle className="flex items-center gap-2 text-base">
           <Users className="h-4 w-4" />
-          Building details
+          {m.title}
           <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">
-            {answered} of 8 answered
+            {m.answered(answered, 8)}
           </span>
         </CardTitle>
         <CardDescription>
-          Regulations size exits, doors and stairs by how many people use them, which a plan does not show. Answer
-          what you know; a blank stays unknown and is never assumed. Findings that rely on an answer say so.
+          {m.description}
         </CardDescription>
       </CardHeader>
       <CardContent className="pt-6">
         <form onSubmit={save} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="space-y-2 sm:col-span-2 lg:col-span-1">
-              <Label htmlFor="bd-use">Building use</Label>
+              <Label htmlFor="bd-use">{m.fields.building_use}</Label>
               <Input id="bd-use" value={form.building_use} onChange={set('building_use')} maxLength={120}
-                placeholder="e.g. offices, warehouse, school" />
+                placeholder={m.usePlaceholder} />
             </div>
             {NUMBER_FIELDS.map((field) => (
               <div key={field.key} className="space-y-2">
-                <Label htmlFor={`bd-${field.key}`}>{field.label}</Label>
+                <Label htmlFor={`bd-${field.key}`}>{m.fields[field.key]}</Label>
                 <Input id={`bd-${field.key}`} type="number" min={0} step={field.step ?? '1'} inputMode="decimal"
                   value={form[field.key]} onChange={set(field.key)} />
               </div>
             ))}
             <div className="space-y-2 sm:col-span-2">
-              <Label htmlFor="bd-doors">Doors on the escape route</Label>
+              <Label htmlFor="bd-doors">{m.fields.escape_doors}</Label>
               <Input id="bd-doors" value={form.escape_doors} onChange={set('escape_doors')} maxLength={300}
-                placeholder="Door tags from the plan, e.g. Ui4, Ui5" />
+                placeholder={m.doorsPlaceholder} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="bd-sprinklers">Sprinklers</Label>
+              <Label htmlFor="bd-sprinklers">{m.fields.sprinklers}</Label>
               <select id="bd-sprinklers" value={form.sprinklers} onChange={set('sprinklers')}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-                <option value="">Not stated</option>
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
+                <option value="">{m.notStated}</option>
+                <option value="yes">{c.states.yes}</option>
+                <option value="no">{c.states.no}</option>
               </select>
             </div>
           </div>
           <Button type="submit" disabled={saving}>
-            {saving ? 'Saving...' : 'Save details'}
+            {saving ? m.saving : m.saveDetails}
           </Button>
         </form>
       </CardContent>

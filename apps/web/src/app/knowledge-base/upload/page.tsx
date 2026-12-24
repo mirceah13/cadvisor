@@ -21,10 +21,16 @@ import { ArrowLeft, Upload, FileText, Loader2 } from 'lucide-react'
 import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { PageHeader } from '@/components/page-header'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 export default function UploadKnowledgePage() {
   const router = useLoadingRouter()
   const { accessToken } = useAuth()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -117,15 +123,15 @@ export default function UploadKnowledgePage() {
         code: err.code,
       })
 
-      let errorMessage = 'Failed to upload document. Please try again.'
+      let errorMessage = m.uploadFailed
 
       if (err.response?.data?.detail) {
         errorMessage =
           typeof err.response.data.detail === 'string'
             ? err.response.data.detail
-            : 'Server error. Please try again.'
+            : m.serverError
       } else if (!err.response) {
-        errorMessage = 'Network error. Please check your connection.'
+        errorMessage = m.networkError
       }
 
       setError(errorMessage)
@@ -140,8 +146,8 @@ export default function UploadKnowledgePage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
-          title="Upload Knowledge Document"
-          description="Add compliance documents, building codes, and standards to enhance AI analysis"
+          title={m.title}
+          description={m.description}
         />
 
         {error && (
@@ -152,7 +158,7 @@ export default function UploadKnowledgePage() {
           <Card className="p-6">
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">Uploading...</span>
+                <span className="font-medium">{m.uploading}</span>
                 <span className="text-muted-foreground">{uploadProgress}%</span>
               </div>
               <div className="w-full bg-muted rounded-[3px] h-2 ">
@@ -168,10 +174,10 @@ export default function UploadKnowledgePage() {
         <Card className="p-6">
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <Label htmlFor="title">Document Title *</Label>
+              <Label htmlFor="title">{m.documentTitle}</Label>
               <Input
                 id="title"
-                placeholder="e.g., International Building Code 2021"
+                placeholder={m.documentTitlePlaceholder}
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 required
@@ -179,10 +185,10 @@ export default function UploadKnowledgePage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
+              <Label htmlFor="description">{m.descriptionLabel}</Label>
               <Textarea
                 id="description"
-                placeholder="Brief description of the document..."
+                placeholder={m.descriptionPlaceholder}
                 rows={3}
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -190,7 +196,7 @@ export default function UploadKnowledgePage() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="category">Category *</Label>
+              <Label htmlFor="category">{m.category}</Label>
               <Select
                 value={formData.category}
                 onValueChange={(value) => setFormData({ ...formData, category: value })}
@@ -199,24 +205,24 @@ export default function UploadKnowledgePage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="building_code">Building Code</SelectItem>
-                  <SelectItem value="fire_safety">Fire Safety</SelectItem>
-                  <SelectItem value="accessibility">Accessibility Standards</SelectItem>
-                  <SelectItem value="structural">Structural Engineering</SelectItem>
-                  <SelectItem value="mechanical">Mechanical Systems</SelectItem>
-                  <SelectItem value="electrical">Electrical Standards</SelectItem>
-                  <SelectItem value="plumbing">Plumbing Code</SelectItem>
-                  <SelectItem value="environmental">Environmental Regulations</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="building_code">{m.categories.building_code}</SelectItem>
+                  <SelectItem value="fire_safety">{m.categories.fire_safety}</SelectItem>
+                  <SelectItem value="accessibility">{m.categories.accessibility}</SelectItem>
+                  <SelectItem value="structural">{m.categories.structural}</SelectItem>
+                  <SelectItem value="mechanical">{m.categories.mechanical}</SelectItem>
+                  <SelectItem value="electrical">{m.categories.electrical}</SelectItem>
+                  <SelectItem value="plumbing">{m.categories.plumbing}</SelectItem>
+                  <SelectItem value="environmental">{m.categories.environmental}</SelectItem>
+                  <SelectItem value="other">{m.categories.other}</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Category helps the AI apply the right context during analysis
+                {m.categoryHint}
               </p>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="file">Upload Document *</Label>
+              <Label htmlFor="file">{m.file}</Label>
               <div className="well border-2 p-8 transition-colors hover:border-plate">
                 <input
                   type="file"
@@ -235,25 +241,25 @@ export default function UploadKnowledgePage() {
                       <FileText className="h-12 w-12 text-primary mb-4" />
                       <p className="text-sm font-medium">{selectedFile.name}</p>
                       <p className="text-xs text-muted-foreground mt-1">
-                        {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                        {fmt.bytes(selectedFile.size)}
                       </p>
                       <Button type="button" variant="ghost" size="sm" className="mt-4">
-                        Change File
+                        {m.changeFile}
                       </Button>
                     </>
                   ) : (
                     <>
                       <Upload className="h-12 w-12 text-muted-foreground mb-4" />
-                      <p className="text-sm font-medium mb-2">Click to upload or drag and drop</p>
+                      <p className="text-sm font-medium mb-2">{m.clickOrDrag}</p>
                       <p className="text-xs text-muted-foreground">
-                        PDF, DOC, DOCX, or TXT (max 50MB)
+                        {m.formats}
                       </p>
                     </>
                   )}
                 </label>
               </div>
               <p className="text-xs text-muted-foreground">
-                Document will be processed and embedded for AI-powered compliance checking
+                {m.fileHint}
               </p>
             </div>
 
@@ -262,29 +268,28 @@ export default function UploadKnowledgePage() {
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Uploading...
+                    {m.uploading}
                   </>
                 ) : (
                   <>
                     <Upload className="mr-2 h-4 w-4" />
-                    Upload Document
+                    {m.submit}
                   </>
                 )}
               </Button>
               <Button type="button" variant="outline" asChild>
-                <LoadingLink href="/knowledge-base">Cancel</LoadingLink>
+                <LoadingLink href="/knowledge-base">{c.actions.cancel}</LoadingLink>
               </Button>
             </div>
           </form>
         </Card>
 
         <div className="rounded-md border border-border p-4">
-          <p className="text-xs font-medium text-muted-foreground mb-2">How it works</p>
+          <p className="text-xs font-medium text-muted-foreground mb-2">{m.howItWorks}</p>
           <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
-            <li>Documents are parsed to extract text content</li>
-            <li>Text is chunked into semantically meaningful segments</li>
-            <li>Each chunk is embedded using AI models</li>
-            <li>During project analysis, relevant sections are retrieved to validate compliance</li>
+            {m.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
           </ul>
         </div>
       </div>

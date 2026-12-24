@@ -41,13 +41,13 @@ def list_rulebooks(
         for rule in book.rules.values():
             citation = {**rule.citation, **found[rule.citation["quote"]]} if rule.citation else None
             rules.append({
-                "id": rule.id, "version": rule.version, "check": rule.check, "title": rule.title,
+                "id": rule.id, "version": rule.version, "check": rule.check, "title": rule.text("title"),
                 "severity": rule.severity, "basis": rule.basis, "status": rule.status,
-                "description": rule.description, "recommendation": rule.recommendation,
+                "description": rule.text("description"), "recommendation": rule.text("recommendation"),
                 "params": rule.params, "citation": citation,
             })
         out.append({
-            "id": book.id, "title": book.title, "jurisdiction": book.jurisdiction,
+            "id": book.id, "title": book.name(), "jurisdiction": book.jurisdiction,
             "regulation": book.regulation, "version": book.version, "released": book.released,
             "changelog": book.changelog, "rules": rules,
         })

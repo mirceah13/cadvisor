@@ -11,9 +11,14 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { signOut } from 'next-auth/react'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './idle-warning-dialog.messages'
 
 export function IdleWarningDialog() {
   const { showWarning, extendSession } = useIdleTimeout()
+  const m = useMessages(messages)
+  const c = useMessages(common)
 
   if (!showWarning) return null
 
@@ -21,10 +26,9 @@ export function IdleWarningDialog() {
     <AlertDialog open={showWarning}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Session expiring soon</AlertDialogTitle>
+          <AlertDialogTitle>{m.title}</AlertDialogTitle>
           <AlertDialogDescription>
-            You have been inactive for a while. You will be signed out in 2 minutes.
-            Click &ldquo;Stay signed in&rdquo; to continue your session.
+            {m.body}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -32,10 +36,10 @@ export function IdleWarningDialog() {
             onClick={() => signOut({ callbackUrl: '/auth/login?reason=idle' })}
             className="[--lip-color:var(--edge)] bg-card text-foreground hover:bg-accent"
           >
-            Sign out
+            {c.nav.signOut}
           </AlertDialogAction>
           <AlertDialogAction onClick={extendSession}>
-            Stay signed in
+            {m.stay}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -41,6 +41,7 @@ ACTIONS: Dict[str, str] = {
     "member.suspended": "Suspended a member",
     "member.restored": "Restored a member",
     "member.removed": "Removed a member",
+    "org.language_changed": "Changed the language of findings and reports",
     "plan.changed": "Changed the plan",
     "plan.cancelled": "Cancelled the plan",
     "project.created": "Created a project",

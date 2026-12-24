@@ -1,6 +1,8 @@
 'use client'
 
 import { CSSProperties, ReactNode, useEffect, useRef } from 'react'
+import { useMessages } from '@/lib/i18n'
+import { messages } from './brick-scene.messages'
 
 /** One stud pitch, in px. Every footprint below is in studs; heights are in px. */
 const U = 30
@@ -147,8 +149,9 @@ export function Stage({ children, cols, rows, className = '', interactive, label
 /** The hero: a small building assembled course by course, then scanned. */
 export function HeroScene() {
   const n = (s: string) => <span className="l3d-num">{s}</span>
+  const m = useMessages(messages)
   return (
-    <Stage cols={14} rows={14} interactive label="A small building assembled from toy bricks on an orange baseplate">
+    <Stage cols={14} rows={14} interactive label={m.hero}>
       {/* course 1 */}
       <Piece x={3} y={4} w={4} d={4} tone="tan" delay={0.15} label={n('01')} />
       <Piece x={7} y={4} w={4} d={4} tone="ivory" delay={0.3} />
@@ -177,8 +180,9 @@ export function HeroScene() {
 /** A long plate with one labelled brick per file format. */
 export function FormatsScene({ formats }: { formats: string[] }) {
   const palette: Tone[] = ['tan', 'terracotta', 'ivory', 'brown']
+  const m = useMessages(messages)
   return (
-    <Stage cols={formats.length * 5 + 1} rows={4} className="l3d-stage-strip" label={`Supported formats: ${formats.join(', ')}`}>
+    <Stage cols={formats.length * 5 + 1} rows={4} className="l3d-stage-strip" label={m.formats(formats.join(', '))}>
       {formats.map((f, i) => (
         <Piece
           key={f}

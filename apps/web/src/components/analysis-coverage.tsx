@@ -4,6 +4,10 @@ import Link from 'next/link'
 import { BookMarked, CheckCircle2, CircleDashed, CircleSlash, Ruler, XCircle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { useFormat, useLang, useMessages } from '@/lib/i18n'
+import { formatter, pick, type Lang } from '@/lib/i18n/core'
+import { label } from '@/lib/i18n/common'
+import { messages } from './analysis-coverage.messages'
 
 export interface CheckCoverage {
   status: 'assessed' | 'not_assessed' | 'failed'
@@ -38,41 +42,31 @@ export interface ModelUsage {
 }
 
 /** "12,340 tokens in, 2,100 out, $0.05, 38 s" */
-export function usageLabel(usage?: ModelUsage | null) {
+export function usageLabel(usage?: ModelUsage | null, lang: Lang = 'en') {
   if (!usage || usage.input_tokens == null) return null
+  const m = pick(messages, lang)
+  const fmt = formatter(lang)
   const cost = usage.cost_usd
   return [
-    `${usage.input_tokens.toLocaleString('en-US')} tokens in, ${(usage.output_tokens ?? 0).toLocaleString('en-US')} out`,
-    cost != null && (cost < 0.01 ? 'under $0.01' : `$${cost.toFixed(2)}`),
-    usage.seconds != null && `${Math.round(usage.seconds)} s`,
+    m.usageTokens(fmt.number(usage.input_tokens), fmt.number(usage.output_tokens ?? 0)),
+    cost != null && m.usageCost(cost),
+    usage.seconds != null && m.usageSeconds(Math.round(usage.seconds)),
   ]
     .filter(Boolean)
     .join(', ')
 }
 
-const labels: Record<string, string> = {
-  fire_safety: 'Fire safety',
-  accessibility: 'Accessibility',
-  general_compliance: 'General building code',
-  residential_code: 'Residential code',
-  commercial_code: 'Commercial code',
-  electrical_code: 'Electrical',
-  plumbing_code: 'Plumbing',
-  mechanical_code: 'Heating and ventilation',
-}
-
-export const checkLabel = (key: string) =>
-  labels[key] ?? key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())
-
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? '' : 's'}`
-}
+/** The name of a check; one the product does not know is shown as the server names it. */
+export const checkLabel = (key: string, lang: Lang = 'en') =>
+  pick(messages, lang).checks[key] ?? key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())
 
 /**
  * What the analysis did and did not check. A check that could not run is shown
  * as such, so an empty findings list is never mistaken for a clean result.
  */
 export function AnalysisCoverage({ coverage }: { coverage?: Record<string, CheckCoverage> }) {
+  const m = useMessages(messages)
+  const { lang } = useLang()
   const entries = Object.entries(coverage ?? {})
   if (entries.length === 0) return null
 
@@ -84,10 +78,10 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
         <div className="flex flex-wrap items-center gap-2">
           <CircleDashed className="h-4 w-4 text-muted-foreground" />
           <CardTitle className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            What was checked
+            {m.title}
           </CardTitle>
           <span className="text-xs text-muted-foreground">
-            {assessed} of {entries.length} checks assessed
+            {m.assessedOf(assessed, entries.length)}
           </span>
         </div>
       </CardHeader>
@@ -106,23 +100,23 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                   ) : (
                     <CircleSlash className="h-4 w-4 shrink-0 text-chart-5" />
                   )}
-                  <span className="text-sm font-semibold">{checkLabel(key)}</span>
+                  <span className="text-sm font-semibold">{checkLabel(key, lang)}</span>
                   <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                    {c.status === 'assessed' ? 'Assessed' : c.status === 'failed' ? 'Did not complete' : 'Not assessed'}
+                    {c.status === 'assessed' ? m.statusAssessed : c.status === 'failed' ? m.statusFailed : m.statusNotAssessed}
                   </Badge>
                   {c.method && (
                     <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
                       {c.method === 'rules'
-                        ? 'Rule checks'
+                        ? m.methodRules
                         : c.method === 'rules_and_model'
-                          ? 'Rules + model, citations verified'
-                          : 'Model, citations verified'}
+                          ? m.methodRulesAndModel
+                          : m.methodModel}
                     </Badge>
                   )}
                   <div className="flex-1" />
                   {c.status === 'assessed' && (
                     <span className="text-xs tabular-nums text-muted-foreground">
-                      {plural(c.findings ?? 0, 'finding')}
+                      {m.findings(c.findings ?? 0)}
                     </span>
                   )}
                 </div>
@@ -134,7 +128,7 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                       <>
                         {' '}
                         <Link href="/knowledge-base" className="font-semibold text-primary underline underline-offset-2">
-                          Open the knowledge base
+                          {m.openKnowledgeBase}
                         </Link>
                       </>
                     )}
@@ -144,33 +138,31 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                 {c.status === 'assessed' && (
                   <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">
                     {[
-                      c.facts_read != null && `${plural(c.facts_read, 'fact')} read from the drawings`,
-                      c.files_read != null && `${plural(c.files_read, 'drawing file')} read`,
-                      c.regulations_used != null && `${plural(c.regulations_used, 'regulation excerpt')}`,
-                      c.sources?.length && `from ${c.sources.join('; ')}`,
-                      c.model &&
-                        `model: ${c.model}${c.provider === 'ollama' ? ' (local)' : c.effort ? `, ${c.effort} effort` : ''}`,
-                      usageLabel(c.usage),
-                      c.method === 'rules_and_model' &&
-                        `${c.rule_findings ?? 0} from rules, ${c.model_findings ?? 0} from the model`,
+                      c.facts_read != null && m.factsRead(c.facts_read),
+                      c.files_read != null && m.filesRead(c.files_read),
+                      c.regulations_used != null && m.excerpts(c.regulations_used),
+                      c.sources?.length && m.sourcesFrom(c.sources.join('; ')),
+                      c.model && m.model(c.model, c.provider === 'ollama', c.effort),
+                      usageLabel(c.usage, lang),
+                      c.method === 'rules_and_model' && m.split(c.rule_findings ?? 0, c.model_findings ?? 0),
                       c.rulebooks?.length &&
-                        `rulebook ${c.rulebooks.map(b => `${b.regulation} v${b.version}`).join(', ')}`,
+                        m.rulebooks(c.rulebooks.map(b => `${b.regulation} v${b.version}`).join(', ')),
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                    {c.truncated && ' · The answer was cut short, so some items may be missing.'}
+                    {c.truncated && ` · ${m.truncated}`}
                   </p>
                 )}
 
                 {c.status === 'assessed' && c.model_pass?.reason && (
                   <p className="mt-1.5 pl-6 text-xs leading-relaxed text-muted-foreground">
-                    <span className="font-semibold text-foreground">Model review did not run.</span>{' '}
+                    <span className="font-semibold text-foreground">{m.modelDidNotRun}</span>{' '}
                     {c.model_pass.reason}
                     {c.model_pass.action === 'add_regulation' && (
                       <>
                         {' '}
                         <Link href="/knowledge-base" className="font-semibold text-primary underline underline-offset-2">
-                          Open the knowledge base
+                          {m.openKnowledgeBase}
                         </Link>
                       </>
                     )}
@@ -181,8 +173,8 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                   <details className="mt-2 pl-6 text-xs">
                     <summary className="cursor-pointer select-none font-medium text-foreground/80">
                       {[
-                        open.length > 0 && `${plural(open.length, 'requirement')} could not be judged`,
-                        discarded.length > 0 && `${plural(discarded.length, 'unverified finding')} left out`,
+                        open.length > 0 && m.couldNotBeJudged(open.length),
+                        discarded.length > 0 && m.leftOut(discarded.length),
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -200,7 +192,7 @@ export function AnalysisCoverage({ coverage }: { coverage?: Record<string, Check
                     {discarded.length > 0 && (
                       <>
                         <p className="mt-3 text-muted-foreground">
-                          Left out because the cited regulation text or drawing fact could not be confirmed:
+                          {m.leftOutWhy}
                         </p>
                         <ul className="mt-1.5 space-y-1.5">
                           {discarded.map((item, i) => (
@@ -247,6 +239,7 @@ export interface FindingRuleRef {
 
 /** Which rule of the library produced a finding, in which version, and what it rests on. */
 export function FindingRule({ metadata }: { metadata?: any }) {
+  const m = useMessages(messages)
   const rule: FindingRuleRef | undefined = metadata?.rule
   if (!rule?.id) return null
   return (
@@ -254,30 +247,28 @@ export function FindingRule({ metadata }: { metadata?: any }) {
       <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
         <BookMarked className="h-3.5 w-3.5 shrink-0 text-primary" />
         <Link href={`/rules#${rule.id}`} className="font-semibold text-foreground underline-offset-2 hover:underline">
-          Rule {rule.id}
+          {m.ruleId(rule.id)}
         </Link>
-        <span>
-          version {rule.version} · rulebook {rule.rulebook_version}
-        </span>
+        <span>{m.ruleVersion(rule.version, rule.rulebook_version)}</span>
         <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-          {rule.basis === 'regulation' ? 'Based on the regulation' : 'House rule'}
+          {rule.basis === 'regulation' ? m.basisRegulation : m.basisPractice}
         </Badge>
       </p>
       {rule.citation ? (
         <div className="mt-2">
           <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">
-            “{rule.citation.quote}”
+            {m.quoted(rule.citation.quote)}
           </blockquote>
           <p className="mt-1 break-words text-[11px] text-muted-foreground">
             {rule.citation.clause}
             {rule.citation.verified
-              ? ` · found in ${rule.citation.source ?? 'your knowledge base'}`
-              : ' · not found in your knowledge base, so check it against your copy of the regulation'}
+              ? ` · ${m.foundIn(rule.citation.source)}`
+              : ` · ${m.notFoundInKb}`}
           </p>
         </div>
       ) : (
         <p className="mt-1 text-[11px] text-muted-foreground">
-          A rule of good practice, not a clause of the regulation. Treat it as a prompt to check.
+          {m.practiceNote}
         </p>
       )}
     </div>
@@ -285,6 +276,8 @@ export function FindingRule({ metadata }: { metadata?: any }) {
 }
 
 export function FindingEvidence({ metadata }: { metadata?: any }) {
+  const m = useMessages(messages)
+  const fmt = useFormat()
   const citation: Citation | undefined = metadata?.citation
   const facts: Fact[] = Array.isArray(metadata?.facts) ? metadata.facts : []
   if (!citation && facts.length === 0) return null
@@ -292,6 +285,8 @@ export function FindingEvidence({ metadata }: { metadata?: any }) {
     | { kind: string; limit_m: number; measured_m: number; result: string }
     | null
     | undefined
+  // The server rounds lengths to four decimals; show them all, with the decimal mark of the language
+  const metres = (value: number) => fmt.number(value, { maximumFractionDigits: 4, useGrouping: false })
 
   return (
     <div className="mt-1 grid gap-2 rounded-md border bg-muted/40 p-3 text-xs sm:grid-cols-2">
@@ -300,27 +295,26 @@ export function FindingEvidence({ metadata }: { metadata?: any }) {
           <>
             <Ruler className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>
-              <span className="font-semibold text-foreground">Numbers checked:</span> {numbers.measured_m} m on the
-              drawing against a {numbers.kind} of {numbers.limit_m} m.
+              <span className="font-semibold text-foreground">{m.numbersChecked}</span>{' '}
+              {m.numbersCompared(metres(numbers.measured_m), label(m.limitKind, numbers.kind), metres(numbers.limit_m))}
             </span>
           </>
         ) : (
           <span>
-            <span className="font-semibold text-foreground">Citation checked.</span> The drawing fact and the quoted
-            words are confirmed; the comparison between them is the model&apos;s and needs your review.
+            <span className="font-semibold text-foreground">{m.citationChecked}</span> {m.citationCheckedNote}
           </span>
         )}
       </p>
       {facts.length > 0 && (
         <div>
-          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">On the drawing</p>
+          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">{m.onTheDrawing}</p>
           <ul className="space-y-1">
             {facts.map(f => (
               <li key={f.id} className="leading-relaxed">
                 <span className="font-medium">{f.text}</span>
                 <span className="block break-words text-[11px] text-muted-foreground">
                   {f.file}
-                  {f.layer ? ` · layer ${f.layer}` : ''}
+                  {f.layer ? ` · ${m.layer(f.layer)}` : ''}
                 </span>
               </li>
             ))}
@@ -329,9 +323,9 @@ export function FindingEvidence({ metadata }: { metadata?: any }) {
       )}
       {citation && (
         <div>
-          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">Regulation</p>
+          <p className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">{m.regulation}</p>
           <blockquote className="border-l-2 border-primary/50 pl-2 italic leading-relaxed">
-            “{citation.quote}”
+            {m.quoted(citation.quote)}
           </blockquote>
           <p className="mt-1 break-words text-[11px] text-muted-foreground">{citation.source}</p>
         </div>

@@ -1,4 +1,8 @@
+'use client'
+
 import React from 'react';
+import { useMessages } from '@/lib/i18n';
+import { messages } from './logo.messages';
 
 interface LogoProps {
   className?: string;
@@ -16,6 +20,7 @@ interface LogoProps {
  * terracotta one-stud brick stacked off-centre on top.
  */
 export function Logo({ className = '', width = 40, height = 40, showText = true, tone = 'default', compact = false }: LogoProps) {
+  const m = useMessages(messages);
   const onPlate = tone === 'plate';
   const seam = onPlate ? 'hsl(20 55% 12%)' : 'hsl(var(--brown))';
   const base = onPlate ? 'hsl(20 55% 12%)' : 'hsl(var(--plate))';
@@ -56,7 +61,7 @@ export function Logo({ className = '', width = 40, height = 40, showText = true,
               onPlate ? 'text-plate-foreground/75' : 'text-muted-foreground'
             }`}
           >
-            Architecture Intelligence
+            {m.tagline}
           </span>
         </div>
       )}

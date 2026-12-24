@@ -7,10 +7,17 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { PageHeader } from '@/components/page-header'
+import { useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages as teamMessages } from '@/app/settings/team/messages'
+import { messages } from './messages'
 
 export default function ProfilePage() {
   const { user, isLoading } = useAuth()
   const [isEditing, setIsEditing] = useState(false)
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const roles = useMessages(teamMessages).roles
   const [formData, setFormData] = useState({
     fullName: user?.name || '',
     email: user?.email || ''
@@ -21,7 +28,7 @@ export default function ProfilePage() {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <BrickLoader />
-          <p className="mt-2 text-sm text-muted-foreground">Loading profile...</p>
+          <p className="mt-2 text-sm text-muted-foreground">{m.loading}</p>
         </div>
       </div>
     )
@@ -37,27 +44,27 @@ export default function ProfilePage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-3xl">
         <PageHeader
-          title="Profile Settings"
-          description="Manage your account information and preferences"
+          title={m.title}
+          description={m.description}
         />
 
         <div className="space-y-6">
           {/* Profile Information */}
           <Card className="p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold">Personal Information</h2>
+              <h2 className="text-base font-semibold">{m.personal}</h2>
               <Button
                 variant={isEditing ? 'default' : 'outline'}
                 onClick={() => isEditing ? handleSave() : setIsEditing(true)}
               >
-                {isEditing ? 'Save Changes' : 'Edit'}
+                {isEditing ? m.saveChanges : c.actions.edit}
               </Button>
             </div>
 
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Full Name
+                  {m.fullName}
                 </label>
                 {isEditing ? (
                   <input
@@ -73,24 +80,24 @@ export default function ProfilePage() {
 
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Email Address
+                  {m.email}
                 </label>
                 <p className="text-sm text-foreground">{user?.email}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Contact support to change your email address
+                  {m.emailHint}
                 </p>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Role
+                  {m.role}
                 </label>
-                <p className="text-sm text-foreground capitalize">{user?.role}</p>
+                <p className="text-sm text-foreground capitalize">{user?.role ? label(roles, user.role) : null}</p>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Organization ID
+                  {m.organizationId}
                 </label>
                 <p className="text-sm text-foreground">{user?.organizationId}</p>
               </div>
@@ -99,27 +106,27 @@ export default function ProfilePage() {
 
           {/* Security Settings */}
           <Card className="p-6">
-            <h2 className="text-base font-semibold mb-4">Security</h2>
+            <h2 className="text-base font-semibold mb-4">{m.security}</h2>
 
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Password
+                  {m.password}
                 </label>
                 <Button variant="outline" asChild>
-                  <a href="/settings/security">Change Password</a>
+                  <a href="/settings/security">{m.changePassword}</a>
                 </Button>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-muted-foreground mb-1">
-                  Two-Factor Authentication
+                  {m.twoFactor}
                 </label>
                 <p className="text-sm text-muted-foreground mb-2">
-                  Add an extra layer of security to your account
+                  {m.twoFactorHint}
                 </p>
                 <Button variant="outline" disabled>
-                  Enable 2FA (Coming Soon)
+                  {m.enableTwoFactor}
                 </Button>
               </div>
             </div>
@@ -127,16 +134,16 @@ export default function ProfilePage() {
 
           {/* Account Actions */}
           <Card className="p-6">
-            <h2 className="text-base font-semibold mb-4">Account Actions</h2>
+            <h2 className="text-base font-semibold mb-4">{m.accountActions}</h2>
 
             <div className="space-y-4">
               <div>
-                <h3 className="text-sm font-medium mb-1">Delete Account</h3>
+                <h3 className="text-sm font-medium mb-1">{m.deleteAccount}</h3>
                 <p className="text-sm text-muted-foreground mb-2">
-                  Permanently delete your account and all associated data
+                  {m.deleteAccountHint}
                 </p>
                 <Button variant="outline" className="text-destructive border-destructive/30 hover:bg-destructive/10">
-                  Delete Account
+                  {m.deleteAccount}
                 </Button>
               </div>
             </div>

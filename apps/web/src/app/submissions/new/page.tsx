@@ -15,13 +15,16 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ArrowLeft, Loader2, Upload, X, FileText, CheckCircle2, AlertCircle, Clock, RefreshCw } from 'lucide-react'
 import { Progress } from '@/components/ui/progress'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages, type ParsingStage } from './messages'
 
 interface UploadedFile {
   id: string
   name: string
   status: 'uploading' | 'parsing' | 'completed' | 'failed' | 'stuck'
   uploadProgress?: number
-  parsingStage?: string
+  parsingStage?: ParsingStage
   startTime?: number
   metadata?: any
 }
@@ -31,6 +34,8 @@ function NewSubmissionPageInner() {
   const searchParams = useSearchParams()
   const { accessToken } = useAuth()
   const pollingInterval = useRef<NodeJS.Timeout | null>(null)
+  const m = useMessages(messages)
+  const c = useMessages(common)
   
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -91,7 +96,7 @@ function NewSubmissionPageInner() {
       // Update file state to show it's being retried
       setUploadedFiles(prev => prev.map(f => 
         f.id === fileId 
-          ? { ...f, status: 'parsing', parsingStage: 'Queued for processing...', startTime: Date.now() }
+          ? { ...f, status: 'parsing', parsingStage: 'queued' as const, startTime: Date.now() }
           : f
       ))
       
@@ -158,7 +163,7 @@ function NewSubmissionPageInner() {
             ...existingFile, 
             status: 'completed' as const, 
             metadata: serverFile, 
-            parsingStage: 'Completed',
+            parsingStage: 'completed' as const,
             startTime
           }
         } else if (status === 'failed') {
@@ -170,7 +175,7 @@ function NewSubmissionPageInner() {
             ...existingFile, 
             status: 'failed' as const, 
             error: serverFile.error, 
-            parsingStage: 'Failed',
+            parsingStage: 'failed' as const,
             startTime
           }
         } else if (status === 'processing') {
@@ -187,19 +192,19 @@ function NewSubmissionPageInner() {
             return {
               ...existingFile,
               status: 'stuck' as const,
-              parsingStage: 'Processing appears stuck (task may have been interrupted)',
+              parsingStage: 'stuck' as const,
               startTime
             }
           }
           
           // Update stage based on elapsed time
-          let stage = 'Processing file...'
+          let stage: ParsingStage = 'processing'
           if (elapsed < 5) {
-            stage = 'Starting translation...'
+            stage = 'starting'
           } else if (elapsed < 40) {
-            stage = 'Translating CAD file to SVF2...'
+            stage = 'translating'
           } else {
-            stage = 'Extracting metadata and properties...'
+            stage = 'extracting'
           }
           
           if (existingFile.parsingStage !== stage) {
@@ -214,13 +219,13 @@ function NewSubmissionPageInner() {
           }
         } else {
           // Pending or unknown status
-          if (oldStatus !== 'parsing' || existingFile.parsingStage !== 'Queued for processing...') {
+          if (oldStatus !== 'parsing' || existingFile.parsingStage !== 'queued') {
             anyUpdated = true
           }
           return { 
             ...existingFile, 
             status: 'parsing' as const, 
-            parsingStage: 'Queued for processing...',
+            parsingStage: 'queued' as const,
             startTime
           }
         }
@@ -275,7 +280,7 @@ function NewSubmissionPageInner() {
     e.preventDefault()
     
     if (!accessToken) {
-      alert('You must be logged in to create a submission')
+      alert(m.mustBeLoggedIn)
       return
     }
 
@@ -340,7 +345,7 @@ function NewSubmissionPageInner() {
             fileEntry.id = uploadedFile.id
             fileEntry.status = 'parsing'
             fileEntry.uploadProgress = 100
-            fileEntry.parsingStage = 'Queued for processing...'
+            fileEntry.parsingStage = 'queued'
             uploaded[i] = fileEntry
             setUploadedFiles([...uploaded])
           } catch (error) {
@@ -366,7 +371,7 @@ function NewSubmissionPageInner() {
       }
     } catch (error: any) {
       console.error('Failed to create submission:', error)
-      alert(error.response?.data?.detail || error.message || 'Failed to create submission')
+      alert(error.response?.data?.detail || error.message || m.createFailed)
       setLoading(false)
     }
   }
@@ -414,47 +419,47 @@ function NewSubmissionPageInner() {
       <DashboardNav />
       <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-2xl">
         <PageHeader
-          title="New Submission"
-          description="Upload architectural plans for compliance analysis"
+          title={m.title}
+          description={m.description}
           className="mb-8"
         />
 
         {/* Form Section */}
           <Card>
             <CardHeader>
-              <CardTitle>Submission Details</CardTitle>
+              <CardTitle>{m.detailsTitle}</CardTitle>
               <CardDescription>
-                Provide information about your architectural submission
+                {m.detailsDescription}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="name">Submission Name *</Label>
+                    <Label htmlFor="name">{m.nameLabel}</Label>
                     <Input
                       id="name"
                       value={formData.name}
                       onChange={(e) => setFormData({...formData, name: e.target.value})}
-                      placeholder="e.g., Office Building Phase 2"
+                      placeholder={m.namePlaceholder}
                       required
                     />
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="description">Description</Label>
+                    <Label htmlFor="description">{m.descriptionLabel}</Label>
                     <Textarea
                       id="description"
                       value={formData.description}
                       onChange={(e) => setFormData({...formData, description: e.target.value})}
-                      placeholder="Optional description..."
+                      placeholder={m.descriptionPlaceholder}
                       rows={3}
                     />
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="building_type">Building Type</Label>
+                      <Label htmlFor="building_type">{m.buildingTypeLabel}</Label>
                       <Select
                         value={formData.building_type}
                         onValueChange={(value) => setFormData({...formData, building_type: value})}
@@ -463,22 +468,22 @@ function NewSubmissionPageInner() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="residential">Residential</SelectItem>
-                          <SelectItem value="commercial">Commercial</SelectItem>
-                          <SelectItem value="industrial">Industrial</SelectItem>
-                          <SelectItem value="mixed_use">Mixed Use</SelectItem>
+                          <SelectItem value="residential">{m.buildingType.residential}</SelectItem>
+                          <SelectItem value="commercial">{m.buildingType.commercial}</SelectItem>
+                          <SelectItem value="industrial">{m.buildingType.industrial}</SelectItem>
+                          <SelectItem value="mixed_use">{m.buildingType.mixed_use}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="project">Project (Optional)</Label>
+                      <Label htmlFor="project">{m.projectLabel}</Label>
                       <Select
                         value={formData.project_id || undefined}
                         onValueChange={(value) => setFormData({...formData, project_id: value})}
                       >
                         <SelectTrigger id="project">
-                          <SelectValue placeholder="No project selected" />
+                          <SelectValue placeholder={m.noProject} />
                         </SelectTrigger>
                         <SelectContent>
                           {projects.map((project) => (
@@ -492,7 +497,7 @@ function NewSubmissionPageInner() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Files</Label>
+                    <Label>{m.filesLabel}</Label>
                     <div className="flex items-center gap-2">
                       <Button
                         type="button"
@@ -501,7 +506,7 @@ function NewSubmissionPageInner() {
                         className="w-full"
                       >
                         <Upload className="mr-2 h-4 w-4" />
-                        Select Files
+                        {m.selectFiles}
                       </Button>
                       <input
                         id="file-input"
@@ -544,10 +549,10 @@ function NewSubmissionPageInner() {
                     {loading || uploading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        {uploading ? 'Uploading files...' : 'Creating...'}
+                        {uploading ? m.uploadingFiles : m.creating}
                       </>
                     ) : (
-                      'Create Submission'
+                      m.createSubmission
                     )}
                   </Button>
                   <Button
@@ -557,7 +562,7 @@ function NewSubmissionPageInner() {
                     disabled={loading || uploading}
                     size="lg"
                   >
-                    Cancel
+                    {c.actions.cancel}
                   </Button>
                 </div>
               </form>
@@ -574,19 +579,19 @@ function NewSubmissionPageInner() {
                   ) : (
                     <Loader2 className="h-5 w-5 animate-spin text-primary" />
                   )}
-                  File Processing
+                  {m.processingTitle}
                 </CardTitle>
                 <CardDescription>
                   {allFilesProcessed 
-                    ? 'All files have been processed. You can now continue.' 
-                    : 'Please wait while your files are being processed...'}
+                    ? m.processingDone 
+                    : m.processingWait}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-3">
                   {uploadedFiles.map((file, index) => {
                     const elapsedSeconds = file.startTime ? Math.floor((Date.now() - file.startTime) / 1000) : 0
-                    const elapsedDisplay = elapsedSeconds > 0 ? `${elapsedSeconds}s` : '0s'
+                    const elapsedDisplay = m.elapsed(elapsedSeconds > 0 ? elapsedSeconds : 0)
                     
                     return (
                       <div key={index} className="brick brick-thin rounded-md bg-card p-4 space-y-3">
@@ -597,7 +602,7 @@ function NewSubmissionPageInner() {
                               <p className="text-sm font-medium truncate">{file.name}</p>
                               <div className="flex items-center gap-2 flex-shrink-0">
                                 {file.status === 'uploading' && (
-                                  <span className="text-xs text-muted-foreground">Uploading...</span>
+                                  <span className="text-xs text-muted-foreground">{m.uploading}</span>
                                 )}
                                 {file.status === 'parsing' && (
                                   <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -633,7 +638,7 @@ function NewSubmissionPageInner() {
                               <div className="space-y-1">
                                 <Progress value={file.uploadProgress || 0} className="h-2" />
                                 <p className="text-xs text-muted-foreground">
-                                  {file.uploadProgress || 0}% uploaded
+                                  {m.uploadedPercent(file.uploadProgress || 0)}
                                 </p>
                               </div>
                             )}
@@ -644,7 +649,7 @@ function NewSubmissionPageInner() {
                                   <div className="brick-seams h-full bg-plate rounded-[1px] animate-indeterminate" />
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                  {file.parsingStage || 'Processing file...'}
+                                  {m.stage[file.parsingStage || 'processing']}
                                 </p>
                               </div>
                             )}
@@ -656,10 +661,10 @@ function NewSubmissionPageInner() {
                                   <AlertCircle className="h-4 w-4 text-warning flex-shrink-0 mt-0.5" />
                                   <div className="flex-1">
                                     <p className="text-sm text-warning font-medium">
-                                      {file.parsingStage || 'Processing appears stuck'}
+                                      {file.parsingStage ? m.stage[file.parsingStage] : m.stuckTitle}
                                     </p>
                                     <p className="text-xs text-muted-foreground mt-1">
-                                      The processing task may have been interrupted. You can retry to restart processing.
+                                      {m.stuckHelp}
                                     </p>
                                   </div>
                                 </div>
@@ -670,7 +675,7 @@ function NewSubmissionPageInner() {
                                   className="w-full border-warning/40 text-warning hover:bg-warning/10  "
                                 >
                                   <RefreshCw className="h-3 w-3 mr-2" />
-                                  Retry Processing
+                                  {m.retryProcessing}
                                 </Button>
                               </div>
                             )}
@@ -678,17 +683,16 @@ function NewSubmissionPageInner() {
                             {/* Completion Status */}
                             {file.status === 'completed' && file.metadata && (
                               <p className="text-xs text-success font-medium">
-                                ✓ {file.metadata.processing_status === 'partial' 
-                                  ? 'Parsed with warnings' 
-                                  : 'Successfully parsed'}
-                                {elapsedSeconds > 0 && ` in ${elapsedDisplay}`}
+                                ✓ {file.metadata.processing_status === 'partial'
+                                  ? m.parsedWithWarnings(elapsedSeconds > 0 ? elapsedDisplay : null)
+                                  : m.parsed(elapsedSeconds > 0 ? elapsedDisplay : null)}
                               </p>
                             )}
                             
                             {/* Error Status */}
                             {file.status === 'failed' && (
                               <p className="text-xs text-destructive font-medium">
-                                ✗ {file.metadata?.message || 'Processing failed'}
+                                ✗ {file.metadata?.message || m.processingFailed}
                               </p>
                             )}
                           </div>
@@ -706,16 +710,16 @@ function NewSubmissionPageInner() {
                     variant={showContinueButton && !allFilesProcessed ? "outline" : "default"}
                   >
                     {allFilesProcessed ? (
-                      'Continue to Submission'
+                      m.continueToSubmission
                     ) : showContinueButton ? (
                       <>
                         <AlertCircle className="mr-2 h-4 w-4" />
-                        Continue Anyway
+                        {m.continueAnyway}
                       </>
                     ) : (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Processing files...
+                        {m.processingFiles}
                       </>
                     )}
                   </Button>
@@ -724,7 +728,7 @@ function NewSubmissionPageInner() {
                       variant="outline"
                       onClick={() => router.push('/submissions')}
                     >
-                      Back to List
+                      {m.backToList}
                     </Button>
                   )}
                 </div>

@@ -15,7 +15,8 @@ from app.services.submission_profile import SubmissionProfileGenerator
 from app.grounding.evidence import build_evidence, merge_excerpts, retrieval_queries, select_for_check
 from app.grounding.model_plan import add_usage
 from app.grounding import run_record
-from app.core import audit
+from app.core import audit, i18n
+from app.core.i18n import tr
 from app.grounding.findings import (
     clean_not_assessed, fit_to_budget, location_of, regulation_ids, validate_findings,
 )
@@ -130,7 +131,9 @@ class AnalysisEngine:
         self.db.refresh(analysis_run)
         
         logger.info(f"Starting analysis run {analysis_run.id} for submission {submission_id}")
-        
+
+        # Everything this run writes for people is in the language recorded on it
+        language = i18n.enter(i18n.of_run(analysis_run.config))
         try:
             # Generate/get submission profile
             profile = submission.profile if submission.profile else None
@@ -252,6 +255,9 @@ class AnalysisEngine:
             self.db.commit()
             
             raise
+
+        finally:
+            i18n.leave(language)
     
     def current_inputs(self, submission: Submission, org_id: UUID) -> Dict[str, Any]:
         """What an analysis of this submission would be given right now (see app.grounding.run_record)."""
@@ -275,7 +281,13 @@ class AnalysisEngine:
             rulebooks=[book.summary() for book in load_rulebooks().values()],
             regulations=[{"id": rid, "title": title, "excerpts": count} for rid, title, count in regulations],
             prompt=SYSTEM_PROMPT,
+            language=self._language(org_id),
         )
+
+    def _language(self, org_id: UUID) -> str:
+        """The language the organization's findings are written in."""
+        from app.models import Organization
+        return i18n.normalise(self.db.query(Organization.language).filter(Organization.id == org_id).scalar())
 
     def _update_check_progress(
         self,
@@ -325,7 +337,7 @@ class AnalysisEngine:
 
         if not self._drawing_files(submission_id):
             # Nothing to read: say so, instead of reporting what is "missing" from drawings that are not there
-            reason = "No drawing has been uploaded. Add the plans (DWG, DXF, IFC or PDF) and run the analysis again."
+            reason = tr("No drawing has been uploaded. Add the plans (DWG, DXF, IFC or PDF) and run the analysis again.")
             logger.warning(f"Check fire_safety not_assessed: {reason}")
             self._coverage["fire_safety"] = {"status": "not_assessed", "reason": reason, "findings": 0}
             return []
@@ -442,7 +454,7 @@ class AnalysisEngine:
         facts = select_for_check(all_facts, check_type, limit=limits["fact_limit"])
         if not facts:
             return not_assessed(
-                "Nothing relevant to this check could be read from the uploaded drawings.",
+                tr("Nothing relevant to this check could be read from the uploaded drawings."),
                 facts_read=len(all_facts),
             )
 
@@ -467,9 +479,9 @@ class AnalysisEngine:
 
         if not regulations:
             return not_assessed(
-                f"The knowledge base has no regulations for this topic"
-                f"{f' (category: {category})' if category else ''}. "
-                "Add the relevant regulation to the knowledge base and run the analysis again.",
+                tr("The knowledge base has no regulations for this topic{category}. "
+                   "Add the relevant regulation to the knowledge base and run the analysis again.",
+                   category=tr(" (category: {category})", category=category) if category else ""),
                 action="add_regulation",
                 facts_read=len(facts),
             )
@@ -495,7 +507,7 @@ class AnalysisEngine:
 
         if not analysis_result.get("success"):
             return not_assessed(
-                analysis_result.get("error") or "The analysis did not complete.",
+                analysis_result.get("error") or tr("The analysis did not complete."),
                 status="failed",
                 facts_read=len(facts),
                 regulations_used=len(regulations),

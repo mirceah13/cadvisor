@@ -27,6 +27,10 @@ import {
   TrendingUp
 } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages as kb } from '../messages'
+import { messages } from './messages'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,18 +69,6 @@ interface KnowledgeSource {
   }
 }
 
-const categoryLabels: Record<string, string> = {
-  building_code: 'Building Code',
-  fire_safety: 'Fire Safety',
-  accessibility: 'Accessibility',
-  energy_efficiency: 'Energy Efficiency',
-  structural: 'Structural',
-  mechanical: 'Mechanical',
-  electrical: 'Electrical',
-  plumbing: 'Plumbing',
-  other: 'Other'
-}
-
 const statusColors: Record<string, string> = {
   uploaded: 'bg-info',
   processing: 'bg-chart-5',
@@ -90,6 +82,12 @@ export default function KnowledgeBaseDetailPage() {
   const params = useParams()
   const router = useLoadingRouter()
   const { accessToken } = useAuth()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const shared = useMessages(kb)
+  const fmt = useFormat()
+  // A count the server did not send stays blank, as before
+  const count = (value: number | undefined) => (value === undefined ? '' : fmt.number(value))
   const [source, setSource] = useState<KnowledgeSource | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -122,7 +120,7 @@ export default function KnowledgeBaseDetailPage() {
       setSource(response.data || response)
     } catch (err: any) {
       console.error('Failed to fetch knowledge source:', err)
-      if (showLoading) setError(err.response?.data?.detail || 'Failed to load knowledge source')
+      if (showLoading) setError(err.response?.data?.detail || m.loadFailed)
     } finally {
       if (showLoading) setLoading(false)
     }
@@ -140,7 +138,7 @@ export default function KnowledgeBaseDetailPage() {
       router.push('/knowledge-base')
     } catch (err: any) {
       console.error('Failed to delete source:', err)
-      setError(err.response?.data?.detail || 'Failed to delete knowledge source')
+      setError(err.response?.data?.detail || m.deleteFailed)
       setDeleting(false)
     }
   }
@@ -157,13 +155,13 @@ export default function KnowledgeBaseDetailPage() {
       fetchSource()
     } catch (err: any) {
       console.error('Failed to re-ingest:', err)
-      setError(err.response?.data?.detail || 'Failed to trigger re-ingestion')
+      setError(err.response?.data?.detail || m.reingestFailed)
     }
   }
 
   const handleCancel = async () => {
     if (!accessToken || !source) return
-    if (!confirm('Are you sure you want to stop processing this document?')) return
+    if (!confirm(m.confirmStop)) return
 
     try {
       await apiClient.post(`/kb/sources/${source.id}/cancel`, {}, {
@@ -174,7 +172,7 @@ export default function KnowledgeBaseDetailPage() {
       fetchSource()
     } catch (err: any) {
       console.error('Failed to cancel:', err)
-      setError(err.response?.data?.detail || 'Failed to cancel processing')
+      setError(err.response?.data?.detail || m.cancelFailed)
     }
   }
 
@@ -208,11 +206,11 @@ export default function KnowledgeBaseDetailPage() {
         <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
           <Button variant="ghost" size="sm" onClick={() => router.push('/knowledge-base')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Knowledge Base
+            {m.backToList}
           </Button>
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center">
-            <p className="text-sm text-muted-foreground mb-3">{error || 'Knowledge source not found'}</p>
-            <Button variant="outline" size="sm" onClick={() => fetchSource()}>Retry</Button>
+            <p className="text-sm text-muted-foreground mb-3">{error || m.notFound}</p>
+            <Button variant="outline" size="sm" onClick={() => fetchSource()}>{c.actions.retry}</Button>
           </div>
         </div>
       </>
@@ -225,18 +223,18 @@ export default function KnowledgeBaseDetailPage() {
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
           title={source.title}
-          description={`${categoryLabels[source.category] || source.category} · ${source.status === 'indexed' || source.status === 'ready' ? 'Ready' : source.status.charAt(0).toUpperCase() + source.status.slice(1)}`}
+          description={`${label(shared.categories, source.category)} · ${source.status === 'indexed' || source.status === 'ready' ? shared.sourceStatus.ready : label(shared.sourceStatus, source.status)}`}
           actions={
             <div className="flex gap-2">
               {source.status === 'processing' && (
                 <Button variant="outline" size="sm" onClick={handleCancel}>
-                  Stop Processing
+                  {m.stopProcessing}
                 </Button>
               )}
               {source.status !== 'processing' && (
                 <Button variant="outline" size="sm" onClick={handleReIngest}>
                   <RefreshCw className="mr-2 h-4 w-4" />
-                  Re-process
+                  {m.reprocess}
                 </Button>
               )}
               <AlertDialog>
@@ -247,16 +245,15 @@ export default function KnowledgeBaseDetailPage() {
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Knowledge Source</AlertDialogTitle>
+                    <AlertDialogTitle>{m.deleteTitle}</AlertDialogTitle>
                     <AlertDialogDescription>
-                      Are you sure you want to delete this knowledge source? This will remove
-                      the document and all associated chunks. This action cannot be undone.
+                      {m.deleteDescription}
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogCancel>{c.actions.cancel}</AlertDialogCancel>
                     <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive/90">
-                      Delete
+                      {c.actions.delete}
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>
@@ -280,7 +277,7 @@ export default function KnowledgeBaseDetailPage() {
                   <CardTitle className="flex items-center justify-between text-base">
                     <div className="flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                      <span>Processing Document</span>
+                      <span>{m.processingDocument}</span>
                     </div>
                     <span className="font-mono text-sm text-muted-foreground">
                       {pct !== null ? `${pct}%` : '\u2026'}
@@ -290,15 +287,15 @@ export default function KnowledgeBaseDetailPage() {
                 <CardContent className="space-y-3">
                   <div className="flex items-center justify-between text-sm">
                     <span className="text-muted-foreground">
-                      {stage === 'downloading' && 'Downloading'}
-                      {stage === 'chunking' && 'Chunking text'}
-                      {stage === 'embedding' && 'Generating Embeddings'}
-                      {stage === 'complete' && 'Complete'}
-                      {!stage && 'Starting up\u2026'}
+                      {stage === 'downloading' && m.stages.downloading}
+                      {stage === 'chunking' && m.stages.chunking}
+                      {stage === 'embedding' && m.stages.embedding}
+                      {stage === 'complete' && m.stages.complete}
+                      {!stage && m.stages.starting}
                     </span>
                     {total > 0 && (
                       <span className="font-mono tabular-nums text-muted-foreground">
-                        {done} / {total} chunks
+                        {m.chunksProgress(done, total)}
                       </span>
                     )}
                   </div>
@@ -315,7 +312,7 @@ export default function KnowledgeBaseDetailPage() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {prog?.message || 'Preparing document\u2026'}
+                    {prog?.message || m.preparing}
                   </p>
                 </CardContent>
               </Card>
@@ -326,28 +323,28 @@ export default function KnowledgeBaseDetailPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Status</CardTitle>
+                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.status}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold capitalize">{source.status}</p>
+                <p className="text-2xl font-semibold">{label(shared.sourceStatus, source.status)}</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {source.status === 'indexed' && 'Ready for queries'}
-                  {source.status === 'processing' && 'In progress'}
-                  {source.status === 'failed' && 'Processing failed'}
-                  {source.status === 'uploaded' && 'Awaiting processing'}
+                  {source.status === 'indexed' && m.statusHint.indexed}
+                  {source.status === 'processing' && m.statusHint.processing}
+                  {source.status === 'failed' && m.statusHint.failed}
+                  {source.status === 'uploaded' && m.statusHint.uploaded}
                 </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Text Chunks</CardTitle>
+                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.textChunks}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold">{source.chunks_count?.toLocaleString() || 0}</p>
+                <p className="text-2xl font-semibold">{fmt.number(source.chunks_count || 0)}</p>
                 {source.chunks_with_embeddings !== undefined && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    {source.chunks_with_embeddings.toLocaleString()} with embeddings ({source.chunks_count ? Math.round((source.chunks_with_embeddings / source.chunks_count) * 100) : 0}%)
+                    {m.withEmbeddings(fmt.number(source.chunks_with_embeddings), source.chunks_count ? Math.round((source.chunks_with_embeddings / source.chunks_count) * 100) : 0)}
                   </p>
                 )}
               </CardContent>
@@ -355,13 +352,13 @@ export default function KnowledgeBaseDetailPage() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Images</CardTitle>
+                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.images}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold">{source.images_count?.toLocaleString() || 0}</p>
+                <p className="text-2xl font-semibold">{fmt.number(source.images_count || 0)}</p>
                 {source.images_with_embeddings !== undefined && (
                   <p className="text-xs text-muted-foreground mt-1">
-                    {source.images_with_embeddings.toLocaleString()} with embeddings ({source.images_count ? Math.round((source.images_with_embeddings / source.images_count) * 100) : 0}%)
+                    {m.withEmbeddings(fmt.number(source.images_with_embeddings), source.images_count ? Math.round((source.images_with_embeddings / source.images_count) * 100) : 0)}
                   </p>
                 )}
               </CardContent>
@@ -369,11 +366,11 @@ export default function KnowledgeBaseDetailPage() {
 
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Source Type</CardTitle>
+                <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.sourceType}</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-2xl font-semibold capitalize">{source.source_type}</p>
-                <p className="text-xs text-muted-foreground mt-1">{categoryLabels[source.category] || source.category}</p>
+                <p className="text-2xl font-semibold capitalize">{label(shared.sourceType, source.source_type)}</p>
+                <p className="text-xs text-muted-foreground mt-1">{label(shared.categories, source.category)}</p>
               </CardContent>
             </Card>
           </div>
@@ -384,22 +381,22 @@ export default function KnowledgeBaseDetailPage() {
               {source.text_length && (
                 <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Text Length</CardTitle>
+                    <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.totalTextLength}</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-2xl font-semibold">{(source.text_length / 1000).toFixed(1)}K</p>
-                    <p className="text-xs text-muted-foreground mt-1">{source.text_length.toLocaleString()} characters</p>
+                    <p className="text-2xl font-semibold">{m.thousands(fmt.number(source.text_length / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{m.characters(source.text_length, fmt.number(source.text_length))}</p>
                   </CardContent>
                 </Card>
               )}
               {source.processing_time && (
                 <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Processing Time</CardTitle>
+                    <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.processingTime}</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-2xl font-semibold">{Math.floor(source.processing_time / 60)}m {Math.round(source.processing_time % 60)}s</p>
-                    <p className="text-xs text-muted-foreground mt-1">{source.processing_time.toFixed(2)} seconds total</p>
+                    <p className="text-2xl font-semibold">{m.duration(Math.floor(source.processing_time / 60), Math.round(source.processing_time % 60))}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{m.secondsTotal(fmt.number(source.processing_time, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}</p>
                   </CardContent>
                 </Card>
               )}
@@ -410,15 +407,15 @@ export default function KnowledgeBaseDetailPage() {
           {source.status === 'indexed' && source.chunks_count && source.chunks_count > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Content Analytics</CardTitle>
-                <CardDescription>Embedding generation success rates</CardDescription>
+                <CardTitle className="text-sm">{m.contentAnalytics}</CardTitle>
+                <CardDescription>{m.embeddingRates}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">Text Chunks</span>
+                    <span className="font-medium">{m.textChunks}</span>
                     <span className="tabular-nums text-muted-foreground">
-                      {source.chunks_with_embeddings?.toLocaleString()} / {source.chunks_count?.toLocaleString()} embedded
+                      {m.embeddedOf(count(source.chunks_with_embeddings), count(source.chunks_count))}
                     </span>
                   </div>
                   <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
@@ -432,9 +429,9 @@ export default function KnowledgeBaseDetailPage() {
                 {source.images_count && source.images_count > 0 && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between text-sm">
-                      <span className="font-medium">Images</span>
+                      <span className="font-medium">{m.images}</span>
                       <span className="tabular-nums text-muted-foreground">
-                        {source.images_with_embeddings?.toLocaleString()} / {source.images_count?.toLocaleString()} embedded
+                        {m.embeddedOf(count(source.images_with_embeddings), count(source.images_count))}
                       </span>
                     </div>
                     <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
@@ -448,24 +445,24 @@ export default function KnowledgeBaseDetailPage() {
 
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t">
                   <div className="rounded-md border p-3">
-                    <p className="text-xs text-muted-foreground mb-1">Text Chunks</p>
-                    <p className="text-xl font-semibold">{source.chunks_count?.toLocaleString()}</p>
-                    <p className="text-xs text-muted-foreground">{source.chunks_with_embeddings?.toLocaleString()} embedded</p>
+                    <p className="text-xs text-muted-foreground mb-1">{m.textChunks}</p>
+                    <p className="text-xl font-semibold">{count(source.chunks_count)}</p>
+                    <p className="text-xs text-muted-foreground">{m.embedded(count(source.chunks_with_embeddings))}</p>
                   </div>
                   <div className="rounded-md border p-3">
-                    <p className="text-xs text-muted-foreground mb-1">Images</p>
-                    <p className="text-xl font-semibold">{source.images_count?.toLocaleString() || 0}</p>
-                    <p className="text-xs text-muted-foreground">{source.images_with_embeddings?.toLocaleString() || 0} embedded</p>
+                    <p className="text-xs text-muted-foreground mb-1">{m.images}</p>
+                    <p className="text-xl font-semibold">{fmt.number(source.images_count || 0)}</p>
+                    <p className="text-xs text-muted-foreground">{m.embedded(fmt.number(source.images_with_embeddings || 0))}</p>
                   </div>
                   <div className="rounded-md border p-3">
-                    <p className="text-xs text-muted-foreground mb-1">Total Items</p>
-                    <p className="text-xl font-semibold">{((source.chunks_count || 0) + (source.images_count || 0)).toLocaleString()}</p>
-                    <p className="text-xs text-muted-foreground">chunks + images</p>
+                    <p className="text-xs text-muted-foreground mb-1">{m.totalItems}</p>
+                    <p className="text-xl font-semibold">{fmt.number((source.chunks_count || 0) + (source.images_count || 0))}</p>
+                    <p className="text-xs text-muted-foreground">{m.chunksPlusImages}</p>
                   </div>
                   <div className="rounded-md border p-3">
-                    <p className="text-xs text-muted-foreground mb-1">Embeddings</p>
-                    <p className="text-xl font-semibold">{((source.chunks_with_embeddings || 0) + (source.images_with_embeddings || 0)).toLocaleString()}</p>
-                    <p className="text-xs text-muted-foreground">generated</p>
+                    <p className="text-xs text-muted-foreground mb-1">{m.embeddings}</p>
+                    <p className="text-xl font-semibold">{fmt.number((source.chunks_with_embeddings || 0) + (source.images_with_embeddings || 0))}</p>
+                    <p className="text-xs text-muted-foreground">{m.generated}</p>
                   </div>
                 </div>
               </CardContent>
@@ -475,24 +472,24 @@ export default function KnowledgeBaseDetailPage() {
           {/* Document Details */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Document Details</CardTitle>
-              <CardDescription>Metadata and additional information</CardDescription>
+              <CardTitle className="text-sm">{m.documentDetails}</CardTitle>
+              <CardDescription>{m.metadata}</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                 <div>
-                  <dt className="text-muted-foreground mb-1">Category</dt>
-                  <dd className="font-medium">{categoryLabels[source.category] || source.category}</dd>
+                  <dt className="text-muted-foreground mb-1">{m.category}</dt>
+                  <dd className="font-medium">{label(shared.categories, source.category)}</dd>
                 </div>
                 {source.file_id && (
                   <div>
-                    <dt className="text-muted-foreground mb-1">File ID</dt>
+                    <dt className="text-muted-foreground mb-1">{m.fileId}</dt>
                     <dd className="font-mono text-xs bg-muted p-2 rounded">{source.file_id}</dd>
                   </div>
                 )}
                 {source.url && (
                   <div className="md:col-span-2">
-                    <dt className="text-muted-foreground mb-1">URL</dt>
+                    <dt className="text-muted-foreground mb-1">{m.url}</dt>
                     <dd>
                       <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">
                         {source.url}
@@ -501,19 +498,19 @@ export default function KnowledgeBaseDetailPage() {
                   </div>
                 )}
                 <div>
-                  <dt className="text-muted-foreground mb-1">Created</dt>
-                  <dd className="font-medium">{new Date(source.created_at).toLocaleString('en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</dd>
+                  <dt className="text-muted-foreground mb-1">{m.created}</dt>
+                  <dd className="font-medium">{fmt.dateTime(source.created_at)}</dd>
                 </div>
                 {source.text_length && source.chunks_count && (
                   <div>
-                    <dt className="text-muted-foreground mb-1">Avg Chunk Size</dt>
-                    <dd className="font-medium">{Math.round(source.text_length / source.chunks_count)} characters</dd>
+                    <dt className="text-muted-foreground mb-1">{m.avgChunkSize}</dt>
+                    <dd className="font-medium">{m.characters(Math.round(source.text_length / source.chunks_count), fmt.number(Math.round(source.text_length / source.chunks_count)))}</dd>
                   </div>
                 )}
                 {source.processing_time && source.chunks_count && (
                   <div>
-                    <dt className="text-muted-foreground mb-1">Processing Speed</dt>
-                    <dd className="font-medium">{(source.chunks_count / source.processing_time * 60).toFixed(1)} chunks/min</dd>
+                    <dt className="text-muted-foreground mb-1">{m.processingSpeed}</dt>
+                    <dd className="font-medium">{m.chunksPerMinute(fmt.number(source.chunks_count / source.processing_time * 60, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}</dd>
                   </div>
                 )}
               </dl>
@@ -523,8 +520,8 @@ export default function KnowledgeBaseDetailPage() {
           {/* Status alerts */}
           {source.status === 'failed' && (
             <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4">
-              <p className="text-sm font-medium text-destructive mb-1">Processing Failed</p>
-              <p className="text-xs text-muted-foreground">There was an error processing this document. Click &quot;Re-process&quot; to try again.</p>
+              <p className="text-sm font-medium text-destructive mb-1">{m.processingFailed}</p>
+              <p className="text-xs text-muted-foreground">{m.processingFailedHint}</p>
             </div>
           )}
         </div>

@@ -256,6 +256,10 @@ docker compose exec web npx jest
 
 What they cover, how they stay away from real data and what to do when adding an endpoint: [docs/testing.md](docs/testing.md).
 
+### Languages
+
+The app works in English and Romanian: each person picks the language of the screens, and each organization picks the language its findings and reports are written in. See [docs/languages.md](docs/languages.md).
+
 ### Audit trail
 
 Every change is recorded with who made it, each analysis keeps what it was given (drawings by hash, building details, rule book versions, regulations), and deleted submissions are kept. What is recorded, who can read it and how to deploy it: [docs/audit-trail.md](docs/audit-trail.md).

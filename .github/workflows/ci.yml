@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # "Run workflow" on GitHub: a release rehearsal on demand, whatever changed
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -78,8 +80,41 @@ jobs:
         working-directory: services/api
         run: python -m pytest -q
 
+  # The release rehearsal takes about five minutes, so it runs only when something
+  # the production images are built from has changed, or when asked for by hand.
+  release-needed:
+    name: Does this change the production images?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # What the images are built from, and what the rehearsal itself runs
+          paths='^(infra/|docker-compose\.prod\.yml$|\.dockerignore$|scripts/prod_check\.sh$|\.github/workflows/ci\.yml$|services/api/requirements.*\.txt$|services/api/alembic|apps/web/package(-lock)?\.json$|apps/web/next\.config\.js$|package(-lock)?\.json$)'
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            run=true
+          elif ! changed=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && ! changed=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null); then
+            run=true   # cannot tell what changed (a first push, a rewritten branch): rehearse
+          elif printf '%s\n' "$changed" | grep -Eq "$paths"; then
+            run=true
+          else
+            run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Release rehearsal needed: $run"
+
   release:
     name: Production images build and run
+    needs: release-needed
+    if: needs.release-needed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

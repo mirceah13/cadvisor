@@ -7,38 +7,41 @@ import { FileText, AlertCircle, CheckCircle2, Loader2, RefreshCw, Upload, ArrowR
 import { LoadingLink } from '@/components/loading-link'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { dashboardApi, ActivityItem } from '@/lib/api-client'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
+import { messages } from './recent-activity.messages'
 
 const POLL_WHEN_ACTIVE_MS = 15_000
 
 function StatusBadge({ type }: { type: string }) {
+  const m = useMessages(messages)
   switch (type) {
     case 'analysis_completed':
       return (
         <span className="inline-flex items-center gap-1 rounded-[3px] bg-success/10 px-2 py-0.5 text-xs font-medium text-success shrink-0">
           <CheckCircle2 className="h-3 w-3" />
-          Analyzed
+          {m.analyzed}
         </span>
       )
     case 'analysis_in_progress':
       return (
         <span className="inline-flex items-center gap-1 rounded-[3px] bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning shrink-0">
           <Loader2 className="h-3 w-3 animate-spin" />
-          Analyzing
+          {m.analyzing}
         </span>
       )
     case 'analysis_failed':
       return (
         <span className="inline-flex items-center gap-1 rounded-[3px] bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive shrink-0">
           <AlertCircle className="h-3 w-3" />
-          Failed
+          {m.failed}
         </span>
       )
     default:
       return (
         <span className="inline-flex items-center gap-1 rounded-[3px] bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary shrink-0">
           <Upload className="h-3 w-3" />
-          Uploaded
+          {m.uploaded}
         </span>
       )
   }
@@ -63,6 +66,9 @@ export function RecentActivity() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
 
   const fetchRecentActivity = useCallback(async () => {
     try {
@@ -74,11 +80,11 @@ export function RecentActivity() {
       const data = await dashboardApi.getActivity(20)
       setActivities(data.activities)
     } catch (error: any) {
-      setError(error?.response?.data?.detail || 'Failed to load recent activity')
+      setError(error?.response?.data?.detail || m.loadFailed)
     } finally {
       setLoading(false)
     }
-  }, [activities.length])
+  }, [activities.length, m])
 
   useEffect(() => {
     fetchRecentActivity()
@@ -96,17 +102,17 @@ export function RecentActivity() {
   }, [activities, fetchRecentActivity])
 
   const formatTs = (ts: string) => {
-    try { return formatDistanceToNow(new Date(ts), { addSuffix: true }) }
-    catch { return ts }
+    const ago = fmt.ago(ts)
+    return ago === '—' ? ts : ago
   }
 
   return (
     <Card className="flex flex-col">
       <CardHeader className="flex flex-row items-center justify-between pb-3">
         <div>
-          <CardTitle className="text-sm font-semibold">Recent Submissions</CardTitle>
+          <CardTitle className="text-sm font-semibold">{m.title}</CardTitle>
           {!loading && !error && activities.length > 0 && (
-            <p className="text-xs text-muted-foreground mt-0.5">{activities.length} submission{activities.length !== 1 ? 's' : ''}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{m.count(activities.length)}</p>
           )}
         </div>
         <Button
@@ -137,13 +143,13 @@ export function RecentActivity() {
         ) : error ? (
           <div className="text-center py-6">
             <p className="text-sm text-muted-foreground mb-2">{error}</p>
-            <Button variant="outline" size="sm" onClick={fetchRecentActivity}>Try again</Button>
+            <Button variant="outline" size="sm" onClick={fetchRecentActivity}>{c.actions.tryAgain}</Button>
           </div>
         ) : activities.length === 0 ? (
           <div className="text-center py-10">
             <FileText className="h-8 w-8 text-muted-foreground/40 mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No submissions yet</p>
-            <p className="text-xs text-muted-foreground/60 mt-1">Upload a CAD file to get started</p>
+            <p className="text-sm text-muted-foreground">{m.empty}</p>
+            <p className="text-xs text-muted-foreground/60 mt-1">{m.emptyHint}</p>
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -170,7 +176,7 @@ export function RecentActivity() {
         <div className="px-6 pb-4 pt-1 border-t mt-1">
           <LoadingLink href="/submissions">
             <Button variant="ghost" size="sm" className="w-full text-muted-foreground hover:text-foreground text-xs">
-              View all submissions
+              {m.viewAll}
             </Button>
           </LoadingLink>
         </div>

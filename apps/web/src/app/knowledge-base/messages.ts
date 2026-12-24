@@ -1,0 +1,76 @@
+import { defineMessages, plural, pluralRo } from '@/lib/i18n/core'
+
+/**
+ * The list of regulation documents. `categories`, `sourceStatus` and
+ * `sourceType` are also used by the document, statistics and upload screens.
+ */
+export const messages = defineMessages({
+  en: {
+    title: 'Knowledge Base',
+    description: 'Manage compliance documents and standards for AI analysis',
+    viewStats: 'View Stats',
+    uploadDocument: 'Upload Document',
+    searchPlaceholder: 'Search knowledge base...',
+    emptyTitle: 'No documents yet',
+    emptyHint: 'Upload compliance documents to enhance AI analysis accuracy',
+    uploadFirst: 'Upload Your First Document',
+    noResultsTitle: 'No results found',
+    noMatch: (query: string) => `No documents match "${query}"`,
+    chunks: (n: number) => plural(n, 'chunk', 'chunks'),
+    categories: {
+      building_code: 'Building Code',
+      fire_safety: 'Fire Safety',
+      accessibility: 'Accessibility',
+      energy_efficiency: 'Energy Efficiency',
+      structural: 'Structural',
+      mechanical: 'Mechanical',
+      electrical: 'Electrical',
+      plumbing: 'Plumbing',
+      environmental: 'Environmental',
+      other: 'Other',
+    } as Record<string, string>,
+    sourceStatus: {
+      uploaded: 'Uploaded',
+      processing: 'Processing',
+      indexed: 'Indexed',
+      ready: 'Ready',
+      completed: 'Completed',
+      failed: 'Failed',
+    } as Record<string, string>,
+    sourceType: { document: 'Document', url: 'URL', text: 'Text' } as Record<string, string>,
+  },
+  ro: {
+    title: 'Normative',
+    description: 'Gestionează normativele și standardele pe care se bazează analiza',
+    viewStats: 'Vezi statisticile',
+    uploadDocument: 'Încarcă document',
+    searchPlaceholder: 'Caută în normative…',
+    emptyTitle: 'Niciun document încă',
+    emptyHint: 'Încarcă normative pentru ca analiza să fie mai precisă',
+    uploadFirst: 'Încarcă primul document',
+    noResultsTitle: 'Niciun rezultat',
+    noMatch: (query: string) => `Niciun document nu corespunde căutării „${query}”`,
+    chunks: (n: number) => pluralRo(n, 'fragment', 'fragmente'),
+    categories: {
+      building_code: 'Normativ de construcții',
+      fire_safety: 'Securitate la incendiu',
+      accessibility: 'Accesibilitate',
+      energy_efficiency: 'Eficiență energetică',
+      structural: 'Structuri',
+      mechanical: 'Instalații mecanice',
+      electrical: 'Instalații electrice',
+      plumbing: 'Instalații sanitare',
+      environmental: 'Protecția mediului',
+      other: 'Altele',
+    } as Record<string, string>,
+    sourceStatus: {
+      uploaded: 'Încărcat',
+      processing: 'În prelucrare',
+      indexed: 'Indexat',
+      ready: 'Pregătit',
+      completed: 'Finalizat',
+      failed: 'Eșuat',
+    } as Record<string, string>,
+    sourceType: { document: 'Document', url: 'URL', text: 'Text' } as Record<string, string>,
+  },
+})

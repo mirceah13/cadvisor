@@ -22,6 +22,10 @@ import {
 } from 'lucide-react'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { PageHeader } from '@/components/page-header'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { label } from '@/lib/i18n/common'
+import { messages as kb } from '../messages'
+import { messages } from './messages'
 
 interface DashboardStats {
   total_sources: number
@@ -34,21 +38,12 @@ interface DashboardStats {
   recent_uploads: any[]
 }
 
-const categoryLabels: Record<string, string> = {
-  building_code: 'Building Code',
-  fire_safety: 'Fire Safety',
-  accessibility: 'Accessibility',
-  energy_efficiency: 'Energy Efficiency',
-  structural: 'Structural',
-  mechanical: 'Mechanical',
-  electrical: 'Electrical',
-  plumbing: 'Plumbing',
-  other: 'Other'
-}
-
 export default function KnowledgeBaseDashboardPage() {
   const router = useLoadingRouter()
   const { accessToken } = useAuth()
+  const m = useMessages(messages)
+  const categories = useMessages(kb).categories
+  const fmt = useFormat()
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -119,51 +114,51 @@ export default function KnowledgeBaseDashboardPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
-          title="Knowledge Base Dashboard"
-          description="Overview of your AI training data and vector embeddings"
+          title={m.title}
+          description={m.description}
         />
 
         {/* Key Metrics */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Documents</CardTitle>
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.totalDocuments}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-semibold">{stats?.total_sources || 0}</div>
-              <p className="text-xs text-muted-foreground mt-1">Compliance documents uploaded</p>
+              <div className="text-3xl font-semibold">{fmt.number(stats?.total_sources || 0)}</div>
+              <p className="text-xs text-muted-foreground mt-1">{m.documentsUploaded}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Text Embeddings</CardTitle>
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.textEmbeddings}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-semibold">{stats?.chunks_with_embeddings || 0}</div>
-              <p className="text-xs text-muted-foreground mt-1">{stats?.total_chunks || 0} total chunks in pgvector</p>
+              <div className="text-3xl font-semibold">{fmt.number(stats?.chunks_with_embeddings || 0)}</div>
+              <p className="text-xs text-muted-foreground mt-1">{m.totalChunks(stats?.total_chunks || 0, fmt.number(stats?.total_chunks || 0))}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Visual Embeddings</CardTitle>
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.visualEmbeddings}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-semibold">{stats?.images_with_embeddings || 0}</div>
-              <p className="text-xs text-muted-foreground mt-1">{stats?.total_images || 0} total images extracted</p>
+              <div className="text-3xl font-semibold">{fmt.number(stats?.images_with_embeddings || 0)}</div>
+              <p className="text-xs text-muted-foreground mt-1">{m.totalImages(stats?.total_images || 0, fmt.number(stats?.total_images || 0))}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Ready for Search</CardTitle>
+              <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{m.readyForSearch}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-semibold">
-                {(stats?.sources_by_status?.indexed || 0) + (stats?.sources_by_status?.ready || 0)}
+                {fmt.number((stats?.sources_by_status?.indexed || 0) + (stats?.sources_by_status?.ready || 0))}
               </div>
-              <p className="text-xs text-muted-foreground mt-1">Fully processed documents</p>
+              <p className="text-xs text-muted-foreground mt-1">{m.fullyProcessed}</p>
             </CardContent>
           </Card>
         </div>
@@ -178,7 +173,7 @@ export default function KnowledgeBaseDashboardPage() {
                     <Activity className="h-4 w-4 text-muted-foreground animate-pulse" />
                     <div>
                       <p className="text-xl font-semibold">{stats?.sources_by_status?.processing || 0}</p>
-                      <p className="text-xs text-muted-foreground">Currently Processing</p>
+                      <p className="text-xs text-muted-foreground">{m.currentlyProcessing}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -191,7 +186,7 @@ export default function KnowledgeBaseDashboardPage() {
                     <Clock className="h-4 w-4 text-muted-foreground" />
                     <div>
                       <p className="text-xl font-semibold">{stats?.sources_by_status?.uploaded || 0}</p>
-                      <p className="text-xs text-muted-foreground">Waiting in Queue</p>
+                      <p className="text-xs text-muted-foreground">{m.waitingInQueue}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -204,7 +199,7 @@ export default function KnowledgeBaseDashboardPage() {
                     <AlertCircle className="h-4 w-4 text-destructive" />
                     <div>
                       <p className="text-xl font-semibold">{stats?.sources_by_status?.failed || 0}</p>
-                      <p className="text-xs text-muted-foreground">Processing Failed</p>
+                      <p className="text-xs text-muted-foreground">{m.processingFailed}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -217,16 +212,16 @@ export default function KnowledgeBaseDashboardPage() {
         {stats && (stats.total_chunks > 0 || stats.total_images > 0) && (
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">System Performance</CardTitle>
-              <CardDescription>Overall embedding generation success rates</CardDescription>
+              <CardTitle className="text-sm">{m.systemPerformance}</CardTitle>
+              <CardDescription>{m.systemPerformanceHint}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid gap-6 md:grid-cols-2">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">Text Embeddings</span>
+                    <span className="font-medium">{m.textEmbeddings}</span>
                     <span className="tabular-nums text-muted-foreground">
-                      {stats.chunks_with_embeddings.toLocaleString()} / {stats.total_chunks.toLocaleString()}
+                      {fmt.number(stats.chunks_with_embeddings)} / {fmt.number(stats.total_chunks)}
                     </span>
                   </div>
                   <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
@@ -238,9 +233,9 @@ export default function KnowledgeBaseDashboardPage() {
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium">Visual Embeddings</span>
+                    <span className="font-medium">{m.visualEmbeddings}</span>
                     <span className="tabular-nums text-muted-foreground">
-                      {stats.images_with_embeddings.toLocaleString()} / {stats.total_images.toLocaleString()}
+                      {fmt.number(stats.images_with_embeddings)} / {fmt.number(stats.total_images)}
                     </span>
                   </div>
                   <div className="h-2 w-full bg-muted rounded-[3px] overflow-hidden">
@@ -253,7 +248,7 @@ export default function KnowledgeBaseDashboardPage() {
               </div>
               <div className="pt-4 border-t space-y-2">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">Combined Success Rate</span>
+                  <span className="font-medium">{m.combinedSuccessRate}</span>
                   <span className="font-semibold tabular-nums">
                     {((stats.total_chunks + stats.total_images) > 0)
                       ? Math.round(((stats.chunks_with_embeddings + stats.images_with_embeddings) / (stats.total_chunks + stats.total_images)) * 100)
@@ -267,7 +262,7 @@ export default function KnowledgeBaseDashboardPage() {
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {(stats.chunks_with_embeddings + stats.images_with_embeddings).toLocaleString()} of {(stats.total_chunks + stats.total_images).toLocaleString()} items successfully embedded
+                  {m.itemsEmbedded(fmt.number(stats.chunks_with_embeddings + stats.images_with_embeddings), fmt.number(stats.total_chunks + stats.total_images))}
                 </p>
               </div>
             </CardContent>
@@ -278,16 +273,16 @@ export default function KnowledgeBaseDashboardPage() {
           {/* Documents by Category */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Documents by Category</CardTitle>
-              <CardDescription>Distribution across compliance areas</CardDescription>
+              <CardTitle className="text-sm">{m.byCategory}</CardTitle>
+              <CardDescription>{m.byCategoryHint}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
                 {Object.entries(stats?.sources_by_category || {}).map(([category, count]) => (
                   <div key={category} className="space-y-1.5">
                     <div className="flex items-center justify-between text-sm">
-                      <span>{categoryLabels[category] || category}</span>
-                      <span className="tabular-nums text-muted-foreground">{count}</span>
+                      <span>{label(categories, category)}</span>
+                      <span className="tabular-nums text-muted-foreground">{fmt.number(count)}</span>
                     </div>
                     <div className="h-1.5 bg-muted rounded-[3px] overflow-hidden">
                       <div
@@ -298,7 +293,7 @@ export default function KnowledgeBaseDashboardPage() {
                   </div>
                 ))}
                 {Object.keys(stats?.sources_by_category || {}).length === 0 && (
-                  <p className="text-sm text-muted-foreground text-center py-4">No documents uploaded yet</p>
+                  <p className="text-sm text-muted-foreground text-center py-4">{m.noDocuments}</p>
                 )}
               </div>
             </CardContent>
@@ -307,25 +302,25 @@ export default function KnowledgeBaseDashboardPage() {
           {/* AI Model Information */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">AI Model Information</CardTitle>
-              <CardDescription>Language model and embeddings</CardDescription>
+              <CardTitle className="text-sm">{m.aiModel}</CardTitle>
+              <CardDescription>{m.aiModelHint}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-4 text-sm">
                 <div>
-                  <p className="text-muted-foreground mb-1">Embedding Model</p>
+                  <p className="text-muted-foreground mb-1">{m.embeddingModel}</p>
                   <p className="font-medium">nomic-embed-text</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">768-dimensional embeddings via Ollama</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{m.embeddingModelHint}</p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground mb-1">Vector Database</p>
+                  <p className="text-muted-foreground mb-1">{m.vectorDatabase}</p>
                   <p className="font-medium">PostgreSQL + pgvector</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Cosine similarity search enabled</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{m.vectorDatabaseHint}</p>
                 </div>
                 <div>
-                  <p className="text-muted-foreground mb-1">Processing</p>
+                  <p className="text-muted-foreground mb-1">{m.processing}</p>
                   <p className="font-medium">Celery + Redis</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Async document ingestion pipeline</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{m.processingHint}</p>
                 </div>
               </div>
             </CardContent>

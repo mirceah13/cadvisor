@@ -8,26 +8,30 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { useAuth } from '@/hooks/use-auth'
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { useMessages } from '@/lib/i18n'
+import { common } from '@/lib/i18n/common'
 import {
   LogOut,
   User,
 } from 'lucide-react'
 
 const navigation = [
-  { name: 'Dashboard', href: '/dashboard' },
-  { name: 'Projects', href: '/projects' },
-  { name: 'Submissions', href: '/submissions' },
-  { name: 'Knowledge Base', href: '/knowledge-base' },
-  { name: 'Rules', href: '/rules' },
-  { name: 'Reports', href: '/reports' },
-  { name: 'Team', href: '/settings/team' },
-  { name: 'Billing', href: '/billing' },
-]
+  { key: 'dashboard', href: '/dashboard' },
+  { key: 'projects', href: '/projects' },
+  { key: 'submissions', href: '/submissions' },
+  { key: 'knowledgeBase', href: '/knowledge-base' },
+  { key: 'rules', href: '/rules' },
+  { key: 'reports', href: '/reports' },
+  { key: 'team', href: '/settings/team' },
+  { key: 'billing', href: '/billing' },
+] as const
 
 export function DashboardNav() {
   const pathname = usePathname()
   const { user, signOut } = useAuth()
   const courseRef = useRef<HTMLElement>(null)
+  const m = useMessages(common).nav
 
   // Keep the current page's brick in view in the scrollable course below lg
   useEffect(() => {
@@ -46,7 +50,7 @@ export function DashboardNav() {
       (item.href === '/settings/team' && pathname.startsWith('/settings/activity'))
     return (
       <LoadingLink
-        key={item.name}
+        key={item.key}
         href={item.href}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
@@ -57,7 +61,7 @@ export function DashboardNav() {
             : 'border-transparent text-plate-foreground/85 hover:border-plate-foreground/30 hover:bg-plate-foreground/10 hover:text-plate-foreground active:translate-y-px'
         )}
       >
-        {item.name}
+        {m[item.key]}
       </LoadingLink>
     )
   })
@@ -71,29 +75,30 @@ export function DashboardNav() {
         <LoadingLink href="/dashboard" className="flex shrink-0 items-center rounded-[4px] focus-visible:outline-plate-foreground lg:mr-4">
           <Logo width={30} height={30} showText={true} tone="plate" />
         </LoadingLink>
-        <nav aria-label="Main" className="hidden flex-1 items-center gap-1 lg:flex">
+        <nav aria-label={m.main} className="hidden flex-1 items-center gap-1 lg:flex">
           {links}
         </nav>
         <div className="ml-auto flex items-center gap-0.5">
+          <LanguageSwitcher tone="plate" className="mr-1" />
           <ThemeToggle className={plateButton} />
           <Button variant="ghost" size="sm" asChild className={cn('max-w-[11rem] gap-2 text-sm', plateButton)}>
             <LoadingLink href="/profile">
               <User className="h-4 w-4" />
               <span className="hidden truncate sm:inline">{user?.name || user?.email}</span>
-              <span className="sr-only sm:hidden">Profile</span>
+              <span className="sr-only sm:hidden">{m.profile}</span>
             </LoadingLink>
           </Button>
           <Button variant="ghost" size="sm" onClick={() => signOut()} className={cn('gap-2 text-sm', plateButton)}>
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">Sign out</span>
-            <span className="sr-only sm:hidden">Sign out</span>
+            <span className="hidden sm:inline">{m.signOut}</span>
+            <span className="sr-only sm:hidden">{m.signOut}</span>
           </Button>
         </div>
       </div>
       {/* Below lg the links move to their own scrollable course */}
       <nav
         ref={courseRef}
-        aria-label="Main"
+        aria-label={m.main}
         className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-plate-foreground/25 bg-plate-deep/25 px-4 pb-1.5 pt-2.5 sm:px-6 lg:hidden"
       >
         {links}

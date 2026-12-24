@@ -12,7 +12,8 @@ import re
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.grounding.run_record import outdated
+from app.core.i18n import tr
+from app.grounding.run_record import changes
 
 Finding = Dict[str, Any]     # {"id", "severity", "evidence": {...}, "statement"}
 
@@ -97,16 +98,18 @@ def compare(
     drawings_before = _drawings(earlier_inputs, earlier)
     drawings_after = _drawings(later_inputs, later)
     inputs_known = bool(earlier_inputs and later_inputs)
-    input_changes = outdated(earlier_inputs, later_inputs, when="between the two runs") if inputs_known else []
+    kinds = changes(earlier_inputs, later_inputs, when="between the two runs") if inputs_known else []
+    input_changes = [sentence for _, sentence in kinds]
     if not inputs_known and drawings_before is not None and drawings_after is not None:
         # An older run recorded nothing, but its findings still name the drawings it read
         input_changes = (
-            [f"{name} was analysed in the earlier run but not in this one" for name in sorted(drawings_before - drawings_after)]
-            + [f"{name} was analysed in this run but not in the earlier one" for name in sorted(drawings_after - drawings_before)]
+            [tr("{name} was analysed in the earlier run but not in this one", name=name)
+             for name in sorted(drawings_before - drawings_after)]
+            + [tr("{name} was analysed in this run but not in the earlier one", name=name)
+               for name in sorted(drawings_after - drawings_before)]
         )
     # Changes that are not about which drawings were read (those are explained per drawing)
-    other_changes = [c for c in input_changes
-                     if c.startswith(("The building details", "Rule book", "The regulation", "The model's instructions"))]
+    other_changes = [sentence for kind, sentence in kinds if kind != "file"]
 
     # Findings from before the rule library carry no rule number to match on
     unnumbered = any(source(f) == "check" for f in earlier + later)
@@ -114,20 +117,20 @@ def compare(
     def why(finding: Finding, gone: bool) -> str:
         name = drawing(finding)
         if name and gone and drawings_after is not None and name not in drawings_after:
-            return f"{name} was not part of this run."
+            return tr("{name} was not part of this run.", name=name)
         if name and not gone and drawings_before is not None and name not in drawings_before:
-            return f"{name} was not part of the earlier run."
+            return tr("{name} was not part of the earlier run.", name=name)
         if other_changes:
-            return "What the run was given changed: " + "; ".join(other_changes) + "."
+            return tr("What the run was given changed: {changes}.", changes="; ".join(other_changes))
         if source(finding) == "model":
             # With other drawings in the run the model was shown different facts, which alone can change its answer
-            return MODEL_SAW_OTHER if input_changes else MODEL_VARIES
+            return tr(MODEL_SAW_OTHER) if input_changes else tr(MODEL_VARIES)
         if unnumbered:
-            return UNNUMBERED
+            return tr(UNNUMBERED)
         if inputs_known:
-            return "The run was given the same input, so the way the product reads the drawing or applies this rule changed."
-        return ("The earlier run did not record what it was given. A rule gives the same result for the same input, "
-                "so the input or the product changed in between.")
+            return tr("The run was given the same input, so the way the product reads the drawing or applies this rule changed.")
+        return tr("The earlier run did not record what it was given. A rule gives the same result for the same input, "
+                  "so the input or the product changed in between.")
 
     gone = [_shown(before[k], why(before[k], True)) for k in before if k not in after]
     new = [_shown(after[k], why(after[k], False)) for k in after if k not in before]
@@ -142,16 +145,16 @@ def compare(
         group.sort(key=lambda f: (order.get(f["severity"], 3), f["title"]))
 
     if not gone and not new and not severity_changed:
-        summary = "The same findings as the earlier run."
+        summary = tr("The same findings as the earlier run.")
     else:
         parts = []
         if new:
-            parts.append(f"{len(new)} new")
+            parts.append(tr("{count} new", count=len(new)))
         if gone:
-            parts.append(f"{len(gone)} no longer reported")
+            parts.append(tr("{count} no longer reported", count=len(gone)))
         if severity_changed:
-            parts.append(f"{len(severity_changed)} with a different severity")
-        summary = ", ".join(parts) + f"; {same} unchanged."
+            parts.append(tr("{count} with a different severity", count=len(severity_changed)))
+        summary = ", ".join(parts) + tr("; {count} unchanged.", count=same)
         summary = summary[0].upper() + summary[1:]
     return {
         "same": same, "new": new, "gone": gone, "severity_changed": severity_changed,

@@ -333,10 +333,11 @@ class Account:
 @pytest.fixture
 def signup(client):
     """signup("Atelier") registers a new owner with a new organization."""
-    def make(organization="Atelier Test", name="Owner"):
+    def make(organization="Atelier Test", name="Owner", language=None):
         email = f"{uuid.uuid4().hex[:12]}@example.com"
         response = client.post("/api/v1/auth/register", json={
-            "email": email, "password": PASSWORD, "full_name": name, "organization_name": organization})
+            "email": email, "password": PASSWORD, "full_name": name, "organization_name": organization,
+            **({"language": language} if language else {})})
         assert response.status_code == 201, response.text
         body = response.json()
         return Account(client, body["access_token"], body["user"])

@@ -19,6 +19,12 @@ be explained after the rules have moved on.
 
 `rules.lock.json` holds a fingerprint of every released rule. A rule whose
 content changed without a version bump fails `check_lock`, and so the tests.
+
+A book is written in English. Its wording in another language is a file of its
+own (`books/wording/<book>.<language>.json`) with the title, description and
+recommendation of every rule and nothing else: what a rule checks, how
+severely and on what authority exists once. A finding is worded in the
+language set around the analysis (app.core.i18n).
 """
 import hashlib
 import json
@@ -28,8 +34,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.core import i18n
+
 BOOKS_DIR = Path(__file__).parent / "books"
 LOCK_FILE = BOOKS_DIR / "rules.lock.json"
+WORDING_DIR = BOOKS_DIR / "wording"
+WORDED = ("title", "description", "recommendation")
 
 SEVERITIES = ("critical", "warning", "info")
 BASES = ("regulation", "practice")
@@ -61,15 +71,22 @@ class Rule:
     citation: Optional[Dict[str, str]] = None
     params: Dict[str, Any] = field(default_factory=dict)
     status: str = "active"
+    # {"ro": {"title": ..., "description": ..., "recommendation": ...}}
+    wording: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
     @property
     def active(self) -> bool:
         return self.status == "active"
 
+    def text(self, part: str, language: Optional[str] = None) -> str:
+        """The rule's title, description or recommendation in a language (default: the current one)."""
+        language = i18n.normalise(language) if language else i18n.current()
+        return (self.wording.get(language) or {}).get(part) or getattr(self, part)
+
     def reference(self) -> Dict[str, Any]:
         """What a finding stores about the rule that produced it."""
         return {
-            "id": self.id, "version": self.version, "title": self.title,
+            "id": self.id, "version": self.version, "title": self.text("title"),
             "rulebook": self.book_id, "rulebook_version": self.book_version,
             "basis": self.basis, "citation": dict(self.citation) if self.citation else None,
         }
@@ -82,9 +99,9 @@ class Rule:
             references.append(f"{self.regulation}, {self.citation['clause']}")
         return {
             "severity": self.severity,
-            "title": self.title.format_map(values),
-            "description": self.description.format_map(values),
-            "recommendation": self.recommendation.format_map(values),
+            "title": self.text("title").format_map(values),
+            "description": self.text("description").format_map(values),
+            "recommendation": self.text("recommendation").format_map(values),
             "location": location,
             "references": references,
             "confidence": self.confidence,
@@ -102,6 +119,11 @@ class Rulebook:
     released: str
     changelog: List[Dict[str, Any]]
     rules: Dict[str, Rule]
+    titles: Dict[str, str] = field(default_factory=dict)   # the book's title in other languages
+
+    def name(self, language: Optional[str] = None) -> str:
+        language = i18n.normalise(language) if language else i18n.current()
+        return self.titles.get(language) or self.title
 
     def summary(self) -> Dict[str, str]:
         return {"id": self.id, "version": self.version, "regulation": self.regulation}
@@ -159,7 +181,50 @@ def validate(book: Dict[str, Any]) -> List[str]:
     return errors
 
 
-def _build(book: Dict[str, Any]) -> Rulebook:
+_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+
+
+def read_wording(book_id: str, directory: Path = WORDING_DIR) -> Dict[str, Dict[str, Any]]:
+    """A book's wording files by language: {"ro": {"title": ..., "rules": {...}}}."""
+    out = {}
+    for path in sorted(directory.glob(f"{book_id}.*.json")):
+        wording = json.loads(path.read_text(encoding="utf-8"))
+        out[str(wording.get("language") or path.name.split(".")[-2])] = wording
+    return out
+
+
+def validate_wording(book: Dict[str, Any], wording: Dict[str, Any]) -> List[str]:
+    """
+    A translation says the same thing: every rule is worded, nothing else is,
+    and each sentence names exactly the values the English one names.
+    """
+    name = f"{book.get('id')}.{wording.get('language')}"
+    errors: List[str] = []
+    if wording.get("book") != book.get("id"):
+        errors.append(f"{name}: is for book '{wording.get('book')}'")
+    if wording.get("language") not in i18n.LANGUAGES:
+        errors.append(f"{name}: unknown language")
+    if not wording.get("title"):
+        errors.append(f"{name}: the book's title is missing")
+    worded = wording.get("rules") or {}
+    rules = {r["id"]: r for r in book.get("rules", [])}
+    for rid in sorted(set(worded) - set(rules)):
+        errors.append(f"{name}/{rid}: there is no such rule")
+    for rid, rule in rules.items():
+        text = worded.get(rid)
+        if not text:
+            errors.append(f"{name}/{rid}: not worded")
+            continue
+        for part in WORDED:
+            if not str(text.get(part) or "").strip():
+                errors.append(f"{name}/{rid}: '{part}' is missing")
+            elif set(_PLACEHOLDER.findall(text[part])) != set(_PLACEHOLDER.findall(rule.get(part) or "")):
+                errors.append(f"{name}/{rid}: '{part}' does not name the same values as the English")
+    return errors
+
+
+def _build(book: Dict[str, Any], wording: Optional[Dict[str, Dict[str, Any]]] = None) -> Rulebook:
+    wording = wording or {}
     rules = {}
     for raw in book["rules"]:
         rules[raw["id"]] = Rule(
@@ -168,10 +233,13 @@ def _build(book: Dict[str, Any]) -> Rulebook:
             basis=raw["basis"], description=raw["description"], recommendation=raw["recommendation"],
             book_id=book["id"], book_version=book["version"], regulation=book["regulation"],
             citation=raw.get("citation"), params=raw.get("params") or {}, status=raw.get("status", "active"),
+            wording={language: {part: text["rules"][raw["id"]][part] for part in WORDED}
+                     for language, text in wording.items()},
         )
     return Rulebook(
         id=book["id"], title=book["title"], jurisdiction=book["jurisdiction"], regulation=book["regulation"],
         version=book["version"], released=book["released"], changelog=book["changelog"], rules=rules,
+        titles={language: text["title"] for language, text in wording.items()},
     )
 
 
@@ -187,9 +255,12 @@ def load_rulebooks() -> Dict[str, Rulebook]:
     books = {}
     for raw in read_books():
         errors = validate(raw)
+        wording = {} if errors else read_wording(raw["id"])
+        for text in wording.values():
+            errors += validate_wording(raw, text)
         if errors:
             raise ValueError("Rulebook cannot be used: " + "; ".join(errors))
-        books[raw["id"]] = _build(raw)
+        books[raw["id"]] = _build(raw, wording)
     return books
 
 

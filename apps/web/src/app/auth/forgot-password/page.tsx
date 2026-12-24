@@ -5,12 +5,17 @@ import Link from 'next/link'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
+import { useMessages } from '@/lib/i18n'
+import { messages } from '../messages'
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const all = useMessages(messages)
+  const m = all.forgot
+  const s = all.shared
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -31,21 +36,21 @@ export default function ForgotPasswordPage() {
     <AuthShell>
         <div>
           <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
-            Reset your password
+            {m.title}
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Enter your email and we&apos;ll send you a reset link.
+            {m.subtitle}
           </p>
         </div>
 
         {submitted ? (
           <div className="rounded-md border p-6 text-center space-y-3">
-            <p className="text-sm text-foreground font-medium">Check your email</p>
+            <p className="text-sm text-foreground font-medium">{m.checkEmail}</p>
             <p className="text-sm text-muted-foreground">
-              If an account exists for <strong>{email}</strong>, a password reset link has been sent.
+              {m.sent(<strong key="email">{email}</strong>)}
             </p>
             <Link href="/auth/login" className="text-sm text-primary hover:underline">
-              Back to sign in
+              {s.backToSignIn}
             </Link>
           </div>
         ) : (
@@ -57,7 +62,7 @@ export default function ForgotPasswordPage() {
             )}
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-foreground mb-2">
-                Email address
+                {s.email}
               </label>
               <input
                 id="email"
@@ -66,15 +71,15 @@ export default function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="field"
-                placeholder="you@example.com"
+                placeholder={s.emailPlaceholder}
               />
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Sending...' : 'Send reset link'}
+              {loading ? m.sending : m.send}
             </Button>
             <p className="text-center text-sm text-muted-foreground">
               <Link href="/auth/login" className="text-primary hover:underline">
-                Back to sign in
+                {s.backToSignIn}
               </Link>
             </p>
           </form>

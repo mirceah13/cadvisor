@@ -10,7 +10,9 @@ import { Badge } from '@/components/ui/badge'
 import { Plus, FileText, Download, Calendar } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 interface Report {
   id: string
@@ -31,6 +33,9 @@ interface Report {
 
 export default function ReportsPage() {
   const { accessToken } = useAuth()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
   const [reports, setReports] = useState<Report[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -86,13 +91,13 @@ export default function ReportsPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-8 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
-          title="Reports"
-          description="Generate and download compliance analysis reports"
+          title={c.nav.reports}
+          description={m.description}
           actions={
             <Button asChild>
               <Link href="/submissions">
                 <Plus className="mr-2 h-4 w-4" />
-                Analyze a Submission
+                {m.analyze}
               </Link>
             </Button>
           }
@@ -113,14 +118,14 @@ export default function ReportsPage() {
           <Card className="p-12">
             <div className="flex flex-col items-center justify-center text-center">
               <FileText className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No reports yet</h3>
+              <h3 className="text-lg font-semibold mb-2">{m.emptyTitle}</h3>
               <p className="text-muted-foreground mb-4">
-                A report appears here for every submission whose analysis has completed
+                {m.emptyHint}
               </p>
               <Button asChild>
                 <Link href="/submissions">
                   <Plus className="mr-2 h-4 w-4" />
-                  Analyze a Submission
+                  {m.analyze}
                 </Link>
               </Button>
             </div>
@@ -137,24 +142,21 @@ export default function ReportsPage() {
                         <h3 className="font-semibold text-lg">{report.title}</h3>
                         {report.project && (
                           <p className="text-sm text-muted-foreground">
-                            Project: {report.project.name}
+                            {m.project(report.project.name)}
                           </p>
                         )}
                         <p className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
                           <Calendar className="h-3 w-3" />
-                          Generated{' '}
-                          {formatDistanceToNow(new Date(report.created_at), {
-                            addSuffix: true,
-                          })}
+                          {m.generated(fmt.ago(report.created_at))}
                         </p>
                       </div>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                     <Badge className={getStatusColor(report.status)}>
-                      {report.status}
+                      {label(m.status, report.status)}
                     </Badge>
-                    <Badge variant="outline">{report.type}</Badge>
+                    <Badge variant="outline">{label(m.type, report.type)}</Badge>
                     {report.status === 'completed' && (
                       <Button
                         size="sm"
@@ -163,7 +165,7 @@ export default function ReportsPage() {
                         onClick={() => downloadReport(report)}
                       >
                         <Download className="h-4 w-4 mr-2" />
-                        {downloadingId === report.id ? 'Preparing…' : 'Download PDF'}
+                        {downloadingId === report.id ? m.preparing : m.downloadPdf}
                       </Button>
                     )}
                   </div>

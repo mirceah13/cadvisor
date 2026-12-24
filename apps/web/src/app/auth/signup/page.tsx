@@ -7,11 +7,17 @@ import { LoadingLink } from '@/components/loading-link'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
+import { useLang, useMessages } from '@/lib/i18n'
+import { messages } from '../messages'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
 
 export default function SignupPage() {
   const router = useLoadingRouter()
+  const all = useMessages(messages)
+  const m = all.signup
+  const s = all.shared
+  const { lang } = useLang()
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -37,15 +43,15 @@ export default function SignupPage() {
     if (/\d/.test(password)) score++
     if (/[^A-Za-z0-9]/.test(password)) score++
 
-    if (password.length < 8) feedback.push('at least 8 characters')
-    if (!/[A-Z]/.test(password)) feedback.push('uppercase letter')
-    if (!/[a-z]/.test(password)) feedback.push('lowercase letter')
-    if (!/\d/.test(password)) feedback.push('number')
-    if (!/[^A-Za-z0-9]/.test(password)) feedback.push('special character')
+    if (password.length < 8) feedback.push(s.strength.length)
+    if (!/[A-Z]/.test(password)) feedback.push(s.strength.upper)
+    if (!/[a-z]/.test(password)) feedback.push(s.strength.lower)
+    if (!/\d/.test(password)) feedback.push(s.strength.number)
+    if (!/[^A-Za-z0-9]/.test(password)) feedback.push(s.strength.special)
 
     return {
       score,
-      feedback: feedback.length ? `Add: ${feedback.join(', ')}` : 'Strong password'
+      feedback: feedback.length ? s.strength.add(feedback) : s.strength.strong
     }
   }
 
@@ -61,19 +67,19 @@ export default function SignupPage() {
 
     // Validation
     if (formData.password !== formData.confirmPassword) {
-      setError('Passwords do not match')
+      setError(s.passwordsDoNotMatch)
       setLoading(false)
       return
     }
 
     if (passwordStrength.score < 3) {
-      setError('Please choose a stronger password')
+      setError(s.chooseStronger)
       setLoading(false)
       return
     }
 
     if (!formData.acceptTerms) {
-      setError('Please accept the terms and conditions')
+      setError(m.acceptTermsError)
       setLoading(false)
       return
     }
@@ -84,7 +90,8 @@ export default function SignupPage() {
         email: formData.email,
         password: formData.password,
         full_name: formData.fullName,
-        organization_name: formData.organizationName
+        organization_name: formData.organizationName,
+        language: lang
       })
 
       if (response.data) {
@@ -93,7 +100,7 @@ export default function SignupPage() {
       }
     } catch (error: any) {
       console.error('Registration error:', error.response?.data || error.message)
-      setError(error.response?.data?.detail || 'Registration failed. Please try again.')
+      setError(error.response?.data?.detail || m.failed)
     } finally {
       setLoading(false)
     }
@@ -109,12 +116,12 @@ export default function SignupPage() {
     <AuthShell>
         <div>
           <h2 className="text-center font-display text-3xl font-bold tracking-tight text-foreground">
-            Create your account
+            {m.title}
           </h2>
           <p className="mt-2 text-center text-sm text-muted-foreground">
-            Already have an account?{' '}
+            {m.haveAccount}{' '}
             <LoadingLink href="/auth/login" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">
-              Sign in
+              {m.signIn}
             </LoadingLink>
           </p>
         </div>
@@ -129,7 +136,7 @@ export default function SignupPage() {
           <div className="space-y-4">
             <div>
               <label htmlFor="fullName" className="block text-sm font-medium text-foreground">
-                Full Name
+                {m.fullName}
               </label>
               <input
                 id="fullName"
@@ -139,13 +146,13 @@ export default function SignupPage() {
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                 className="mt-1 field"
-                placeholder="John Doe"
+                placeholder={m.fullNamePlaceholder}
               />
             </div>
 
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-foreground">
-                Email address
+                {s.email}
               </label>
               <input
                 id="email"
@@ -156,13 +163,13 @@ export default function SignupPage() {
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 className="mt-1 field"
-                placeholder="you@example.com"
+                placeholder={s.emailPlaceholder}
               />
             </div>
 
             <div>
               <label htmlFor="organizationName" className="block text-sm font-medium text-foreground">
-                Organization Name
+                {m.organizationName}
               </label>
               <input
                 id="organizationName"
@@ -172,13 +179,13 @@ export default function SignupPage() {
                 value={formData.organizationName}
                 onChange={(e) => setFormData({ ...formData, organizationName: e.target.value })}
                 className="mt-1 field"
-                placeholder="Your Company"
+                placeholder={m.organizationPlaceholder}
               />
             </div>
 
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-foreground">
-                Password
+                {s.password}
               </label>
               <input
                 id="password"
@@ -203,14 +210,14 @@ export default function SignupPage() {
                       />
                     ))}
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{passwordStrength.feedback}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{validatePassword(formData.password).feedback}</p>
                 </div>
               )}
             </div>
 
             <div>
               <label htmlFor="confirmPassword" className="block text-sm font-medium text-foreground">
-                Confirm Password
+                {m.confirmPassword}
               </label>
               <input
                 id="confirmPassword"
@@ -224,7 +231,7 @@ export default function SignupPage() {
                 placeholder="••••••••"
               />
               {formData.confirmPassword && formData.password !== formData.confirmPassword && (
-                <p className="mt-1 text-xs text-destructive">Passwords do not match</p>
+                <p className="mt-1 text-xs text-destructive">{s.passwordsDoNotMatch}</p>
               )}
             </div>
 
@@ -238,14 +245,18 @@ export default function SignupPage() {
                 className="mt-1 h-4 w-4 rounded-[3px] border-input"
               />
               <label htmlFor="acceptTerms" className="ml-2 block text-sm text-foreground">
-                I agree to the{' '}
-                <LoadingLink href="/terms" className="text-primary hover:text-primary/80 transition-colors">
-                  Terms of Service
-                </LoadingLink>{' '}
-                and{' '}
-                <LoadingLink href="/privacy" className="text-primary hover:text-primary/80 transition-colors">
-                  Privacy Policy
-                </LoadingLink>
+                {m.agree(
+                  (text) => (
+                    <LoadingLink key="terms" href="/terms" className="text-primary hover:text-primary/80 transition-colors">
+                      {text}
+                    </LoadingLink>
+                  ),
+                  (text) => (
+                    <LoadingLink key="privacy" href="/privacy" className="text-primary hover:text-primary/80 transition-colors">
+                      {text}
+                    </LoadingLink>
+                  )
+                )}
               </label>
             </div>
           </div>
@@ -255,7 +266,7 @@ export default function SignupPage() {
             className="w-full"
             disabled={loading}
           >
-            {loading ? 'Creating account...' : 'Create account'}
+            {loading ? m.creating : m.create}
           </Button>
         </form>
 
@@ -265,13 +276,15 @@ export default function SignupPage() {
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-card px-2 text-muted-foreground">Or sign up with</span>
+              <span className="bg-card px-2 text-muted-foreground">{m.orSignUpWith}</span>
             </div>
           </div>
 
           <div className="mt-6">
             <p className="text-center text-sm text-muted-foreground">
-              Use the <LoadingLink href="/auth/login" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">sign in page</LoadingLink> to register with Google, Apple, or Microsoft
+              {m.useSignInPage((text) => (
+                <LoadingLink key="login" href="/auth/login" className="font-semibold text-primary-deep underline-offset-4 hover:underline dark:text-primary">{text}</LoadingLink>
+              ))}
             </p>
           </div>
         </div>

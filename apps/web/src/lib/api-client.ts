@@ -1,7 +1,15 @@
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios'
+import { LANG_COOKIE, isLang } from '@/lib/i18n/core'
 import { getSession } from 'next-auth/react'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+
+/** The language chosen in the interface, from its cookie; undefined on the server. */
+function interfaceLanguage(): string | undefined {
+  if (typeof document === 'undefined') return undefined
+  const value = document.cookie.split('; ').find((part) => part.startsWith(`${LANG_COOKIE}=`))?.split('=')[1]
+  return isLang(value) ? value : document.documentElement.lang || undefined
+}
 
 class ApiClient {
   private client: AxiosInstance
@@ -24,6 +32,11 @@ class ApiClient {
       async (config: InternalAxiosRequestConfig) => {
         console.log('API Request:', config.method?.toUpperCase(), config.url)
         const session = await getSession()
+
+        // What the server writes for this reader (reasons, comparisons, the rule
+        // library) comes in the language of the interface
+        const lang = interfaceLanguage()
+        if (lang) config.headers['Accept-Language'] = lang
         
         if (session?.user?.accessToken) {
           config.headers.Authorization = `Bearer ${session.user.accessToken}`

@@ -3,6 +3,7 @@ import { LoadingLink } from '@/components/loading-link'
 import { Logo } from '@/components/logo'
 import { cn } from '@/lib/utils'
 import { HeroScene } from '@/components/landing/brick-scene'
+import { LanguageSwitcher } from '@/components/language-switcher'
 
 /**
  * Frame for the signed-out pages: one ivory piece with studs, seated on the
@@ -33,6 +34,7 @@ export function AuthShell({
         >
           {children}
         </div>
+        <LanguageSwitcher className="mt-6" />
       </div>
     </div>
   )

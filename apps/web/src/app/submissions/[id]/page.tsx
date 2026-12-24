@@ -55,7 +55,9 @@ import {
   MapPin
 } from 'lucide-react'
 import Link from 'next/link'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useLang, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages } from './messages'
 import { EmptyScene } from '@/components/landing/brick-scene'
 
 interface Submission {
@@ -101,6 +103,12 @@ export default function SubmissionDetailPage() {
   const params = useParams()
   const router = useLoadingRouter()
   const { toast } = useToast()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
+  // A check's name in the current language, else the shared label
+  const { lang } = useLang()
+  const checkName = (key: string) => m.checks[key] ?? checkLabel(key, lang)
   
   const [submission, setSubmission] = useState<Submission | null>(null)
   const [files, setFiles] = useState<any[]>([])
@@ -187,7 +195,7 @@ export default function SubmissionDetailPage() {
       setEditForm({ name: data.name, description: data.description ?? '' })
     } catch (err: any) {
       console.error('Failed to fetch submission:', err)
-      setError(err.response?.data?.detail || 'Failed to load submission')
+      setError(err.response?.data?.detail || m.loadFailed)
     } finally {
       setLoading(false)
     }
@@ -226,7 +234,7 @@ export default function SubmissionDetailPage() {
             id: f.id,
             name: f.filename,
             status: 'parsing',
-            parsingStage: 'Processing file...',
+            parsingStage: 'processing',
             // CRITICAL: Use processing_started_at from metadata, not created_at!
             startTime: processingStartedAt ? new Date(processingStartedAt).getTime() : new Date(f.created_at).getTime()
           }
@@ -273,15 +281,15 @@ export default function SubmissionDetailPage() {
         // Check if analysis just completed
         if (lastAnalysisStatus === 'running' && latestRun?.status === 'completed') {
           toast({
-            title: "Analysis Complete!",
-            description: `Found ${latestRun.findings_count || 0} findings. Check the results below.`,
+            title: m.toast.analysisCompleteTitle,
+            description: m.toast.analysisCompleteBody(latestRun.findings_count || 0),
           })
           fetchFindings(latestRun.id)
         } else if (lastAnalysisStatus === 'running' && latestRun?.status === 'failed') {
           toast({
             variant: "destructive",
-            title: "Analysis Failed",
-            description: "The analysis encountered an error. Please try again.",
+            title: m.toast.analysisFailedTitle,
+            description: m.toast.analysisFailedBody,
           })
         }
         
@@ -343,8 +351,8 @@ export default function SubmissionDetailPage() {
       await apiClient.post('/analysis/start', { submission_id: params.id })
 
       toast({
-        title: "Analysis Started",
-        description: "Your submission is being analyzed. This may take a few minutes.",
+        title: m.toast.analysisStartedTitle,
+        description: m.toast.analysisStartedBody,
       })
       
       // Start polling for updates
@@ -358,8 +366,8 @@ export default function SubmissionDetailPage() {
       console.error('Failed to start analysis:', error)
       toast({
         variant: "destructive",
-        title: "Analysis Failed",
-        description: error.response?.data?.detail || "Failed to start analysis. Please try again.",
+        title: m.toast.analysisFailedTitle,
+        description: error.response?.data?.detail || m.toast.analysisStartFailed,
       })
       setAnalyzing(false)
     }
@@ -370,14 +378,14 @@ export default function SubmissionDetailPage() {
       await apiClient.post(`/files/${fileId}/retry`, {})
       
       toast({
-        title: "Processing Restarted",
-        description: "File processing has been queued again.",
+        title: m.toast.processingRestartedTitle,
+        description: m.toast.processingRestartedBody,
       })
       
       // Update file state to show it's being retried
       setUploadedFilesState(prev => prev.map(f => 
         f.id === fileId 
-          ? { ...f, status: 'parsing', parsingStage: 'Queued for processing...', startTime: Date.now() }
+          ? { ...f, status: 'parsing', parsingStage: 'queued', startTime: Date.now() }
           : f
       ))
       
@@ -392,8 +400,8 @@ export default function SubmissionDetailPage() {
       console.error('Failed to retry file processing:', error)
       toast({
         variant: "destructive",
-        title: "Retry Failed",
-        description: error.response?.data?.detail || "Failed to restart processing. Please try again.",
+        title: m.toast.retryFailedTitle,
+        description: error.response?.data?.detail || m.toast.retryFailedBody,
       })
     }
   }
@@ -465,7 +473,7 @@ export default function SubmissionDetailPage() {
         if (status === 'completed' || status === 'partial') {
           if (oldStatus !== 'completed') {
             updatedFiles[i].status = 'completed'
-            updatedFiles[i].parsingStage = 'Completed'
+            updatedFiles[i].parsingStage = 'completed'
             updatedFiles[i].metadata = serverFile
             anyUpdated = true
             console.log('[Progress] ✓ File completed:', updatedFiles[i].name)
@@ -473,7 +481,7 @@ export default function SubmissionDetailPage() {
         } else if (status === 'failed') {
           if (oldStatus !== 'failed') {
             updatedFiles[i].status = 'failed'
-            updatedFiles[i].parsingStage = 'Failed'
+            updatedFiles[i].parsingStage = 'failed'
             updatedFiles[i].metadata = serverFile
             anyUpdated = true
             console.log('[Progress] ✗ File failed:', updatedFiles[i].name)
@@ -488,19 +496,19 @@ export default function SubmissionDetailPage() {
           if (elapsed > 300) {
             if (oldStatus !== 'stuck') {
               updatedFiles[i].status = 'stuck'
-              updatedFiles[i].parsingStage = 'Processing appears stuck (task may have been interrupted)'
+              updatedFiles[i].parsingStage = 'stuck'
               anyUpdated = true
               console.warn('[Progress] ⚠ File appears stuck after', elapsed.toFixed(0), 's')
             }
           } else {
             // Update stage based on elapsed time
-            let newStage = 'Processing file...'
+            let newStage = 'processing'
             if (elapsed < 5) {
-              newStage = 'Starting translation...'
+              newStage = 'starting'
             } else if (elapsed < 40) {
-              newStage = 'Translating CAD file to SVF2...'
+              newStage = 'translating'
             } else {
-              newStage = 'Extracting metadata and properties...'
+              newStage = 'extracting'
             }
             
             if (updatedFiles[i].parsingStage !== newStage || updatedFiles[i].status !== 'parsing') {
@@ -514,9 +522,9 @@ export default function SubmissionDetailPage() {
             allDone = false
           }
         } else if (status === 'pending') {
-          if (oldStatus !== 'parsing' || updatedFiles[i].parsingStage !== 'Queued for processing...') {
+          if (oldStatus !== 'parsing' || updatedFiles[i].parsingStage !== 'queued') {
             updatedFiles[i].status = 'parsing'
-            updatedFiles[i].parsingStage = 'Queued for processing...'
+            updatedFiles[i].parsingStage = 'queued'
             // Set startTime when pending to track total time
             if (!updatedFiles[i].startTime) {
               updatedFiles[i].startTime = Date.now()
@@ -528,7 +536,7 @@ export default function SubmissionDetailPage() {
           // Unknown status
           console.warn('[Progress] Unknown status:', status)
           updatedFiles[i].status = 'parsing'
-          updatedFiles[i].parsingStage = 'Processing file...'
+          updatedFiles[i].parsingStage = 'processing'
           allDone = false
         }
       }
@@ -558,19 +566,19 @@ export default function SubmissionDetailPage() {
         
         if (failedCount === 0) {
           toast({
-            title: "Files Processed Successfully",
-            description: `All ${successCount} file(s) have been processed and are ready for analysis.`,
+            title: m.toast.filesProcessedTitle,
+            description: m.toast.filesProcessedBody(successCount),
           })
         } else if (successCount === 0) {
           toast({
             variant: "destructive",
-            title: "Processing Failed",
-            description: `${failedCount} file(s) failed to process.`,
+            title: m.toast.processingFailedTitle,
+            description: m.toast.processingFailedBody(failedCount),
           })
         } else {
           toast({
-            title: "Processing Complete with Errors",
-            description: `${successCount} file(s) processed successfully, ${failedCount} failed.`,
+            title: m.toast.processingPartialTitle,
+            description: m.toast.processingPartialBody(successCount, failedCount),
           })
         }
         
@@ -646,7 +654,7 @@ export default function SubmissionDetailPage() {
           fileEntry.id = uploadedFile.id
           fileEntry.status = 'parsing'
           fileEntry.uploadProgress = 100
-          fileEntry.parsingStage = 'Queued for processing...'
+          fileEntry.parsingStage = 'queued'
           uploaded[i] = fileEntry
           setUploadedFilesState([...uploaded])
         } catch (error) {
@@ -670,15 +678,15 @@ export default function SubmissionDetailPage() {
       // The useEffect will automatically start polling once uploadedFilesState updates
       
       toast({
-        title: "Files Uploaded",
-        description: `${selectedFiles.length} file(s) uploaded. Processing in background...`,
+        title: m.toast.filesUploadedTitle,
+        description: m.toast.filesUploadedBody(selectedFiles.length),
       })
     } catch (error) {
       console.error('Upload failed:', error)
       toast({
         variant: "destructive",
-        title: "Upload Failed",
-        description: "Failed to upload files. Please try again.",
+        title: m.toast.uploadFailedTitle,
+        description: m.toast.uploadFailedBody,
       })
       setUploading(false)
       setIsParsingFiles(false)
@@ -691,7 +699,7 @@ export default function SubmissionDetailPage() {
       await apiClient.delete(`/submissions/${submission.id}`)
       router.push('/submissions')
     } catch (err: any) {
-      toast({ variant: 'destructive', title: 'Delete Failed', description: err.response?.data?.detail || 'Failed to delete submission' })
+      toast({ variant: 'destructive', title: m.toast.deleteFailedTitle, description: err.response?.data?.detail || m.toast.deleteSubmissionFailed })
     }
   }
 
@@ -705,9 +713,9 @@ export default function SubmissionDetailPage() {
         description: editForm.description || undefined,
       })
       setSubmission(updated)
-      toast({ title: 'Saved', description: 'Submission updated successfully.' })
+      toast({ title: m.toast.savedTitle, description: m.toast.savedBody })
     } catch (err: any) {
-      toast({ variant: 'destructive', title: 'Save Failed', description: err.response?.data?.detail || 'Failed to update submission.' })
+      toast({ variant: 'destructive', title: m.toast.saveFailedTitle, description: err.response?.data?.detail || m.toast.saveFailedBody })
     } finally {
       setSaving(false)
     }
@@ -719,8 +727,8 @@ export default function SubmissionDetailPage() {
     } catch (err: any) {
       toast({
         variant: "destructive",
-        title: "Download Failed",
-        description: err.response?.data?.detail || "Failed to download file",
+        title: m.toast.downloadFailedTitle,
+        description: err.response?.data?.detail || m.toast.downloadFailedBody,
       })
     }
   }
@@ -731,8 +739,8 @@ export default function SubmissionDetailPage() {
     } catch (err: any) {
       toast({
         variant: "destructive",
-        title: "Cannot Open File",
-        description: err.response?.data?.detail || "Failed to open file",
+        title: m.toast.cannotOpenTitle,
+        description: err.response?.data?.detail || m.toast.cannotOpenBody,
       })
     }
   }
@@ -741,8 +749,8 @@ export default function SubmissionDetailPage() {
     try {
       await apiClient.delete(`/files/${fileId}`)
       toast({
-        title: "File Deleted",
-        description: `${filename} has been deleted.`,
+        title: m.toast.fileDeletedTitle,
+        description: m.toast.fileDeletedBody(filename),
       })
       setDeleteDialogOpen(false)
       setFileToDelete(null)
@@ -750,8 +758,8 @@ export default function SubmissionDetailPage() {
     } catch (err: any) {
       toast({
         variant: "destructive",
-        title: "Delete Failed",
-        description: err.response?.data?.detail || "Failed to delete file",
+        title: m.toast.deleteFailedTitle,
+        description: err.response?.data?.detail || m.toast.deleteFileFailed,
       })
     }
   }
@@ -776,9 +784,9 @@ export default function SubmissionDetailPage() {
         <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container">
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-6 text-center max-w-md">
             <AlertCircle className="h-8 w-8 text-destructive mx-auto mb-3" />
-            <p className="text-sm text-destructive mb-4">{error || 'Submission not found'}</p>
+            <p className="text-sm text-destructive mb-4">{error || m.notFound}</p>
             <Button asChild variant="outline">
-              <Link href="/submissions">Back to Submissions</Link>
+              <Link href="/submissions">{m.backToSubmissions}</Link>
             </Button>
           </div>
         </div>
@@ -799,7 +807,7 @@ export default function SubmissionDetailPage() {
               <Button variant="ghost" size="sm" asChild className="-ml-2">
                 <Link href="/submissions">
                   <ArrowLeft className="h-4 w-4 mr-1" />
-                  Back
+                  {c.actions.back}
                 </Link>
               </Button>
               <Button variant="ghost" size="icon" onClick={() => setShowDeleteSubmissionDialog(true)}>
@@ -811,7 +819,7 @@ export default function SubmissionDetailPage() {
 
         {/* Meta row */}
         <div className="flex items-center gap-2 flex-wrap -mt-4">
-          <Badge variant="secondary">{submission.status}</Badge>
+          <Badge variant="secondary">{label(c.status, submission.status)}</Badge>
           {submission.building_type && (
             <Badge variant="outline">{submission.building_type}</Badge>
           )}
@@ -823,7 +831,7 @@ export default function SubmissionDetailPage() {
           )}
           <span className="ml-auto flex items-center gap-1 text-sm text-muted-foreground">
             <Calendar className="h-3.5 w-3.5" />
-            {formatDistanceToNow(new Date(submission.created_at), { addSuffix: true })}
+            {fmt.ago(submission.created_at)}
           </span>
         </div>
 
@@ -831,40 +839,40 @@ export default function SubmissionDetailPage() {
         <div className="grid gap-4 md:grid-cols-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Files</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">{m.files}</CardTitle>
               <FileText className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold">{submission.files_count}</div>
-              <p className="text-xs text-muted-foreground mt-1">CAD files uploaded</p>
+              <p className="text-xs text-muted-foreground mt-1">{m.cadFilesUploaded}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Analyses</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">{m.analyses}</CardTitle>
               <BarChart3 className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold">{analysisRuns.length}</div>
-              <p className="text-xs text-muted-foreground mt-1">{analysisRuns.filter(r => r.status === 'completed').length} completed</p>
+              <p className="text-xs text-muted-foreground mt-1">{m.completedCount(analysisRuns.filter(r => r.status === 'completed').length)}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Findings</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">{m.findings}</CardTitle>
               <AlertCircle className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold">{findings.length}</div>
-              <p className="text-xs text-muted-foreground mt-1">{findings.filter(f => f.severity === 'critical').length} critical</p>
+              <p className="text-xs text-muted-foreground mt-1">{m.criticalCount(findings.filter(f => f.severity === 'critical').length)}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Status</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">{m.status}</CardTitle>
               {submission.status === 'completed' ? (
                 <CheckCircle2 className="h-4 w-4 text-muted-foreground" />
               ) : (
@@ -872,8 +880,8 @@ export default function SubmissionDetailPage() {
               )}
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold capitalize">{submission.status}</div>
-              <p className="text-xs text-muted-foreground mt-1">{submission.building_type || 'Type not specified'}</p>
+              <div className="text-2xl font-bold capitalize">{label(c.status, submission.status)}</div>
+              <p className="text-xs text-muted-foreground mt-1">{submission.building_type || m.typeNotSpecified}</p>
             </CardContent>
           </Card>
         </div>
@@ -887,7 +895,7 @@ export default function SubmissionDetailPage() {
                 className="flex-1"
               >
                 <FileText className="h-4 w-4" />
-                Files
+                {m.tabs.files}
                 <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{files.length}</span>
               </TabsTrigger>
               <TabsTrigger
@@ -895,14 +903,14 @@ export default function SubmissionDetailPage() {
                 className="flex-1"
               >
                 <BarChart3 className="h-4 w-4" />
-                CAD Metadata
+                {m.tabs.details}
               </TabsTrigger>
               <TabsTrigger
                 value="analysis"
                 className="flex-1"
               >
                 <Play className="h-4 w-4" />
-                Analysis
+                {m.tabs.analysis}
                 {analysisRuns.length > 0 && (
                   <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-xs font-semibold tabular-nums">{analysisRuns.length}</span>
                 )}
@@ -915,11 +923,11 @@ export default function SubmissionDetailPage() {
                 className="flex-1"
               >
                 <Settings className="h-4 w-4" />
-                Settings
+                {m.tabs.settings}
               </TabsTrigger>
               <TabsTrigger value="history" className="flex-1">
                 <History className="h-4 w-4" />
-                History
+                {m.tabs.history}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -931,10 +939,10 @@ export default function SubmissionDetailPage() {
                   <div>
                     <CardTitle className="flex items-center gap-2">
                       <FileText className="h-5 w-5 text-muted-foreground" />
-                      Uploaded Files
+                      {m.uploadedFiles}
                     </CardTitle>
                     <CardDescription>
-                      CAD files, drawings, and documents for this submission
+                      {m.uploadedFilesDescription}
                     </CardDescription>
                   </div>
                   <div>
@@ -950,7 +958,7 @@ export default function SubmissionDetailPage() {
                     <Button asChild disabled={uploading || isParsingFiles} className="">
                       <label htmlFor="file-upload-button" className={uploading || isParsingFiles ? 'cursor-not-allowed' : 'cursor-pointer'}>
                         <Upload className="mr-2 h-4 w-4" />
-                        {uploading ? 'Uploading...' : isParsingFiles ? 'Processing...' : 'Upload Files'}
+                        {uploading ? m.uploading : isParsingFiles ? m.processing : m.uploadFiles}
                       </label>
                     </Button>
                   </div>
@@ -963,10 +971,10 @@ export default function SubmissionDetailPage() {
                     <CardHeader className="pb-3">
                       <CardTitle className="flex items-center gap-2">
                         <Clock className="h-5 w-5 animate-spin text-primary" />
-                        Processing Files
+                        {m.processingFiles}
                       </CardTitle>
                       <CardDescription>
-                        Please wait while your files are being parsed...
+                        {m.processingFilesDescription}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -984,7 +992,7 @@ export default function SubmissionDetailPage() {
                                     <p className="text-sm font-medium truncate">{file.name}</p>
                                     <div className="flex items-center gap-2 flex-shrink-0">
                                       {file.status === 'uploading' && (
-                                        <span className="text-xs text-muted-foreground">Uploading...</span>
+                                        <span className="text-xs text-muted-foreground">{m.uploading}</span>
                                       )}
                                       {file.status === 'parsing' && (
                                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1020,7 +1028,7 @@ export default function SubmissionDetailPage() {
                                     <div className="space-y-1">
                                       <Progress value={file.uploadProgress || 0} className="h-2" />
                                       <p className="text-xs text-muted-foreground">
-                                        {file.uploadProgress || 0}% uploaded
+                                        {m.percentUploaded(file.uploadProgress || 0)}
                                       </p>
                                     </div>
                                   )}
@@ -1040,16 +1048,16 @@ export default function SubmissionDetailPage() {
                                       <div className="flex items-start gap-2">
                                         <div className="flex-1">
                                           <p className="text-xs text-primary font-medium">
-                                            {file.parsingStage || 'Processing file...'}
+                                            {m.stages[file.parsingStage || 'processing']}
                                           </p>
-                                          {file.parsingStage?.includes('Translating') && (
+                                          {file.parsingStage === 'translating' && (
                                             <p className="text-xs text-muted-foreground mt-0.5">
-                                              This typically takes 30-60 seconds
+                                              {m.translatingHint}
                                             </p>
                                           )}
-                                          {file.parsingStage?.includes('Extracting') && (
+                                          {file.parsingStage === 'extracting' && (
                                             <p className="text-xs text-muted-foreground mt-0.5">
-                                              Extracting CAD properties and metadata
+                                              {m.extractingHint}
                                             </p>
                                           )}
                                         </div>
@@ -1064,10 +1072,10 @@ export default function SubmissionDetailPage() {
                                         <AlertCircle className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5" />
                                         <div className="flex-1">
                                           <p className="text-sm text-muted-foreground font-medium">
-                                            {file.parsingStage || 'Processing appears stuck'}
+                                            {file.parsingStage ? m.stages[file.parsingStage] : m.stuckFallback}
                                           </p>
                                           <p className="text-xs text-muted-foreground mt-1">
-                                            The processing task may have been interrupted. You can retry to restart processing.
+                                            {m.stuckHint}
                                           </p>
                                         </div>
                                       </div>
@@ -1078,7 +1086,7 @@ export default function SubmissionDetailPage() {
                                         className="w-full"
                                       >
                                         <RefreshCw className="h-3 w-3 mr-2" />
-                                        Retry Processing
+                                        {m.retryProcessing}
                                       </Button>
                                     </div>
                                   )}
@@ -1086,17 +1094,14 @@ export default function SubmissionDetailPage() {
                                   {/* Completion Status */}
                                   {file.status === 'completed' && file.metadata && (
                                     <p className="text-xs text-success font-medium">
-                                      ✓ {file.metadata.processing_status === 'partial' 
-                                        ? 'Parsed with warnings' 
-                                        : 'Successfully parsed'}
-                                      {elapsedSeconds > 0 && ` in ${elapsedDisplay}`}
+                                      {m.parsed(file.metadata.processing_status === 'partial', elapsedSeconds > 0 ? elapsedDisplay : null)}
                                     </p>
                                   )}
                                   
                                   {/* Error Status */}
                                   {file.status === 'failed' && (
                                     <p className="text-xs text-destructive font-medium">
-                                      ✗ {file.metadata?.message || 'Processing failed'}
+                                      {m.fileFailed(file.metadata?.message)}
                                     </p>
                                   )}
                                 </div>
@@ -1113,9 +1118,9 @@ export default function SubmissionDetailPage() {
                   <div className="well p-12">
                     <EmptyScene />
                     <FileText className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-                    <h3 className="text-sm font-semibold mb-1">No files uploaded</h3>
+                    <h3 className="text-sm font-semibold mb-1">{m.noFilesTitle}</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">
-                      Upload CAD files (.dwg, .dxf), IFC models, or PDF documents to get started with analysis
+                      {m.noFilesBody}
                     </p>
                     <input
                       type="file"
@@ -1128,7 +1133,7 @@ export default function SubmissionDetailPage() {
                     <Button asChild disabled={uploading || isParsingFiles} size="lg">
                       <label htmlFor="file-upload-first" className={uploading || isParsingFiles ? 'cursor-not-allowed' : 'cursor-pointer'}>
                         <Upload className="mr-2 h-5 w-5" />
-                        {uploading ? 'Uploading...' : isParsingFiles ? 'Processing...' : 'Upload Your First File'}
+                        {uploading ? m.uploading : isParsingFiles ? m.processing : m.uploadFirstFile}
                       </label>
                     </Button>
                   </div>
@@ -1152,13 +1157,13 @@ export default function SubmissionDetailPage() {
                             </p>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
                               <p className="whitespace-nowrap text-sm text-muted-foreground">
-                                {(file.size / 1024 / 1024).toFixed(2)} MB
+                                {fmt.bytes(file.size)}
                               </p>
                               <Badge 
                                 variant={file.status === 'completed' ? 'default' : 'secondary'}
                                 className="text-xs"
                               >
-                                {file.status}
+                                {label(c.status, file.status)}
                               </Badge>
                             </div>
                           </div>
@@ -1169,7 +1174,7 @@ export default function SubmissionDetailPage() {
                             size="icon"
                             className="hover:bg-primary/20 hover:text-primary"
                             onClick={() => handleDownloadFile(file.id, file.filename)}
-                            title="Download file"
+                            title={m.downloadFile}
                           >
                             <Download className="h-4 w-4" />
                           </Button>
@@ -1178,7 +1183,7 @@ export default function SubmissionDetailPage() {
                             size="icon"
                             className="hover:bg-primary/20 hover:text-primary"
                             onClick={() => handleOpenFile(file.id)}
-                            title="Open file in new tab"
+                            title={m.openFile}
                           >
                             <ExternalLink className="h-4 w-4" />
                           </Button>
@@ -1190,7 +1195,7 @@ export default function SubmissionDetailPage() {
                               setFileToDelete({ id: file.id, filename: file.filename })
                               setDeleteDialogOpen(true)
                             }}
-                            title="Delete file"
+                            title={m.deleteFileTooltip}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -1220,9 +1225,9 @@ export default function SubmissionDetailPage() {
                   <div className="flex items-center gap-4">
                     <Clock className="h-6 w-6 text-primary animate-spin shrink-0" />
                     <div className="flex-1">
-                      <h3 className="text-sm font-semibold">Analysis in Progress</h3>
+                      <h3 className="text-sm font-semibold">{m.analysisInProgress}</h3>
                       <p className="text-sm text-muted-foreground mt-0.5">
-                        Analyzing your submission for compliance issues. This may take a few minutes...
+                        {m.analysisInProgressBody}
                       </p>
                     </div>
                   </div>
@@ -1241,28 +1246,28 @@ export default function SubmissionDetailPage() {
                     <BarChart3 className="h-4 w-4 text-muted-foreground shrink-0" />
                     <div>
                       <p className="text-xl font-bold leading-none">{findings.length}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Total findings</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{m.totalFindings}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
                     <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
                     <div>
                       <p className={`text-xl font-bold leading-none ${critical > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>{critical}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Critical</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{c.severity.critical}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
                     <AlertCircle className="h-4 w-4 text-warning shrink-0" />
                     <div>
                       <p className={`text-xl font-bold leading-none ${warnings > 0 ? 'text-warning' : 'text-muted-foreground'}`}>{warnings}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Warnings</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{m.warnings}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 px-5 py-3 flex-1">
                     <CheckCircle2 className="h-4 w-4 text-info shrink-0" />
                     <div>
                       <p className={`text-xl font-bold leading-none ${info > 0 ? 'text-info' : 'text-muted-foreground'}`}>{info}</p>
-                      <p className="text-[11px] text-muted-foreground mt-0.5">Info</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{c.severity.info}</p>
                     </div>
                   </div>
                 </div>
@@ -1274,8 +1279,8 @@ export default function SubmissionDetailPage() {
               <div className="flex items-center gap-3">
                 <Play className="h-5 w-5 shrink-0 text-primary" />
                 <div>
-                  <p className="font-semibold text-sm">Compliance Analysis</p>
-                  <p className="text-xs text-muted-foreground">AI-powered compliance checks against building codes and regulations</p>
+                  <p className="font-semibold text-sm">{m.complianceAnalysis}</p>
+                  <p className="text-xs text-muted-foreground">{m.complianceAnalysisBody}</p>
                 </div>
               </div>
               <Button
@@ -1284,7 +1289,7 @@ export default function SubmissionDetailPage() {
                 className="shrink-0 self-start sm:self-auto"
               >
                 <Play className="mr-2 h-4 w-4" />
-                {runningAnalysisId ? 'Analyzing…' : 'Run Analysis'}
+                {runningAnalysisId ? m.analyzing : m.runAnalysis}
               </Button>
             </div>
 
@@ -1315,7 +1320,7 @@ export default function SubmissionDetailPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-muted-foreground" />
-                    <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Analysis History</CardTitle>
+                    <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{m.analysisHistory}</CardTitle>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-6">
@@ -1341,34 +1346,34 @@ export default function SubmissionDetailPage() {
                           <div className="flex-1">
                             <div className="flex items-center gap-3">
                               <p className="font-semibold text-base group-hover:text-primary transition-colors">
-                                Analysis #{analysisRuns.length - index}
+                                {m.analysisNumber(analysisRuns.length - index)}
                               </p>
                               <Badge 
                                 variant={run.status === 'completed' ? 'default' : run.status === 'running' ? 'secondary' : 'destructive'}
                               >
-                                {run.status}
+                                {label(c.status, run.status)}
                               </Badge>
                             </div>
                             <p className="text-sm text-muted-foreground mt-1">
-                              {formatDistanceToNow(new Date(run.created_at), { addSuffix: true })} · {run.findings_count || 0} findings
+                              {fmt.ago(run.created_at)} · {m.findingsCount(run.findings_count || 0)}
                             </p>
                             {run.checks_completed && run.checks_completed.length > 0 && (
                               <div className="flex items-center gap-2 mt-2 flex-wrap">
                                 {run.checks_completed.slice(0, 3).map((check, i) => (
                                   <Badge key={i} variant="outline" className="text-xs">
-                                    {checkLabel(check)}
+                                    {checkName(check)}
                                   </Badge>
                                 ))}
                                 {run.checks_completed.length > 3 && (
                                   <Badge variant="outline" className="text-xs">
-                                    +{run.checks_completed.length - 3} more
+                                    {m.moreChecks(run.checks_completed.length - 3)}
                                   </Badge>
                                 )}
                               </div>
                             )}
                             {run.status === 'failed' && run.error_message && (
                               <p className="text-xs text-destructive mt-2 line-clamp-2" title={run.error_message}>
-                                Error: {run.error_message}
+                                {m.runError(run.error_message)}
                               </p>
                             )}
                           </div>
@@ -1387,18 +1392,18 @@ export default function SubmissionDetailPage() {
                             className="hover:bg-destructive/10 "
                             onClick={async (e) => {
                               e.stopPropagation()
-                              if (!confirm('Delete this analysis run and all its findings?')) return
+                              if (!confirm(m.confirmDeleteRun)) return
                               try {
                                 await apiClient.delete(`/analysis/runs/${run.id}`)
                                 toast({
-                                  title: 'Analysis Deleted',
-                                  description: 'Analysis run has been removed',
+                                  title: m.toast.analysisDeletedTitle,
+                                  description: m.toast.analysisDeletedBody,
                                 })
                                 fetchAnalysisRuns()
                               } catch (err: any) {
                                 toast({
-                                  title: 'Delete Failed',
-                                  description: err.response?.data?.detail || 'Failed to delete analysis',
+                                  title: m.toast.deleteFailedTitle,
+                                  description: err.response?.data?.detail || m.toast.deleteAnalysisFailed,
                                   variant: 'destructive',
                                 })
                               }
@@ -1449,7 +1454,7 @@ export default function SubmissionDetailPage() {
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-2">
                     <AlertCircle className="h-4 w-4 text-muted-foreground" />
-                    <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Compliance Findings</CardTitle>
+                    <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">{m.complianceFindings}</CardTitle>
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
@@ -1479,10 +1484,10 @@ export default function SubmissionDetailPage() {
                               'bg-info/15 text-info'
                             }`}
                           >
-                            {finding.severity}
+                            {label(c.severity, finding.severity)}
                           </Badge>
                           <Badge variant="outline" className="text-[10px] px-1.5 h-4">
-                            {checkLabel(finding.category)}
+                            {checkName(finding.category)}
                           </Badge>
                           {finding.location && (
                             <Badge variant="secondary" className="text-[10px] px-1.5 h-4">
@@ -1500,7 +1505,7 @@ export default function SubmissionDetailPage() {
                               }}
                             >
                               <MapPin className="h-3 w-3" />
-                              Show on the drawing
+                              {m.showOnDrawing}
                             </button>
                           )}
                           <Badge
@@ -1509,7 +1514,7 @@ export default function SubmissionDetailPage() {
                               finding.status === 'resolved' ? 'border-success/40 text-success' : ''
                             }`}
                           >
-                            {finding.status}
+                            {label(c.findingStatus, finding.status)}
                           </Badge>
                         </div>
                         {/* Body */}
@@ -1536,9 +1541,9 @@ export default function SubmissionDetailPage() {
                   <div className="well p-12">
                     <EmptyScene />
                     <Play className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-                    <h3 className="text-sm font-semibold mb-1">Ready to analyze</h3>
+                    <h3 className="text-sm font-semibold mb-1">{m.readyTitle}</h3>
                     <p className="text-muted-foreground mb-4 text-sm max-w-md mx-auto">
-                      Upload CAD files first, then run compliance analysis to identify potential issues
+                      {m.readyBody}
                     </p>
                     {files.length === 0 && (
                       <input
@@ -1554,13 +1559,13 @@ export default function SubmissionDetailPage() {
                       <Button asChild disabled={uploading} size="lg">
                         <label htmlFor="file-upload-analysis" className="cursor-pointer">
                           <Upload className="mr-2 h-5 w-5" />
-                          Upload Files to Start
+                          {m.uploadToStart}
                         </label>
                       </Button>
                     ) : (
                       <Button onClick={handleStartAnalysis} size="lg">
                         <Play className="mr-2 h-5 w-5" />
-                        Run Your First Analysis
+                        {m.runFirstAnalysis}
                       </Button>
                     )}
                   </div>
@@ -1576,13 +1581,13 @@ export default function SubmissionDetailPage() {
           <TabsContent value="settings" className="space-y-4">
             <Card className="border-2">
               <CardHeader className="border-b">
-                <CardTitle>Edit Submission</CardTitle>
-                <CardDescription>Update the name and description for this submission</CardDescription>
+                <CardTitle>{m.editTitle}</CardTitle>
+                <CardDescription>{m.editDescription}</CardDescription>
               </CardHeader>
               <CardContent className="pt-6">
                 <form onSubmit={handleUpdateSubmission} className="space-y-4 max-w-lg">
                   <div className="space-y-2">
-                    <Label htmlFor="edit-name">Name</Label>
+                    <Label htmlFor="edit-name">{m.name}</Label>
                     <Input
                       id="edit-name"
                       value={editForm.name}
@@ -1591,17 +1596,17 @@ export default function SubmissionDetailPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="edit-description">Description</Label>
+                    <Label htmlFor="edit-description">{m.description}</Label>
                     <Textarea
                       id="edit-description"
                       value={editForm.description}
                       onChange={(e) => setEditForm(f => ({ ...f, description: e.target.value }))}
                       rows={3}
-                      placeholder="Optional description..."
+                      placeholder={m.descriptionPlaceholder}
                     />
                   </div>
                   <Button type="submit" disabled={saving}>
-                    {saving ? 'Saving...' : 'Save Changes'}
+                    {saving ? m.saving : m.saveChanges}
                   </Button>
                 </form>
               </CardContent>
@@ -1609,13 +1614,13 @@ export default function SubmissionDetailPage() {
 
             <Card className="border-destructive/30">
               <CardHeader>
-                <CardTitle className="text-destructive">Danger Zone</CardTitle>
-                <CardDescription>Permanently delete this submission and all associated files and analysis results</CardDescription>
+                <CardTitle className="text-destructive">{m.dangerZone}</CardTitle>
+                <CardDescription>{m.dangerBody}</CardDescription>
               </CardHeader>
               <CardContent>
                 <Button variant="destructive" onClick={() => setShowDeleteSubmissionDialog(true)}>
                   <Trash2 className="mr-2 h-4 w-4" />
-                  Delete Submission
+                  {m.deleteSubmission}
                 </Button>
               </CardContent>
             </Card>
@@ -1627,18 +1632,18 @@ export default function SubmissionDetailPage() {
       <AlertDialog open={showDeleteSubmissionDialog} onOpenChange={setShowDeleteSubmissionDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Submission</AlertDialogTitle>
+            <AlertDialogTitle>{m.deleteSubmission}</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to permanently delete <strong>{submission?.name}</strong>? This will also delete all uploaded files and analysis results. This action cannot be undone.
+              {m.deleteSubmissionConfirm.before}<strong>{submission?.name}</strong>{m.deleteSubmissionConfirm.after}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{c.actions.cancel}</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={handleDelete}
             >
-              Delete Submission
+              {m.deleteSubmission}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1648,15 +1653,14 @@ export default function SubmissionDetailPage() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete File</AlertDialogTitle>
+            <AlertDialogTitle>{m.deleteFileTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete{' '}
-              <strong>{fileToDelete?.filename}</strong>? This action cannot be undone.
+              {m.deleteFileConfirm.before}<strong>{fileToDelete?.filename}</strong>{m.deleteFileConfirm.after}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => { setDeleteDialogOpen(false); setFileToDelete(null) }}>
-              Cancel
+              {c.actions.cancel}
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -1666,7 +1670,7 @@ export default function SubmissionDetailPage() {
                 }
               }}
             >
-              Delete
+              {c.actions.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

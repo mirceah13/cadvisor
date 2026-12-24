@@ -12,7 +12,9 @@ import { PageHeader } from '@/components/page-header'
 import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
 import { Input } from '@/components/ui/input'
-import { formatDistanceToNow } from 'date-fns'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { label } from '@/lib/i18n/common'
+import { messages } from './messages'
 import { EmptyScene } from '@/components/landing/brick-scene'
 
 interface KnowledgeSource {
@@ -29,6 +31,8 @@ interface KnowledgeSource {
 
 export default function KnowledgeBasePage() {
   const { accessToken } = useAuth()
+  const m = useMessages(messages)
+  const fmt = useFormat()
   const [sources, setSources] = useState<KnowledgeSource[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
@@ -64,20 +68,20 @@ export default function KnowledgeBasePage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
         <PageHeader
-          title="Knowledge Base"
-          description="Manage compliance documents and standards for AI analysis"
+          title={m.title}
+          description={m.description}
           actions={
             <>
               <Button variant="outline" size="sm" asChild>
                 <LoadingLink href="/knowledge-base/dashboard">
                   <BarChart3 className="mr-2 h-4 w-4" />
-                  View Stats
+                  {m.viewStats}
                 </LoadingLink>
               </Button>
               <Button size="sm" asChild>
                 <LoadingLink href="/knowledge-base/upload">
                   <Plus className="mr-2 h-4 w-4" />
-                  Upload Document
+                  {m.uploadDocument}
                 </LoadingLink>
               </Button>
             </>
@@ -86,7 +90,7 @@ export default function KnowledgeBasePage() {
         <div className="relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Search knowledge base..."
+            placeholder={m.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9 max-w-sm"
@@ -108,14 +112,14 @@ export default function KnowledgeBasePage() {
           <div className="well p-12">
             <EmptyScene />
             <BookOpen className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-            <h3 className="text-sm font-medium mb-1">No documents yet</h3>
+            <h3 className="text-sm font-medium mb-1">{m.emptyTitle}</h3>
             <p className="text-sm text-muted-foreground mb-4 max-w-md mx-auto">
-              Upload compliance documents to enhance AI analysis accuracy
+              {m.emptyHint}
             </p>
             <Button size="sm" asChild>
               <LoadingLink href="/knowledge-base/upload">
                 <Plus className="mr-2 h-4 w-4" />
-                Upload Your First Document
+                {m.uploadFirst}
               </LoadingLink>
             </Button>
           </div>
@@ -123,9 +127,9 @@ export default function KnowledgeBasePage() {
           <div className="well p-12">
             <EmptyScene />
             <Search className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-            <h3 className="text-sm font-medium mb-1">No results found</h3>
+            <h3 className="text-sm font-medium mb-1">{m.noResultsTitle}</h3>
             <p className="text-sm text-muted-foreground">
-              No documents match &quot;{searchQuery}&quot;
+              {m.noMatch(searchQuery)}
             </p>
           </div>
         ) : (
@@ -136,15 +140,11 @@ export default function KnowledgeBasePage() {
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="font-medium line-clamp-2 flex-1 min-w-0">{source.title}</h3>
-                      <Badge variant="outline" className="font-normal flex-shrink-0 text-xs">{source.source_type || source.type}</Badge>
+                      <Badge variant="outline" className="font-normal flex-shrink-0 text-xs">{label(m.sourceType, source.source_type || source.type)}</Badge>
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>{source.chunks_count || source.document_count || 0} chunks</span>
-                      <span>
-                        {formatDistanceToNow(new Date(source.created_at), {
-                          addSuffix: true,
-                        }).replace('about ', '')}
-                      </span>
+                      <span>{m.chunks(source.chunks_count || source.document_count || 0)}</span>
+                      <span>{fmt.ago(source.created_at)}</span>
                     </div>
                   </div>
                 </Card>

@@ -9,8 +9,9 @@ record with the same things as they are now.
 
 No third-party imports: tested where only pytest is installed.
 """
+from app.core.i18n import tr
 import hashlib
-from typing import Any, Dict, List, Optional
+from typing import Tuple, Any, Dict, List, Optional
 
 
 def prompt_version(system_prompt: str) -> str:
@@ -24,6 +25,7 @@ def inputs(
     rulebooks: List[Dict[str, Any]],
     regulations: List[Dict[str, Any]],
     prompt: str,
+    language: str = "en",
 ) -> Dict[str, Any]:
     """
     The record stored on a run.
@@ -44,53 +46,67 @@ def inputs(
             key=lambda r: r["title"],
         ),
         "prompt_version": prompt_version(prompt),
+        # What the findings are written in. Runs from before this was recorded were in English.
+        "language": language,
     }
 
 
-def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any],
-             when: str = "after this run") -> List[str]:
+def changes(recorded: Optional[Dict[str, Any]], current: Dict[str, Any],
+             when: Optional[str] = None) -> List[Tuple[str, str]]:
     """
-    Why a run no longer describes the submission as it stands. Empty when it
-    still does, and for runs made before inputs were recorded (nothing to compare).
+    What differs between what a run was given and `current`, as (kind, sentence):
+    kind is "file", "declared", "rulebook", "regulation", "prompt" or "language".
+    Empty when nothing does, and for runs made before inputs were recorded.
     """
     if not recorded:
         return []
-    reasons: List[str] = []
+    when = tr(when or "after this run")
+    reasons: List[Tuple[str, str]] = []
 
     before = {f["sha256"]: f["name"] for f in recorded.get("files", [])}
     now = {f["sha256"]: f["name"] for f in current.get("files", [])}
     before_names, now_names = set(before.values()), set(now.values())
     for sha, name in sorted(now.items(), key=lambda item: item[1]):
         if sha not in before:
-            reasons.append(f"{name} was replaced {when}" if name in before_names
-                           else f"{name} was added {when}")
+            reasons.append(("file", tr("{name} was replaced {when}", name=name, when=when) if name in before_names
+                           else tr("{name} was added {when}", name=name, when=when)))
     for sha, name in sorted(before.items(), key=lambda item: item[1]):
         if sha not in now and name not in now_names:
-            reasons.append(f"{name} was removed {when}")
+            reasons.append(("file", tr("{name} was removed {when}", name=name, when=when)))
 
     if (recorded.get("declared") or {}) != (current.get("declared") or {}):
         changed = sorted(k for k in set(recorded.get("declared") or {}) | set(current.get("declared") or {})
                          if (recorded.get("declared") or {}).get(k) != (current.get("declared") or {}).get(k))
-        reasons.append(f"The building details changed {when}: " + ", ".join(changed))
+        reasons.append(("declared", tr("The building details changed {when}: {fields}", when=when, fields=", ".join(changed))))
 
     then = {b["id"]: b["version"] for b in recorded.get("rulebooks", [])}
     for book in current.get("rulebooks", []):
         if book["id"] not in then:
-            reasons.append(f"Rule book {book['id']} was added {when}")
+            reasons.append(("rulebook", tr("Rule book {book} was added {when}", book=book['id'], when=when)))
         elif then[book["id"]] != book["version"]:
-            reasons.append(f"Rule book {book['id']} changed from version {then[book['id']]} to {book['version']}")
+            reasons.append(("rulebook", tr("Rule book {book} changed from version {old} to {new}",
+                              book=book['id'], old=then[book['id']], new=book['version'])))
 
     had = {r["id"]: r for r in recorded.get("regulations", [])}
     have = {r["id"]: r for r in current.get("regulations", [])}
     for rid, regulation in sorted(have.items(), key=lambda item: item[1]["title"]):
         if rid not in had:
-            reasons.append(f"The regulation \"{regulation['title']}\" was added {when}")
+            reasons.append(("regulation", tr('The regulation "{title}" was added {when}', title=regulation['title'], when=when)))
         elif had[rid].get("excerpts") != regulation.get("excerpts"):
-            reasons.append(f"The regulation \"{regulation['title']}\" was read again {when}")
+            reasons.append(("regulation", tr('The regulation "{title}" was read again {when}', title=regulation['title'], when=when)))
     for rid, regulation in sorted(had.items(), key=lambda item: item[1]["title"]):
         if rid not in have:
-            reasons.append(f"The regulation \"{regulation['title']}\" was removed {when}")
+            reasons.append(("regulation", tr('The regulation "{title}" was removed {when}', title=regulation['title'], when=when)))
 
     if recorded.get("prompt_version") and recorded["prompt_version"] != current.get("prompt_version"):
-        reasons.append(f"The model's instructions changed {when}")
+        reasons.append(("prompt", tr("The model's instructions changed {when}", when=when)))
+    if (recorded.get("language") or "en") != (current.get("language") or "en"):
+        reasons.append(("language", tr("The language of the findings changed {when}", when=when)))
     return reasons
+
+
+
+def outdated(recorded: Optional[Dict[str, Any]], current: Dict[str, Any],
+             when: Optional[str] = None) -> List[str]:
+    """Why a run no longer describes the submission as it stands, in words. Empty when it still does."""
+    return [sentence for _, sentence in changes(recorded, current, when)]

@@ -117,6 +117,8 @@ class User(Base, TimestampMixin):
     is_superuser = Column(Boolean, default=False, nullable=False)
     email_verified = Column(Boolean, default=False, nullable=False)
     last_login_at = Column(DateTime(timezone=True), nullable=True)
+    # The language of the interface they chose; emails to them use it. None: their organization's.
+    language = Column(String(5), nullable=True)
 
     # Email verification
     email_verify_token = Column(String(255), unique=True, nullable=True, index=True)
@@ -143,6 +145,8 @@ class Organization(Base, TimestampMixin, SoftDeleteMixin):
     name = Column(String(255), nullable=False)
     slug = Column(String(100), unique=True, nullable=False, index=True)
     description = Column(Text, nullable=True)
+    # The language findings, reports and invitations are written in ("en" or "ro")
+    language = Column(String(5), nullable=False, default="en", server_default="en")
     
     # Relationships
     members = relationship("OrgMember", back_populates="organization", cascade="all, delete-orphan")

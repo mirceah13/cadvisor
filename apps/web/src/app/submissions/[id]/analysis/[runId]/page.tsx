@@ -10,10 +10,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
-import { formatDistanceToNow } from 'date-fns'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
 import type { RunInputs } from '@/lib/activity'
+import { checkLabel } from '@/components/analysis-coverage'
+import { useFormat, useLang, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 interface AnalysisRun {
   id: string
@@ -44,6 +47,10 @@ interface Finding {
 export default function AnalysisDetailPage() {
   const params = useParams()
   const router = useLoadingRouter()
+  const m = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
+  const { lang } = useLang()
 
   const [analysisRun, setAnalysisRun] = useState<AnalysisRun | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
@@ -61,7 +68,7 @@ export default function AnalysisDetailPage() {
       setAnalysisRun(data)
     } catch (err: any) {
       console.error('Failed to fetch analysis run:', err)
-      setError(err.response?.data?.detail || 'Failed to load analysis')
+      setError(err.response?.data?.detail || m.loadFailed)
     } finally {
       setLoading(false)
     }
@@ -123,13 +130,13 @@ export default function AnalysisDetailPage() {
         <div className="assemble flex-1 px-4 pb-14 pt-7 sm:px-8 container max-w-7xl">
           <Card className="border-destructive/30">
             <CardHeader>
-              <CardTitle className="text-destructive">Error</CardTitle>
+              <CardTitle className="text-destructive">{m.error}</CardTitle>
             </CardHeader>
             <CardContent>
-              <p>{error || 'Analysis run not found'}</p>
+              <p>{error || m.notFound}</p>
               <Button onClick={() => router.back()} className="mt-4">
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Go Back
+                {m.goBack}
               </Button>
             </CardContent>
           </Card>
@@ -156,18 +163,18 @@ export default function AnalysisDetailPage() {
               className="mb-2"
             >
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Submission
+              {m.backToSubmission}
             </Button>
-            <h1 className="text-3xl font-bold">Analysis Report</h1>
+            <h1 className="text-3xl font-bold">{m.title}</h1>
             <p className="text-muted-foreground">
-              Run {formatDistanceToNow(new Date(analysisRun.created_at))} ago
+              {m.runAgo(fmt.ago(analysisRun.created_at))}
             </p>
           </div>
           <Badge
             variant={analysisRun.status === 'completed' ? 'default' : 'destructive'}
             className="text-lg px-4 py-2"
           >
-            {analysisRun.status}
+            {label(c.status, analysisRun.status)}
           </Badge>
         </div>
 
@@ -185,13 +192,13 @@ export default function AnalysisDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Total Findings
+                {m.totalFindings}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold">{findings.length}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Issues detected
+                {m.issuesDetected}
               </p>
             </CardContent>
           </Card>
@@ -199,13 +206,13 @@ export default function AnalysisDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Critical
+                {m.critical}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-destructive">{criticalCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Requires immediate attention
+                {m.criticalHint}
               </p>
             </CardContent>
           </Card>
@@ -213,13 +220,13 @@ export default function AnalysisDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Warnings
+                {m.warnings}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-warning">{warningCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                Needs review
+                {m.warningsHint}
               </p>
             </CardContent>
           </Card>
@@ -227,13 +234,13 @@ export default function AnalysisDetailPage() {
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-sm font-medium text-muted-foreground">
-                Informational
+                {m.informational}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-info">{infoCount}</div>
               <p className="text-xs text-muted-foreground mt-1">
-                For reference
+                {m.informationalHint}
               </p>
             </CardContent>
           </Card>
@@ -242,35 +249,35 @@ export default function AnalysisDetailPage() {
         {/* Compliance Summary */}
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Compliance Summary</CardTitle>
+            <CardTitle>{m.summaryTitle}</CardTitle>
             <CardDescription>
-              Overview of checks performed and results
+              {m.summaryDescription}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-medium">Checks Completed</span>
-                  <span className="text-sm text-muted-foreground">{passedChecks} checks</span>
+                  <span className="text-sm font-medium">{m.checksCompleted}</span>
+                  <span className="text-sm text-muted-foreground">{m.checksCount(passedChecks)}</span>
                 </div>
                 {analysisRun.checks_completed.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {analysisRun.checks_completed.map((check) => (
                       <Badge key={check} variant="outline">
-                        {check.replace(/_/g, ' ')}
+                        {checkLabel(check, lang)}
                       </Badge>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">No checks completed</p>
+                  <p className="text-sm text-muted-foreground">{m.noChecks}</p>
                 )}
               </div>
 
               {analysisRun.error_message && (
                 <div className="p-4 bg-destructive/5 rounded-lg border border-destructive/30">
                   <h4 className="text-sm font-semibold text-destructive mb-1">
-                    Error
+                    {m.error}
                   </h4>
                   <p className="text-sm text-muted-foreground">
                     {analysisRun.error_message}
@@ -289,10 +296,10 @@ export default function AnalysisDetailPage() {
                 <CardHeader>
                   <CardTitle className="text-destructive flex items-center gap-2">
                     <XCircle className="h-5 w-5" />
-                    Critical Issues ({criticalCount})
+                    {m.criticalIssues(criticalCount)}
                   </CardTitle>
                   <CardDescription>
-                    These issues require immediate attention
+                    {m.criticalIssuesDescription}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -302,9 +309,9 @@ export default function AnalysisDetailPage() {
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
-                            <Badge variant="outline">{finding.category}</Badge>
+                            <Badge variant="outline">{checkLabel(finding.category, lang)}</Badge>
                           </div>
-                          <Badge variant="outline">{finding.status}</Badge>
+                          <Badge variant="outline">{label(c.findingStatus, finding.status)}</Badge>
                         </div>
                         <h4 className="font-semibold mb-2">{finding.title}</h4>
                         <p className="text-sm text-muted-foreground mb-3">
@@ -312,7 +319,7 @@ export default function AnalysisDetailPage() {
                         </p>
                         {finding.recommendation && (
                           <div className="p-3 bg-background rounded-md">
-                            <p className="text-sm font-medium mb-1">Recommendation:</p>
+                            <p className="text-sm font-medium mb-1">{m.recommendation}</p>
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
@@ -328,10 +335,10 @@ export default function AnalysisDetailPage() {
                 <CardHeader>
                   <CardTitle className="text-warning flex items-center gap-2">
                     <AlertTriangle className="h-5 w-5" />
-                    Warnings ({warningCount})
+                    {m.warningsCount(warningCount)}
                   </CardTitle>
                   <CardDescription>
-                    These issues should be reviewed
+                    {m.warningsDescription}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -341,9 +348,9 @@ export default function AnalysisDetailPage() {
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
-                            <Badge variant="outline">{finding.category}</Badge>
+                            <Badge variant="outline">{checkLabel(finding.category, lang)}</Badge>
                           </div>
-                          <Badge variant="outline">{finding.status}</Badge>
+                          <Badge variant="outline">{label(c.findingStatus, finding.status)}</Badge>
                         </div>
                         <h4 className="font-semibold mb-2">{finding.title}</h4>
                         <p className="text-sm text-muted-foreground mb-3">
@@ -351,7 +358,7 @@ export default function AnalysisDetailPage() {
                         </p>
                         {finding.recommendation && (
                           <div className="p-3 bg-muted rounded-md">
-                            <p className="text-sm font-medium mb-1">Recommendation:</p>
+                            <p className="text-sm font-medium mb-1">{m.recommendation}</p>
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
@@ -367,10 +374,10 @@ export default function AnalysisDetailPage() {
                 <CardHeader>
                   <CardTitle className="text-info flex items-center gap-2">
                     <Info className="h-5 w-5" />
-                    Informational ({infoCount})
+                    {m.informationalCount(infoCount)}
                   </CardTitle>
                   <CardDescription>
-                    Additional information and observations
+                    {m.informationalDescription}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -380,9 +387,9 @@ export default function AnalysisDetailPage() {
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
-                            <Badge variant="outline">{finding.category}</Badge>
+                            <Badge variant="outline">{checkLabel(finding.category, lang)}</Badge>
                           </div>
-                          <Badge variant="outline">{finding.status}</Badge>
+                          <Badge variant="outline">{label(c.findingStatus, finding.status)}</Badge>
                         </div>
                         <h4 className="font-semibold mb-2">{finding.title}</h4>
                         <p className="text-sm text-muted-foreground">
@@ -400,11 +407,11 @@ export default function AnalysisDetailPage() {
             <CardContent className="pt-6">
               <div className="text-center py-12">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-success mb-4" />
-                <h3 className="text-lg font-semibold mb-2">No Issues Found</h3>
+                <h3 className="text-lg font-semibold mb-2">{m.noIssuesTitle}</h3>
                 <p className="text-muted-foreground">
                   {analysisRun.status === 'completed' 
-                    ? 'The analysis completed successfully with no compliance issues detected.'
-                    : 'Analysis is still in progress or encountered an error.'}
+                    ? m.noIssuesCompleted
+                    : m.noIssuesOther}
                 </p>
               </div>
             </CardContent>

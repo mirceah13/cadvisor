@@ -21,6 +21,9 @@ from reportlab.platypus import (
 from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT, TA_JUSTIFY
 from jinja2 import Template
 
+from app.core import i18n
+from app.core.i18n import tr
+
 from app.models import (
     Organization, Project, Submission, AnalysisRun, Finding,
     FindingFeedback, User, File
@@ -51,6 +54,24 @@ def _register_fonts():
 FONT, FONT_BOLD = _register_fonts()
 
 SEVERITY_ORDER = ['critical', 'high', 'medium', 'warning', 'low', 'info']
+
+
+_MONTHS_RO = ("ianuarie", "februarie", "martie", "aprilie", "mai", "iunie", "iulie", "august",
+              "septembrie", "octombrie", "noiembrie", "decembrie")
+
+
+def _date(moment: datetime, with_time: bool = False) -> str:
+    """December 24, 2026 / 24 decembrie 2026, optionally with the time in UTC."""
+    if i18n.current() == "ro":
+        day = f"{moment.day} {_MONTHS_RO[moment.month - 1]} {moment.year}"
+        return f"{day}, {moment:%H:%M} UTC" if with_time else day
+    return moment.strftime("%B %d, %Y at %H:%M UTC" if with_time else "%B %d, %Y")
+
+
+def _label(value: str) -> str:
+    """A severity, status or check name from the database, for the reader: 'fire_safety' → 'Fire safety'."""
+    words = str(value or "").replace("_", " ").strip()
+    return tr(words[:1].upper() + words[1:].lower()) if words else ""
 
 
 def _value(enum_or_str) -> str:
@@ -168,10 +189,13 @@ class ReportService:
         Returns:
             PDF bytes
         """
-        options = options or {}
-        
-        # Validate access and get data
+        # The report is in the language its findings were written in
         analysis_run = self._get_analysis_run(analysis_run_id, org_id)
+        with i18n.use(i18n.of_run(analysis_run.config)):
+            return self._build(analysis_run, options or {})
+
+    def _build(self, analysis_run: AnalysisRun, options: Dict[str, Any]) -> bytes:
+        analysis_run_id = analysis_run.id
         submission = analysis_run.submission
         project = submission.project
         organization = project.organization
@@ -187,7 +211,9 @@ class ReportService:
         buffer = io.BytesIO()
         
         # Setup document
-        page_size = A4 if options.get('page_size') == 'a4' else letter
+        # A4 unless letter is asked for; an English report keeps letter as its default
+        wanted = options.get('page_size') or ('a4' if i18n.current() == 'ro' else 'letter')
+        page_size = A4 if wanted == 'a4' else letter
         template = ReportTemplate(page_size=page_size)
         
         doc = SimpleDocTemplate(
@@ -197,7 +223,7 @@ class ReportService:
             leftMargin=72,
             topMargin=72,
             bottomMargin=72,
-            title=f"Compliance Report - {submission.name}"
+            title=tr("Compliance Report - {name}", name=submission.name)
         )
         
         # Build report content
@@ -304,7 +330,7 @@ class ReportService:
         
         # Title
         title = Paragraph(
-            "Building Compliance Report",
+            tr("Building Compliance Report"),
             template.styles['CustomTitle']
         )
         story.append(title)
@@ -312,11 +338,11 @@ class ReportService:
         
         # Submission info
         info_data = [
-            ["Organization:", Paragraph(_text(organization.name), template.styles['Normal'])],
-            ["Project:", Paragraph(_text(project.name), template.styles['Normal'])],
-            ["Submission:", Paragraph(_text(submission.name), template.styles['Normal'])],
-            ["Analysis Date:", analysis_run.created_at.strftime("%B %d, %Y")],
-            ["Report Generated:", datetime.now(timezone.utc).strftime("%B %d, %Y at %H:%M UTC")]
+            [tr("Organization:"), Paragraph(_text(organization.name), template.styles['Normal'])],
+            [tr("Project:"), Paragraph(_text(project.name), template.styles['Normal'])],
+            [tr("Submission:"), Paragraph(_text(submission.name), template.styles['Normal'])],
+            [tr("Analysis Date:"), _date(analysis_run.created_at)],
+            [tr("Report Generated:"), _date(datetime.now(timezone.utc), with_time=True)]
         ]
         
         info_table = Table(info_data, colWidths=[2*inch, 4*inch])
@@ -346,7 +372,7 @@ class ReportService:
         """Build executive summary section"""
         story = []
         
-        story.append(Paragraph("Executive Summary", template.styles['SectionHeader']))
+        story.append(Paragraph(tr("Executive Summary"), template.styles['SectionHeader']))
         story.append(Spacer(1, 0.2*inch))
         
         # Count findings by severity
@@ -361,21 +387,22 @@ class ReportService:
         total_findings = len(findings)
         critical_high = severity_counts['critical'] + severity_counts['high']
         
-        summary_text = f"""
-        This compliance analysis identified <b>{total_findings}</b> findings across various 
-        compliance categories. Of these, <b>{critical_high}</b> findings are classified as 
-        critical or high severity and require immediate attention.
-        """
+        summary_text = tr(
+            "This compliance analysis identified <b>{total}</b> findings across various compliance categories. "
+            "Of these, <b>{urgent}</b> findings are classified as critical or high severity and require "
+            "immediate attention.",
+            total=total_findings, urgent=critical_high,
+        )
         
         story.append(Paragraph(summary_text.strip(), template.styles['FindingText']))
         story.append(Spacer(1, 0.2*inch))
         
         # Severity breakdown table
-        severity_data = [['Severity', 'Count', 'Percentage']]
+        severity_data = [[tr('Severity'), tr('Count'), tr('Percentage')]]
         for severity in SEVERITY_ORDER:
             count = severity_counts[severity]
             percentage = f"{count / total_findings * 100:.1f}%" if total_findings > 0 else "0%"
-            severity_data.append([severity.title(), str(count), percentage])
+            severity_data.append([_label(severity), str(count), percentage])
 
         severity_table = Table(severity_data, colWidths=[2*inch, 1.5*inch, 1.5*inch])
         severity_table.setStyle(TableStyle([
@@ -402,7 +429,7 @@ class ReportService:
         """Build statistics section"""
         story = []
         
-        story.append(Paragraph("Compliance Statistics", template.styles['SectionHeader']))
+        story.append(Paragraph(tr("Compliance Statistics"), template.styles['SectionHeader']))
         story.append(Spacer(1, 0.2*inch))
         
         # Count by check type
@@ -412,9 +439,9 @@ class ReportService:
             check_type_counts[check_type] = check_type_counts.get(check_type, 0) + 1
         
         # Create table
-        check_data = [['Check Type', 'Findings']]
+        check_data = [[tr('Check Type'), tr('Findings')]]
         for check_type, count in sorted(check_type_counts.items(), key=lambda x: x[1], reverse=True):
-            check_data.append([check_type.replace('_', ' ').title(), str(count)])
+            check_data.append([_label(check_type), str(count)])
         
         check_table = Table(check_data, colWidths=[4*inch, 2*inch])
         check_table.setStyle(TableStyle([
@@ -441,7 +468,7 @@ class ReportService:
         """Build submission metadata section"""
         story = []
         
-        story.append(Paragraph("Submission Details", template.styles['SectionHeader']))
+        story.append(Paragraph(tr("Submission Details"), template.styles['SectionHeader']))
         story.append(Spacer(1, 0.2*inch))
         
         # Get files
@@ -452,15 +479,15 @@ class ReportService:
         
         # File list
         if files:
-            story.append(Paragraph("Analyzed Files", template.styles['SubsectionHeader']))
+            story.append(Paragraph(tr("Analyzed Files"), template.styles['SubsectionHeader']))
             
-            file_data = [['File Name', 'Type', 'Size']]
+            file_data = [[tr('File Name'), tr('Type'), tr('Size')]]
             for file in files:
                 size_mb = (file.size_bytes or 0) / (1024 * 1024)
                 extension = os.path.splitext(file.filename or '')[1].lstrip('.')
                 file_data.append([
                     Paragraph(_text(file.filename), template.styles['Normal']),
-                    (extension or 'file').upper(),
+                    (extension or tr('file')).upper(),
                     f"{size_mb:.2f} MB"
                 ])
             
@@ -489,7 +516,7 @@ class ReportService:
         """Build detailed findings section"""
         story = []
         
-        story.append(Paragraph("Detailed Findings", template.styles['SectionHeader']))
+        story.append(Paragraph(tr("Detailed Findings"), template.styles['SectionHeader']))
         story.append(Spacer(1, 0.2*inch))
         
         # Group by severity
@@ -509,7 +536,7 @@ class ReportService:
             
             # Severity subsection
             story.append(Paragraph(
-                f"{severity.upper()} Severity Findings ({len(severity_findings)})",
+                tr("{severity} severity findings ({count})", severity=_label(severity), count=len(severity_findings)),
                 template.styles['SubsectionHeader']
             ))
             story.append(Spacer(1, 0.1*inch))
@@ -519,16 +546,16 @@ class ReportService:
                 finding_elements = []
                 
                 # Title
-                title_text = f"<b>Finding {i}: {_text(_title(finding))}</b>"
+                title_text = "<b>" + tr("Finding {number}: {title}", number=i, title=_text(_title(finding))) + "</b>"
                 finding_elements.append(Paragraph(title_text, template.styles['FindingText']))
                 finding_elements.append(Spacer(1, 0.05*inch))
                 
                 # Details
                 details = [
-                    f"<b>Category:</b> {_text((finding.category or 'general').replace('_', ' ').title())}",
-                    f"<b>Status:</b> {_value(finding.status).replace('_', ' ').title()}",
-                    f"<b>Confidence:</b> {round((finding.confidence or 0) * 100)}%",
-                    f"<b>Location:</b> {_text(_evidence(finding, 'location', 'General'))}"
+                    f"<b>{tr('Category:')}</b> {_text(_label(finding.category or 'general'))}",
+                    f"<b>{tr('Status:')}</b> {_label(_value(finding.status))}",
+                    f"<b>{tr('Confidence:')}</b> {round((finding.confidence or 0) * 100)}%",
+                    f"<b>{tr('Location:')}</b> {_text(_evidence(finding, 'location', tr('General')))}"
                 ]
                 
                 for detail in details:
@@ -537,7 +564,7 @@ class ReportService:
                 finding_elements.append(Spacer(1, 0.05*inch))
                 
                 # Description
-                desc_text = f"<b>Description:</b><br/>{_text(_evidence(finding, 'description', finding.statement))}"
+                desc_text = f"<b>{tr('Description:')}</b><br/>{_text(_evidence(finding, 'description', finding.statement))}"
                 finding_elements.append(Paragraph(desc_text, template.styles['FindingText']))
                 
                 # What it rests on: the drawing facts and the regulation words
@@ -549,13 +576,13 @@ class ReportService:
                     )
                     finding_elements.append(Spacer(1, 0.05*inch))
                     finding_elements.append(Paragraph(
-                        f"<b>On the drawing:</b><br/>{fact_lines}", template.styles['FindingText']
+                        f"<b>{tr('On the drawing:')}</b><br/>{fact_lines}", template.styles['FindingText']
                     ))
                 citation = evidence_json.get('citation') or {}
                 if isinstance(citation, dict) and citation.get('quote'):
                     finding_elements.append(Spacer(1, 0.05*inch))
                     finding_elements.append(Paragraph(
-                        f"<b>Regulation:</b><br/><i>&ldquo;{_text(str(citation['quote']))}&rdquo;</i>"
+                        f"<b>{tr('Regulation:')}</b><br/><i>{tr('&ldquo;{quote}&rdquo;', quote=_text(str(citation['quote'])))}</i>"
                         f"<br/>{_text(str(citation.get('source', '')))}",
                         template.styles['FindingText']
                     ))
@@ -564,7 +591,7 @@ class ReportService:
                 recommendation = _evidence(finding, 'recommendation')
                 if recommendation:
                     finding_elements.append(Spacer(1, 0.05*inch))
-                    rec_text = f"<b>Recommendation:</b><br/>{_text(recommendation)}"
+                    rec_text = f"<b>{tr('Recommendation:')}</b><br/>{_text(recommendation)}"
                     finding_elements.append(Paragraph(rec_text, template.styles['FindingText']))
                 
                 # Keep finding together on same page
@@ -581,7 +608,7 @@ class ReportService:
         """Build recommendations summary section"""
         story = []
         
-        story.append(Paragraph("Recommendations Summary", template.styles['SectionHeader']))
+        story.append(Paragraph(tr("Recommendations Summary"), template.styles['SectionHeader']))
         story.append(Spacer(1, 0.2*inch))
         
         # Get critical and high findings with recommendations
@@ -591,20 +618,18 @@ class ReportService:
         ]
         
         if priority_findings:
-            text = """
-            The following high-priority recommendations should be addressed immediately 
-            to ensure compliance and building safety:
-            """
+            text = tr("The following high-priority recommendations should be addressed immediately "
+                      "to ensure compliance and building safety:")
             story.append(Paragraph(text.strip(), template.styles['FindingText']))
             story.append(Spacer(1, 0.2*inch))
             
             for i, finding in enumerate(priority_findings, 1):
-                rec_text = f"<b>{i}. [{_value(finding.severity).upper()}]</b> {_text(_evidence(finding, 'recommendation'))}"
+                rec_text = f"<b>{i}. [{_label(_value(finding.severity)).upper()}]</b> {_text(_evidence(finding, 'recommendation'))}"
                 story.append(Paragraph(rec_text, template.styles['FindingText']))
                 story.append(Spacer(1, 0.1*inch))
         else:
             story.append(Paragraph(
-                "No high-priority recommendations at this time.",
+                tr("No high-priority recommendations at this time."),
                 template.styles['FindingText']
             ))
         
@@ -615,7 +640,8 @@ class ReportService:
         canvas.saveState()
         
         # Footer text
-        footer_text = f"{organization.name} | Decision support only, not a certified review | Generated on {datetime.now(timezone.utc).strftime('%B %d, %Y')}"
+        footer_text = tr("{organization} | Decision support only, not a certified review | Generated on {date}",
+                         organization=organization.name, date=_date(datetime.now(timezone.utc)))
         canvas.setFont(FONT, 8)
         canvas.setFillColor(colors.grey)
         
@@ -627,7 +653,7 @@ class ReportService:
         )
         
         # Page number
-        page_num = f"Page {doc.page}"
+        page_num = tr("Page {number}", number=doc.page)
         canvas.drawRightString(
             doc.pagesize[0] - 72,
             0.5 * inch,

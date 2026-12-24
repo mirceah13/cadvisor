@@ -1,0 +1,299 @@
+"""
+The language of what the server writes for people: findings, the reasons a
+check was not assessed, the report, emails.
+
+English is written in the code, where it is used:
+
+    from app.core.i18n import tr
+    reason = tr("{name} was added {when}", name=file, when=when)
+
+and `RO` below holds the Romanian for each such sentence. A sentence without a
+Romanian entry comes out in English; tests/test_i18n.py fails when one is
+missing or when its placeholders differ.
+
+The language is set once around a piece of work (`with use("ro"): ...`) and
+read wherever text is written, so it does not have to be passed through every
+function. Outside any `use`, it is English.
+"""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Any, Iterator, Optional
+
+LANGUAGES = ("en", "ro")
+DEFAULT = "en"
+NAMES = {"en": "English", "ro": "Romanian"}
+
+_current: ContextVar[str] = ContextVar("language", default=DEFAULT)
+
+
+def normalise(value: Optional[str]) -> str:
+    """'ro-RO', 'RO' → 'ro'; anything we do not have → English."""
+    code = str(value or "").strip().lower()[:2]
+    return code if code in LANGUAGES else DEFAULT
+
+
+def current() -> str:
+    return _current.get()
+
+
+@contextmanager
+def use(language: Optional[str]) -> Iterator[str]:
+    token = _current.set(normalise(language))
+    try:
+        yield _current.get()
+    finally:
+        _current.reset(token)
+
+
+def enter(language: Optional[str]):
+    """Set the language without a `with` block; hand the result to `leave`."""
+    return _current.set(normalise(language))
+
+
+def leave(token) -> None:
+    _current.reset(token)
+
+
+def tr(text: str, /, **values: Any) -> str:
+    """`text` in the current language, with `{placeholders}` filled in."""
+    return tr_in(_current.get(), text, **values)
+
+
+def tr_in(language: Optional[str], text: str, /, **values: Any) -> str:
+    template = RO.get(text, text) if normalise(language) == "ro" else text
+    return template.format(**values) if values else template
+
+
+def of_run(config: Optional[dict]) -> str:
+    """The language an analysis run was written in (runs before this was recorded: English)."""
+    return normalise(((config or {}).get("inputs") or {}).get("language"))
+
+
+# English sentence → Romanian. Grouped by where the sentence is written.
+RO = {
+    # --- facts read from a drawing (app.grounding.evidence) ---
+    # Sizes keep the decimal point and the unit they have on the plan: the
+    # numbers are compared in code with the limits quoted from the regulation.
+    "Room '{name}'": "Încăperea „{name}”",
+    "clear height {height} m": "înălțime liberă {height} m",
+    "area {area} m²": "suprafață {area} m²",
+    "floor finish: {finish}": "finisaj pardoseală: {finish}",
+    "{count} {elements} modelled": "{count} {elements} modelate",
+    "beams": "grinzi",
+    "slabs": "planșee",
+    "columns": "stâlpi",
+    "walls": "pereți",
+    ", {count} on this drawing": ", {count} pe această planșă",
+    "Door{tag}: width {width:.2f} m as tagged on the plan{height}{times}":
+        "Ușa{tag}: lățime {width:.2f} m, conform etichetei de pe plan{height}{times}",
+    ", height {height:.2f}": ", înălțime {height:.2f}",
+    "Stair flight width {width:.2f} m, measured from the treads drawn on the plan":
+        "Lățimea rampei scării {width:.2f} m, măsurată pe treptele desenate pe plan",
+    "Stair tread depth {depth:.0f} cm, measured from the treads drawn on the plan":
+        "Lățimea treptei {depth:.0f} cm, măsurată pe treptele desenate pe plan",
+    "Window{tag}: tagged {a:.2f} x {b:.2f}{sill}{times}": "Fereastra{tag}: etichetată {a:.2f} x {b:.2f}{sill}{times}",
+    ", sill height {sill:.2f} m": ", înălțime parapet {sill:.2f} m",
+    "door tags": "etichete uși",
+    "stair geometry": "geometria scării",
+    "window tags": "etichete ferestre",
+    "building data table": "tabelul cu datele clădirii",
+    "Declared by the submitter": "Declarat de proiectant",
+    "Declared: {text}": "Declarat: {text}",
+    "building use: {use}": "destinația clădirii: {use}",
+    "building height {height:g} m": "înălțimea clădirii {height:g} m",
+    "the building has sprinklers": "clădirea are instalație de sprinklere",
+    "the building has no sprinklers": "clădirea nu are instalație de sprinklere",
+    "{count} people use this floor": "{count} persoane folosesc acest nivel",
+    "{count} people use the building": "{count} persoane folosesc clădirea",
+    "{count} exits from this floor": "{count} ieșiri de pe acest nivel",
+    "{count} stairs serve as escape stairs": "{count} scări de evacuare",
+    "doors on the escape route: {tags}": "uși pe calea de evacuare: {tags}",
+    " · layer {layer}": " · strat {layer}",
+
+    # --- where a rule finding is (app.services.fire_safety_analyzer) ---
+    "Floor plans": "Planuri de nivel",
+    "All drawings": "Toate planșele",
+    "Drawing annotations": "Adnotările planșei",
+    " and fire-rated elements": " și elemente rezistente la foc",
+
+    # --- why a model finding was dropped (app.grounding.findings) ---
+    "Untitled": "Fără titlu",
+    "Not a finding object": "Nu este o constatare",
+    "No title or description": "Fără titlu sau descriere",
+    "Unknown severity '{severity}'": "Gravitate necunoscută „{severity}”",
+    "Cites no regulation excerpt it was given": "Nu citează niciun fragment de normativ dintre cele primite",
+    "Regulation quote missing or too short to verify": "Citatul din normativ lipsește sau este prea scurt pentru a fi verificat",
+    "The quoted words are not in the regulation it cites ({title})":
+        "Cuvintele citate nu se regăsesc în normativul indicat ({title})",
+    "Points at no fact read from the drawings": "Nu indică niciun fapt citit din planșe",
+    "The drawing value ({measured:g} m) meets the quoted {kind} ({limit:g} m), so there is nothing to report":
+        "Valoarea din planșă ({measured:g} m) respectă {kind} citat ({limit:g} m), deci nu este nimic de semnalat",
+    "minimum": "minimul",
+    "maximum": "maximul",
+    "Duplicate of another finding": "Dublură a altei constatări",
+
+    # --- why a check was not assessed (app.services.analysis) ---
+    "No drawing has been uploaded. Add the plans (DWG, DXF, IFC or PDF) and run the analysis again.":
+        "Nu a fost încărcată nicio planșă. Adaugă planurile (DWG, DXF, IFC sau PDF) și rulează din nou analiza.",
+    "Nothing relevant to this check could be read from the uploaded drawings.":
+        "Din planșele încărcate nu a putut fi citit nimic relevant pentru această verificare.",
+    "The knowledge base has no regulations for this topic{category}. "
+    "Add the relevant regulation to the knowledge base and run the analysis again.":
+        "Baza de normative nu conține niciun normativ pentru acest subiect{category}. "
+        "Adaugă normativul potrivit în baza de normative și rulează din nou analiza.",
+    " (category: {category})": " (categoria: {category})",
+    "The analysis did not complete.": "Analiza nu s-a încheiat.",
+
+    # --- the model service (app.services.llm) ---
+    "No credentials for the hosted model. Set OPENAI_API_KEY for the API and worker.":
+        "Lipsesc datele de acces pentru modelul găzduit. Setează OPENAI_API_KEY pentru API și worker.",
+    "No credentials for the hosted model. Set ANTHROPIC_API_KEY for the API and worker.":
+        "Lipsesc datele de acces pentru modelul găzduit. Setează ANTHROPIC_API_KEY pentru API și worker.",
+    "The hosted model rejected the credentials. Set OPENAI_API_KEY for the API and worker.":
+        "Modelul găzduit a respins datele de acces. Setează OPENAI_API_KEY pentru API și worker.",
+    "The hosted model rejected the credentials. Set ANTHROPIC_API_KEY for the API and worker.":
+        "Modelul găzduit a respins datele de acces. Setează ANTHROPIC_API_KEY pentru API și worker.",
+    "The hosted model is not installed on this server (pip install openai)":
+        "Modelul găzduit nu este instalat pe acest server (pip install openai)",
+    "The hosted model is not installed on this server (pip install anthropic)":
+        "Modelul găzduit nu este instalat pe acest server (pip install anthropic)",
+    "This OpenAI account is not allowed to use the configured model":
+        "Acest cont OpenAI nu are voie să folosească modelul configurat",
+    "This Anthropic account is not allowed to use the configured model":
+        "Acest cont Anthropic nu are voie să folosească modelul configurat",
+    "The OpenAI account has no credit left. Add credit under Billing on the OpenAI platform.":
+        "Contul OpenAI nu mai are credit. Adaugă credit din secțiunea Billing a platformei OpenAI.",
+    "The hosted model is rate limited right now. Run the analysis again in a minute.":
+        "Modelul găzduit a atins limita de cereri. Rulează din nou analiza peste un minut.",
+    "The hosted model did not answer within {seconds} seconds": "Modelul găzduit nu a răspuns în {seconds} secunde",
+    "The model did not answer within {seconds} seconds": "Modelul nu a răspuns în {seconds} secunde",
+    "The hosted model could not be reached from this server": "Modelul găzduit nu a putut fi contactat de pe acest server",
+    "The hosted model returned an error ({code})": "Modelul găzduit a răspuns cu o eroare ({code})",
+    "The hosted model call failed": "Apelul către modelul găzduit a eșuat",
+    "The hosted model declined to answer this check": "Modelul găzduit a refuzat să răspundă la această verificare",
+    "The hosted model returned no answer": "Modelul găzduit nu a dat niciun răspuns",
+    "The hosted model's answer did not fit the expected format. Run the analysis again.":
+        "Răspunsul modelului găzduit nu a avut formatul așteptat. Rulează din nou analiza.",
+    "The model's answer was not in the expected format": "Răspunsul modelului nu a avut formatul așteptat",
+    "The model service failed to answer (it may be short of memory)":
+        "Serviciul modelului nu a răspuns (este posibil să nu aibă destulă memorie)",
+    "The model service returned an unreadable answer": "Serviciul modelului a dat un răspuns care nu poate fi citit",
+
+    # --- why a run is out of date (app.grounding.run_record) ---
+    "after this run": "după această rulare",
+    "between the two runs": "între cele două rulări",
+    "{name} was replaced {when}": "{name} a fost înlocuit {when}",
+    "{name} was added {when}": "{name} a fost adăugat {when}",
+    "{name} was removed {when}": "{name} a fost eliminat {when}",
+    "The building details changed {when}: {fields}": "Datele declarate ale clădirii s-au schimbat {when}: {fields}",
+    "Rule book {book} was added {when}": "Setul de reguli {book} a fost adăugat {when}",
+    "Rule book {book} changed from version {old} to {new}":
+        "Setul de reguli {book} a trecut de la versiunea {old} la {new}",
+    'The regulation "{title}" was added {when}': "Normativul „{title}” a fost adăugat {when}",
+    'The regulation "{title}" was read again {when}': "Normativul „{title}” a fost citit din nou {when}",
+    'The regulation "{title}" was removed {when}': "Normativul „{title}” a fost eliminat {when}",
+    "The model's instructions changed {when}": "Instrucțiunile modelului s-au schimbat {when}",
+    "The language of the findings changed {when}": "Limba constatărilor s-a schimbat {when}",
+
+    # --- how two runs differ (app.grounding.run_compare) ---
+    "One of these runs was made before findings carried a rule number, "
+    "so its findings cannot be matched one to one with the other run's.":
+        "Una dintre rulări a fost făcută înainte ca fiecare constatare să poarte numărul regulii, "
+        "așa că aceste constatări nu pot fi puse în corespondență una câte una cu cele din cealaltă rulare.",
+    "The model was shown a different set of drawings in the two runs, and its answers also vary from run to run.":
+        "Modelul a primit alte planșe în cele două rulări, iar răspunsurile lui diferă oricum de la o rulare la alta.",
+    "The model's answers vary from run to run, even on the same input.":
+        "Răspunsurile modelului diferă de la o rulare la alta, chiar și pentru aceleași date.",
+    "{name} was analysed in the earlier run but not in this one":
+        "{name} a fost analizat în rularea anterioară, dar nu și în aceasta",
+    "{name} was analysed in this run but not in the earlier one":
+        "{name} a fost analizat în această rulare, dar nu și în cea anterioară",
+    "{name} was not part of this run.": "{name} nu a făcut parte din această rulare.",
+    "{name} was not part of the earlier run.": "{name} nu a făcut parte din rularea anterioară.",
+    "What the run was given changed: {changes}.": "S-a schimbat ce a primit rularea: {changes}.",
+    "The run was given the same input, so the way the product reads the drawing or applies this rule changed.":
+        "Rularea a primit aceleași date, deci s-a schimbat felul în care produsul citește planșa sau aplică această regulă.",
+    "The earlier run did not record what it was given. A rule gives the same result for the same input, "
+    "so the input or the product changed in between.":
+        "Rularea anterioară nu a reținut ce a primit. O regulă dă același rezultat pentru aceleași date, "
+        "deci între timp s-au schimbat datele sau produsul.",
+    "The same findings as the earlier run.": "Aceleași constatări ca în rularea anterioară.",
+    "{count} new": "{count} noi",
+    "{count} no longer reported": "{count} care nu mai apar",
+    "{count} with a different severity": "{count} cu altă gravitate",
+    "; {count} unchanged.": "; {count} neschimbate.",
+
+    # --- the PDF report (app.services.report) ---
+    "Compliance Report - {name}": "Raport de conformitate - {name}",
+    "Building Compliance Report": "Raport de conformitate a clădirii",
+    "Organization:": "Organizație:",
+    "Project:": "Proiect:",
+    "Submission:": "Documentație:",
+    "Analysis Date:": "Data analizei:",
+    "Report Generated:": "Raport generat:",
+    "Executive Summary": "Rezumat",
+    "This compliance analysis identified <b>{total}</b> findings across various compliance categories. "
+    "Of these, <b>{urgent}</b> findings are classified as critical or high severity and require "
+    "immediate attention.":
+        "Analiza de conformitate a identificat <b>{total}</b> constatări, în mai multe categorii. "
+        "Dintre acestea, <b>{urgent}</b> sunt de gravitate critică sau ridicată și trebuie tratate cu prioritate.",
+    "Severity": "Gravitate",
+    "Count": "Număr",
+    "Percentage": "Procent",
+    "Compliance Statistics": "Statistici de conformitate",
+    "Check Type": "Tipul verificării",
+    "Findings": "Constatări",
+    "Submission Details": "Detaliile documentației",
+    "Analyzed Files": "Fișiere analizate",
+    "File Name": "Nume fișier",
+    "Type": "Tip",
+    "Size": "Mărime",
+    "file": "fișier",
+    "Detailed Findings": "Constatări în detaliu",
+    "{severity} severity findings ({count})": "Constatări de gravitate: {severity} ({count})",
+    "Finding {number}: {title}": "Constatarea {number}: {title}",
+    "Category:": "Categorie:",
+    "Status:": "Stare:",
+    "Confidence:": "Încredere:",
+    "Location:": "Loc:",
+    "General": "General",
+    "Description:": "Descriere:",
+    "On the drawing:": "Pe planșă:",
+    "Regulation:": "Normativ:",
+    "&ldquo;{quote}&rdquo;": "&bdquo;{quote}&rdquo;",
+    "Recommendation:": "Recomandare:",
+    "Recommendations Summary": "Recomandări",
+    "The following high-priority recommendations should be addressed immediately "
+    "to ensure compliance and building safety:":
+        "Recomandările de mai jos au prioritate ridicată și trebuie tratate imediat, "
+        "pentru conformitatea și siguranța clădirii:",
+    "No high-priority recommendations at this time.": "Nu există recomandări cu prioritate ridicată.",
+    "{organization} | Decision support only, not a certified review | Generated on {date}":
+        "{organization} | Doar sprijin pentru decizie, nu o verificare atestată | Generat la {date}",
+    "Page {number}": "Pagina {number}",
+
+    # --- values from the database shown in the report (app.services.report._label) ---
+    "Critical": "Critică",
+    "High": "Ridicată",
+    "Medium": "Medie",
+    "Warning": "Avertisment",
+    "Low": "Scăzută",
+    "Info": "Informare",
+    "Pending": "În așteptare",
+    "Accepted": "Acceptată",
+    "Rejected": "Respinsă",
+    "Modified": "Modificată",
+    "Needs info": "Necesită informații",
+    "Fire safety": "Securitate la incendiu",
+    "Accessibility": "Accesibilitate",
+    "General compliance": "Conformitate generală",
+    "Building code": "Reglementări de construcții",
+    "Residential code": "Clădiri de locuit",
+    "Commercial code": "Clădiri comerciale",
+    "Electrical code": "Instalații electrice",
+    "Plumbing code": "Instalații sanitare",
+    "Mechanical code": "Instalații mecanice",
+    "Electrical": "Instalații electrice",
+    "Plumbing": "Instalații sanitare",
+    "Mechanical": "Instalații mecanice",
+}

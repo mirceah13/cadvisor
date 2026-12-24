@@ -26,6 +26,7 @@ WRITES_WITHOUT_ROLE_CHECK = {
     ("POST", "/api/v1/auth/switch-organization"): "acts on the caller's own session",
     ("POST", "/api/v1/auth/logout"): "acts on the caller's own session",
     ("POST", "/api/v1/auth/change-password"): "acts on the caller's own account",
+    ("PUT", "/api/v1/auth/me/language"): "acts on the caller's own account",
     ("POST", "/api/v1/organizations"): "any signed-in user may found an organization",
     ("PATCH", "/api/v1/organizations/members/{member_id}"): "role checked in the handler (test_team_changes_need_the_right_role)",
     ("DELETE", "/api/v1/organizations/members/{member_id}"): "role checked in the handler (test_team_changes_need_the_right_role)",

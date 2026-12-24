@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { format } from 'date-fns'
 import Link from 'next/link'
 import { History, MailPlus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
 import { DashboardNav } from '@/components/dashboard-nav'
@@ -24,7 +23,11 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
+import { LANGS, LANG_NAMES, isLang, type Lang } from '@/lib/i18n/core'
 import { apiClient } from '@/lib/api-client'
+import { useFormat, useMessages } from '@/lib/i18n'
+import { common, label } from '@/lib/i18n/common'
+import { messages } from './messages'
 
 type Role = 'viewer' | 'contributor' | 'reviewer' | 'admin' | 'owner'
 
@@ -49,15 +52,14 @@ interface Invitation {
 
 // Lowest to highest. The API enforces the same rule: you can only hand out,
 // or act on, roles below your own, except owners, who manage everyone.
-const ROLES: { id: Role; name: string; can: string }[] = [
-  { id: 'viewer', name: 'Viewer', can: 'Read everything, download reports' },
-  { id: 'contributor', name: 'Contributor', can: 'Create projects and submissions, upload, run analyses' },
-  { id: 'reviewer', name: 'Reviewer', can: 'Also edit projects and review findings' },
-  { id: 'admin', name: 'Admin', can: 'Also delete, manage the knowledge base and the team' },
-  { id: 'owner', name: 'Owner', can: 'Everything, including billing' },
+const ROLES: { id: Role }[] = [
+  { id: 'viewer' },
+  { id: 'contributor' },
+  { id: 'reviewer' },
+  { id: 'admin' },
+  { id: 'owner' },
 ]
 const rank = (role: Role) => ROLES.findIndex((r) => r.id === role)
-const roleName = (role: Role) => ROLES[rank(role)]?.name ?? role
 
 function errorText(err: any, fallback: string): string {
   const detail = err?.response?.data?.detail
@@ -69,6 +71,11 @@ function errorText(err: any, fallback: string): string {
 export default function TeamPage() {
   const { accessToken } = useAuth()
   const { toast } = useToast()
+  // t, not m: m is a member throughout this page
+  const t = useMessages(messages)
+  const c = useMessages(common)
+  const fmt = useFormat()
+  const roleName = (role: Role) => label(t.roles, role)
 
   const [members, setMembers] = useState<Member[]>([])
   const [invitations, setInvitations] = useState<Invitation[]>([])
@@ -77,6 +84,7 @@ export default function TeamPage() {
   const [busy, setBusy] = useState<string | null>(null) // id of the row being changed
   const [toRemove, setToRemove] = useState<Member | null>(null)
 
+  const [orgLanguage, setOrgLanguage] = useState<Lang | null>(null)
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<Role>('viewer')
   const [inviting, setInviting] = useState(false)
@@ -92,6 +100,9 @@ export default function TeamPage() {
     try {
       const list = await apiClient.get<Member[]>('/organizations/members')
       setMembers(list)
+      const orgs = await apiClient.get<{ is_current: boolean; language?: string }[]>('/organizations')
+      const current = orgs.find((o) => o.is_current)?.language
+      setOrgLanguage(isLang(current) ? current : 'en')
       const mine = list.find((m) => m.is_you)?.role
       // Only admins and owners may see pending invitations
       setInvitations(
@@ -101,18 +112,18 @@ export default function TeamPage() {
       )
       setLoadError('')
     } catch (err) {
-      setLoadError(errorText(err, 'Could not load the team. Please try again.'))
+      setLoadError(errorText(err, t.loadFailed))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (accessToken) load()
   }, [accessToken, load])
 
   const failed = (err: any, fallback: string) =>
-    toast({ title: 'That did not work', description: errorText(err, fallback), variant: 'destructive' })
+    toast({ title: t.didNotWork, description: errorText(err, fallback), variant: 'destructive' })
 
   const updateMember = async (m: Member, change: { role?: Role; status?: 'active' | 'suspended' }, done: string) => {
     setBusy(m.id)
@@ -121,7 +132,7 @@ export default function TeamPage() {
       toast({ title: done })
       await load()
     } catch (err) {
-      failed(err, 'Could not update this member.')
+      failed(err, t.updateFailed)
     } finally {
       setBusy(null)
     }
@@ -134,10 +145,10 @@ export default function TeamPage() {
     setBusy(m.id)
     try {
       await apiClient.delete(`/organizations/members/${m.id}`)
-      toast({ title: `${m.name || m.email} was removed from the team` })
+      toast({ title: t.removed(m.name || m.email || '') })
       await load()
     } catch (err) {
-      failed(err, 'Could not remove this member.')
+      failed(err, t.removeFailed)
     } finally {
       setBusy(null)
     }
@@ -145,7 +156,7 @@ export default function TeamPage() {
 
   const invite = async (email: string, role: Role, renewed = false) => {
     await apiClient.post('/organizations/invitations', { email, role })
-    toast({ title: renewed ? `A new invitation was sent to ${email}` : `Invitation sent to ${email}` })
+    toast({ title: renewed ? t.invitationRenewed(email) : t.invitationSent(email) })
     await load()
   }
 
@@ -157,7 +168,7 @@ export default function TeamPage() {
       await invite(inviteEmail.trim(), inviteRole)
       setInviteEmail('')
     } catch (err) {
-      setInviteError(errorText(err, 'Could not send the invitation.'))
+      setInviteError(errorText(err, t.inviteFailed))
     } finally {
       setInviting(false)
     }
@@ -168,7 +179,7 @@ export default function TeamPage() {
     try {
       await invite(inv.email, inv.role, true)
     } catch (err) {
-      failed(err, 'Could not resend the invitation.')
+      failed(err, t.resendFailed)
     } finally {
       setBusy(null)
     }
@@ -178,12 +189,23 @@ export default function TeamPage() {
     setBusy(inv.id)
     try {
       await apiClient.delete(`/organizations/invitations/${inv.id}`)
-      toast({ title: `Invitation to ${inv.email} was revoked` })
+      toast({ title: t.revoked(inv.email) })
       await load()
     } catch (err) {
-      failed(err, 'Could not revoke the invitation.')
+      failed(err, t.revokeFailed)
     } finally {
       setBusy(null)
+    }
+  }
+
+  const changeOrgLanguage = async (language: Lang) => {
+    if (language === orgLanguage) return
+    try {
+      await apiClient.patch('/organizations/current', { language })
+      setOrgLanguage(language)
+      toast({ title: t.languageSaved })
+    } catch (err) {
+      failed(err, t.languageFailed)
     }
   }
 
@@ -194,14 +216,14 @@ export default function TeamPage() {
       <DashboardNav />
       <div className="assemble flex-1 space-y-6 px-4 pb-14 pt-7 sm:px-8 container max-w-4xl">
         <PageHeader
-          title="Team"
-          description="Who is in your organization and what they can do"
+          title={c.nav.team}
+          description={t.description}
           actions={
             canManage && (
               <Button variant="outline" asChild>
                 <Link href="/settings/activity">
                   <History className="h-4 w-4" />
-                  Activity
+                  {t.activity}
                 </Link>
               </Button>
             )
@@ -214,23 +236,44 @@ export default function TeamPage() {
           </div>
         )}
 
+        {canManage && orgLanguage && (
+          <Card className="p-6">
+            <h3 className="text-sm font-semibold">{t.findingsLanguage}</h3>
+            <p className="mt-1 mb-4 text-sm text-muted-foreground">{t.findingsLanguageHelp}</p>
+            <div className="flex gap-2" role="group" aria-label={t.findingsLanguage}>
+              {LANGS.map((code) => (
+                <Button
+                  key={code}
+                  type="button"
+                  size="sm"
+                  variant={code === orgLanguage ? 'default' : 'outline'}
+                  aria-pressed={code === orgLanguage}
+                  onClick={() => changeOrgLanguage(code)}
+                >
+                  {LANG_NAMES[code]}
+                </Button>
+              ))}
+            </div>
+          </Card>
+        )}
+
         {canManage && (
           <Card className="p-6">
-            <h3 className="text-sm font-semibold mb-4">Invite someone</h3>
+            <h3 className="text-sm font-semibold mb-4">{t.inviteSomeone}</h3>
             <form onSubmit={submitInvite} className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex-1 space-y-2">
-                <Label htmlFor="invite-email">Email address</Label>
+                <Label htmlFor="invite-email">{t.email}</Label>
                 <Input
                   id="invite-email"
                   type="email"
                   required
-                  placeholder="name@company.com"
+                  placeholder={t.emailPlaceholder}
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}
                 />
               </div>
               <div className="space-y-2 sm:w-44">
-                <Label htmlFor="invite-role">Role</Label>
+                <Label htmlFor="invite-role">{t.role}</Label>
                 <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as Role)}>
                   <SelectTrigger id="invite-role">
                     <SelectValue />
@@ -240,7 +283,7 @@ export default function TeamPage() {
                       .filter((r) => r.id !== 'owner') // ownership is handed to an existing member
                       .map((r) => (
                         <SelectItem key={r.id} value={r.id}>
-                          {r.name}
+                          {roleName(r.id)}
                         </SelectItem>
                       ))}
                   </SelectContent>
@@ -248,49 +291,48 @@ export default function TeamPage() {
               </div>
               <Button type="submit" disabled={inviting}>
                 <MailPlus className="mr-2 h-4 w-4" />
-                {inviting ? 'Sending…' : 'Send invitation'}
+                {inviting ? t.sending : t.sendInvitation}
               </Button>
             </form>
             {inviteError && <p className="mt-3 text-sm text-destructive">{inviteError}</p>}
             <p className="mt-3 text-xs text-muted-foreground">
-              They get an email with a link that works once and expires after 7 days. Pending invitations count
-              toward your plan&apos;s team size.
+              {t.inviteHint}
             </p>
           </Card>
         )}
 
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold">Members{members.length ? ` (${members.length})` : ''}</h3>
+          <h3 className="text-sm font-semibold">{t.members(members.length)}</h3>
           <Card className="divide-y">
-            {loading && <p className="p-6 text-sm text-muted-foreground">Loading the team…</p>}
+            {loading && <p className="p-6 text-sm text-muted-foreground">{t.loading}</p>}
             {members.map((m) => (
               <div key={m.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">
                     {m.name || m.email}
-                    {m.is_you && <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span>}
+                    {m.is_you && <span className="ml-2 text-xs font-normal text-muted-foreground">{t.you}</span>}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
-                    {m.email} · joined {format(new Date(m.joined_at), 'PP')}
+                    {m.email} · {t.joined(fmt.date(m.joined_at))}
                   </p>
                 </div>
-                {m.status === 'suspended' && <Badge variant="destructive" className="self-start sm:self-auto">Suspended</Badge>}
+                {m.status === 'suspended' && <Badge variant="destructive" className="self-start sm:self-auto">{t.suspendedBadge}</Badge>}
                 {mayEdit(m) ? (
                   <div className="flex items-center gap-2">
                     <Select
                       value={m.role}
                       disabled={busy === m.id}
                       onValueChange={(v) =>
-                        updateMember(m, { role: v as Role }, `${m.name || m.email} is now ${roleName(v as Role).toLowerCase()}`)
+                        updateMember(m, { role: v as Role }, t.isNow(m.name || m.email || '', roleName(v as Role).toLowerCase()))
                       }
                     >
-                      <SelectTrigger className="w-36" aria-label={`Role of ${m.name || m.email}`}>
+                      <SelectTrigger className="w-36" aria-label={t.roleOf(m.name || m.email || '')}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         {grantable.map((r) => (
                           <SelectItem key={r.id} value={r.id}>
-                            {r.name}
+                            {roleName(r.id)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -301,11 +343,11 @@ export default function TeamPage() {
                       disabled={busy === m.id}
                       onClick={() =>
                         m.status === 'suspended'
-                          ? updateMember(m, { status: 'active' }, `${m.name || m.email} has access again`)
-                          : updateMember(m, { status: 'suspended' }, `${m.name || m.email} is suspended`)
+                          ? updateMember(m, { status: 'active' }, t.hasAccessAgain(m.name || m.email || ''))
+                          : updateMember(m, { status: 'suspended' }, t.isSuspended(m.name || m.email || ''))
                       }
                     >
-                      {m.status === 'suspended' ? 'Reactivate' : 'Suspend'}
+                      {m.status === 'suspended' ? t.reactivate : t.suspend}
                     </Button>
                     {myRole === 'owner' && (
                       <Button
@@ -313,7 +355,7 @@ export default function TeamPage() {
                         size="sm"
                         disabled={busy === m.id}
                         onClick={() => setToRemove(m)}
-                        aria-label={`Remove ${m.name || m.email}`}
+                        aria-label={t.removeMember(m.name || m.email || '')}
                       >
                         <UserMinus className="h-4 w-4" />
                       </Button>
@@ -330,34 +372,34 @@ export default function TeamPage() {
         {canManage && (
           <div className="space-y-3">
             <h3 className="text-sm font-semibold">
-              Pending invitations{invitations.length ? ` (${invitations.length})` : ''}
+              {t.pending(invitations.length)}
             </h3>
             <Card className="divide-y">
               {invitations.length === 0 && (
-                <p className="p-6 text-center text-sm text-muted-foreground">No pending invitations</p>
+                <p className="p-6 text-center text-sm text-muted-foreground">{t.noPending}</p>
               )}
               {invitations.map((inv) => (
                 <div key={inv.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{inv.email}</p>
                     <p className="text-xs text-muted-foreground">
-                      Invited as {roleName(inv.role).toLowerCase()}
+                      {t.invitedAs(roleName(inv.role).toLowerCase())}
                       {inv.expires_at &&
-                        ` · ${inv.expired ? 'expired' : 'expires'} ${format(new Date(inv.expires_at), 'PP')}`}
+                        ` · ${inv.expired ? t.expired(fmt.date(inv.expires_at)) : t.expires(fmt.date(inv.expires_at))}`}
                     </p>
                   </div>
-                  {inv.expired && <Badge variant="destructive" className="self-start sm:self-auto">Expired</Badge>}
+                  {inv.expired && <Badge variant="destructive" className="self-start sm:self-auto">{t.expiredBadge}</Badge>}
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" disabled={busy === inv.id} onClick={() => resend(inv)}>
                       <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                      Resend
+                      {t.resend}
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
                       disabled={busy === inv.id}
                       onClick={() => revoke(inv)}
-                      aria-label={`Revoke the invitation to ${inv.email}`}
+                      aria-label={t.revokeInvitation(inv.email)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -369,12 +411,12 @@ export default function TeamPage() {
         )}
 
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold">What each role can do</h3>
+          <h3 className="text-sm font-semibold">{t.whatRolesCan}</h3>
           <Card className="divide-y">
             {ROLES.map((r) => (
               <div key={r.id} className="flex gap-4 p-4 text-sm">
-                <span className="w-28 shrink-0 font-medium">{r.name}</span>
-                <span className="text-muted-foreground">{r.can}</span>
+                <span className="w-28 shrink-0 font-medium">{roleName(r.id)}</span>
+                <span className="text-muted-foreground">{t.can[r.id]}</span>
               </div>
             ))}
           </Card>
@@ -384,15 +426,14 @@ export default function TeamPage() {
       <AlertDialog open={!!toRemove} onOpenChange={(open) => !open && setToRemove(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove {toRemove?.name || toRemove?.email}?</AlertDialogTitle>
+            <AlertDialogTitle>{t.removeTitle(toRemove?.name || toRemove?.email || '')}</AlertDialogTitle>
             <AlertDialogDescription>
-              They lose access to this organization at once. Their account and anything they created stay, and
-              you can invite them again later.
+              {t.removeBody}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={removeMember}>Remove</AlertDialogAction>
+            <AlertDialogCancel>{c.actions.cancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={removeMember}>{c.actions.remove}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

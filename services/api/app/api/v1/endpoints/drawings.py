@@ -12,7 +12,8 @@ from app.core.org import get_current_org_id
 from app.core.security import get_current_user
 from app.grounding import dxf_view
 from app.models import AnalysisRun, File as FileModel, Finding, Project, Submission, User
-from app.services.drawing_view import DrawingViews, pick_drawings, pins_for
+from app.grounding import dwg_convert
+from app.services.drawing_view import DrawingViews, can_draw, pick_drawings, pins_for
 
 router = APIRouter()
 
@@ -54,8 +55,13 @@ def get_drawing(
         "file_id": None, "aspect": None, "pins": [], "reason": None,
     }
     if not drawings:
-        result["reason"] = ("Only DXF drawings can be shown. Upload the plan as DXF to see findings on it."
-                            if files else "No drawing has been uploaded.")
+        if not files:
+            result["reason"] = "No drawing has been uploaded."
+        elif any(dwg_convert.is_dwg(f.filename) for f in files):
+            result["reason"] = ("DWG drawings cannot be shown on this server: the DWG converter is not installed. "
+                                "Upload the plan as DXF to see findings on it.")
+        else:
+            result["reason"] = "Only DXF and DWG drawings can be shown."
         return result
 
     chosen = next((f for f in drawings if f.id == file_id), drawings[0])
@@ -87,7 +93,7 @@ def get_drawing_image(
         FileModel.id == file_id, FileModel.org_id == org_id,
         FileModel.is_deleted == False,  # noqa: E712
     ).first()
-    if not file or not file.filename.lower().endswith(".dxf"):
+    if not file or not can_draw(file.filename):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Drawing not found")
     data = DrawingViews().image(file)
     if data is None:

@@ -10,6 +10,7 @@ import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.grounding import dxf_view
+from app.grounding import dwg_convert
 from app.services.storage import StorageService
 
 logger = logging.getLogger(__name__)
@@ -21,15 +22,24 @@ def is_dxf(filename: str) -> bool:
     return str(filename or "").lower().endswith(".dxf")
 
 
+def can_draw(filename: str) -> bool:
+    """A DXF always; a DWG when the converter is installed."""
+    return is_dxf(filename) or (dwg_convert.is_dwg(filename) and dwg_convert.available())
+
+
 def pick_drawings(files: List[Any]) -> List[Any]:
-    """One DXF per drawing, in upload order. Only DXF can be drawn; a DWG is shown through its DXF twin."""
-    seen, out = set(), []
+    """
+    One file per drawing, in upload order. Where a drawing was uploaded in
+    both formats the DXF is used, since it needs no conversion.
+    """
+    chosen: Dict[str, Any] = {}
     for f in files:
+        if not can_draw(f.filename):
+            continue
         name = dxf_view.drawing_name(f.filename)
-        if is_dxf(f.filename) and name not in seen:
-            seen.add(name)
-            out.append(f)
-    return out
+        if name not in chosen or (is_dxf(f.filename) and not is_dxf(chosen[name].filename)):
+            chosen[name] = f
+    return list(chosen.values())
 
 
 class DrawingViews:
@@ -56,16 +66,16 @@ class DrawingViews:
                                        content_type=content_type)
 
     def _build(self, file) -> Optional[Dict[str, Any]]:
-        import ezdxf
-
         if (file.size_bytes or 0) > MAX_DXF_BYTES:
             return None
         path = None
         try:
-            with tempfile.NamedTemporaryFile(suffix=".dxf", delete=False) as tmp:
+            suffix = ".dwg" if dwg_convert.is_dwg(file.filename) else ".dxf"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                 path = tmp.name
             self.storage.download_file_to_path(file.storage_key, path)
-            view = dxf_view.build_view(ezdxf.readfile(path))
+            doc = dwg_convert.open_drawing(path, file.filename)
+            view = dxf_view.build_view(doc) if doc is not None else None
         except Exception as e:
             logger.warning("Could not draw %s: %s", file.filename, e)
             return None

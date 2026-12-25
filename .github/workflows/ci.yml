@@ -97,8 +97,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          # What the images are built from, and what the rehearsal itself runs
-          paths='^(infra/|docker-compose\.prod\.yml$|\.dockerignore$|scripts/prod_check\.sh$|\.github/workflows/ci\.yml$|services/api/requirements.*\.txt$|services/api/alembic|apps/web/package(-lock)?\.json$|apps/web/next\.config\.js$|package(-lock)?\.json$)'
+          # What the images are built from, and what the rehearsal itself runs.
+          # Migrations are not here: the API tests apply every one to a fresh database.
+          paths='^(infra/|docker-compose\.prod\.yml$|\.dockerignore$|scripts/prod_check\.sh$|\.github/workflows/ci\.yml$|services/api/requirements.*\.txt$|apps/web/package(-lock)?\.json$|apps/web/next\.config\.js$|package(-lock)?\.json$)'
           if [ "$EVENT" = "workflow_dispatch" ]; then
             run=true
           elif ! changed=$(git diff --name-only "$BASE...$HEAD" 2>/dev/null) && ! changed=$(git diff --name-only "$BASE" "$HEAD" 2>/dev/null); then

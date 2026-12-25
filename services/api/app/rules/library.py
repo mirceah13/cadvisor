@@ -182,6 +182,13 @@ class Rulebook:
     changelog: List[Dict[str, Any]]
     rules: Dict[str, Rule]
     titles: Dict[str, str] = field(default_factory=dict)   # the book's title in other languages
+    histories: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # its change history, likewise
+
+    def history(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The change history in a language (default: the current one); English where not worded."""
+        language = i18n.normalise(language) if language else i18n.current()
+        worded = self.histories.get(language) or {}
+        return [{**entry, "changes": worded.get(entry["version"]) or entry["changes"]} for entry in self.changelog]
 
     def name(self, language: Optional[str] = None) -> str:
         language = i18n.normalise(language) if language else i18n.current()
@@ -268,6 +275,10 @@ def validate_wording(book: Dict[str, Any], wording: Dict[str, Any]) -> List[str]
         errors.append(f"{name}: unknown language")
     if not wording.get("title"):
         errors.append(f"{name}: the book's title is missing")
+    history = wording.get("changelog") or {}
+    for entry in book.get("changelog", []):
+        if len(history.get(entry.get("version")) or []) != len(entry.get("changes") or []):
+            errors.append(f"{name}: the changes of version {entry.get('version')} are not all worded")
     worded = wording.get("rules") or {}
     rules = {r["id"]: r for r in book.get("rules", [])}
     for rid in sorted(set(worded) - set(rules)):
@@ -302,6 +313,7 @@ def _build(book: Dict[str, Any], wording: Optional[Dict[str, Dict[str, Any]]] = 
         id=book["id"], title=book["title"], jurisdiction=book["jurisdiction"], regulation=book["regulation"],
         version=book["version"], released=book["released"], changelog=book["changelog"], rules=rules,
         titles={language: text["title"] for language, text in wording.items()},
+        histories={language: text.get("changelog") or {} for language, text in wording.items()},
     )
 
 

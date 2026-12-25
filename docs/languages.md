@@ -46,7 +46,7 @@ Both languages must have the same shape, so a missing key does not compile. Clie
 
 **API** (`services/api/app/core/i18n.py`). The English sentence in the code is the key: `tr("Page {number}", number=3)`. Romanian is in the `RO` dictionary in the same file. The language is set per request from `Accept-Language`, and per analysis run or report from the run's recorded language. `tests/test_i18n.py` fails if a sentence passed to `tr` has no Romanian, or if a translation names different values.
 
-**Rules.** Romanian wording for a rule book is in `app/rules/books/wording/<book>.ro.json` (title, description and recommendation per rule). The library refuses to load if a rule is not worded or its wording names different values.
+**Rules.** Romanian wording for a rule book is in `app/rules/books/wording/<book>.ro.json` (the book's title and change history, and the title, description and recommendation per rule). The library refuses to load if a rule or a change is not worded, or a rule's wording names different values. On the Rules page, the names of the values a rule fills in (`[label]`, `[width]`) and of its thresholds are in `app/rules/messages.ts` in the web app.
 
 **Adding a sentence:** write it in English through `tr(...)` (API) or in both halves of a bundle (web), and add the Romanian. **Adding a language:** add it to `LANGS` in `lib/i18n/core.ts` and `LANGUAGES` in `app/core/i18n.py`, then a dictionary, a rule wording file, email texts in `app/core/email.py`, and the second half of each bundle.
 

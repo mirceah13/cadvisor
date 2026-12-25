@@ -1,0 +1,45 @@
+{
+  "id": "access-steep-ramps",
+  "title": "An entrance ramp at 12% and a service ramp at 18%",
+  "about": "Two notes on the plan give ramp slopes. V.5.2 (3) of NP 051-2012 allows an access ramp 5 to 8% for a level difference over 20 cm, and (4) allows 15% only under 20 cm. So 12% is over the first limit (RO-ACC-140) and 18% is over anything allowed (RO-ACC-141). The car ramp at 16% is not an access ramp for people and must be left alone. The toilet is labelled as adapted, the doors are 0.90 m and no stair is drawn, so nothing else speaks.",
+  "building": {
+    "floors": 1,
+    "area": 240,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Rampa acces persoane p = 12%",
+        "Rampa secundara, panta 18 %",
+        "Rampa auto garaj p=16%",
+        "Grup sanitar persoane cu dizabilitati",
+        "Birou 1",
+        "Receptie"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 4
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-ACC-140",
+      "RO-ACC-141"
+    ]
+  }
+}

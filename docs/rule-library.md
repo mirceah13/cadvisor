@@ -75,6 +75,16 @@ length over the table's limit (Art. 2.5.14.1. (1)), and RO-FIRE-126, a room
 with one way out and a walk to it longer than the dead-end length
 (Art. 2.5.14.1. (2)). 15 of the 27 rules now rest on the regulation.
 
+A second rulebook, `ro-access-np051` 1.0.0, holds eight accessibility rules
+that quote NP 051-2012; see [accessibility.md](accessibility.md). The library
+now has 35 rules in two rulebooks.
+
+Each rulebook groups its rules by subject (`topics`: an id, a title and the
+ids of its rules; the Romanian titles are in the wording file). Every rule is
+in exactly one subject, or the book does not load. The Rules page lists the
+rules under these subjects, with a search box and filters by severity and by
+what a rule rests on; `/rules#RO-ACC-100` opens that rule.
+
 These rules report only what the facts settle. Where a fact is missing the
 rule is silent, and where it is ambiguous the rule takes the reading that
 favours the design:

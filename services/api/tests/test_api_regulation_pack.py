@@ -99,3 +99,36 @@ def test_loading_a_file_indexes_it_for_everyone(world, signup, db, tmp_path, out
     assert ("Normativ de test", True) in [(s["title"], s["shared"]) for s in sources(other)]
     with pytest.raises(ValueError, match="Unsupported"):
         asyncio.run(regulation_pack.load_file(db, tmp_path / "norm.xls", "Altceva"))
+
+
+def test_figures_left_without_an_embedding_are_finished_without_resending_the_rest(world, pack, db):
+    from app.models import KBImage, KnowledgeSource
+    from app.services import regulation_pack
+
+    def figure(index, embedding=None, kind=".png"):
+        db.add(KBImage(knowledge_source_id=pack.id, org_id=None, storage_key=f"shared/kb/{pack.id}/images/{index}{kind}",
+                       image_hash=f"h{index}", image_index=index, format=kind, content_type="image/png", size_bytes=9000,
+                       visual_embedding=embedding))
+    figure(0, [0.2] * 768)
+    for index in (1, 2, 3, 4, 5):
+        figure(index)
+    figure(6, kind=".emf")                                   # a vector figure is never sent
+    db.commit()
+
+    sent = []
+
+    def embed(data):                                         # the service answers twice, then refuses
+        sent.append(data)
+        return [0.3] * 768 if len(sent) <= 2 else None
+
+    result = regulation_pack.finish_images(db, pack.id, embed=embed, fetch=lambda key: key)
+    assert result == {"done": 2, "left": 3} and len(sent) == 5 and not any(key.endswith("/0.png") for key in sent)
+    db.expire_all()
+    assert db.query(KnowledgeSource).filter(KnowledgeSource.id == pack.id).one().meta_data["images_embedded"] == 3
+
+    again = regulation_pack.finish_images(db, pack.id, embed=lambda data: [0.4] * 768, fetch=lambda key: key)
+    assert again == {"done": 3, "left": 0}
+    with pytest.raises(ValueError):
+        regulation_pack.finish_images(db, world.source_id, embed=embed, fetch=lambda key: key)   # not a shared one
+    assert regulation_pack.remove(db, pack.id) is True
+    assert db.query(KBImage).filter(KBImage.knowledge_source_id == pack.id).count() == 0

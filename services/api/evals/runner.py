@@ -100,7 +100,14 @@ def run_rules(case: Dict[str, Any], files: List[Dict[str, Any]]) -> List[Dict[st
         kb_context=[],
         declared=case.get("declared"),
     )
-    return analysis["findings"]
+    from app.services.accessibility_analyzer import AccessibilityAnalyzer
+
+    access = AccessibilityAnalyzer().analyze(
+        submission_profile={"building": case["building"]},
+        cad_files_metadata=files,
+        declared=case.get("declared"),
+    )
+    return analysis["findings"] + access["findings"]
 
 
 async def run_model(engine: Any, org_id: Any, case: Dict[str, Any], files: List[Dict[str, Any]],

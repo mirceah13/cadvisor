@@ -90,7 +90,7 @@ def test_every_rule_is_worded_in_romanian_with_the_same_values():
 
 def test_a_wording_file_that_drifts_from_its_book_is_refused():
     from app.rules.library import read_books, read_wording, validate_wording
-    book = read_books()[0]
+    book = next(b for b in read_books() if b["id"] == "ro-fire-p118")
     wording = read_wording(book["id"])["ro"]
     first = book["rules"][0]["id"]
 
@@ -208,14 +208,15 @@ def test_emails_are_written_in_the_recipients_language(signup, outside, member):
 
 
 def test_the_rule_library_is_served_in_the_readers_language(world):
-    english = world.owner.get("/api/v1/rules").json()[0]
+    english = next(b for b in world.owner.get("/api/v1/rules").json() if b["id"] == "ro-fire-p118")
     romanian = world.owner.client.get(
-        "/api/v1/rules", headers={**world.owner.headers, "Accept-Language": "ro"}).json()[0]
+        "/api/v1/rules", headers={**world.owner.headers, "Accept-Language": "ro"}).json()
+    romanian = next(b for b in romanian if b["id"] == "ro-fire-p118")
     assert english["title"] == "Fire safety, Romania" and romanian["title"] == "Securitate la incendiu, România"
     assert [r["id"] for r in english["rules"]] == [r["id"] for r in romanian["rules"]]
     assert romanian["rules"][0]["title"] == "Lipsește legenda rezistenței la foc"
     # and the next request, without the header, is English again
-    assert world.owner.get("/api/v1/rules").json()[0]["title"] == "Fire safety, Romania"
+    assert {b["title"] for b in world.owner.get("/api/v1/rules").json()} == {"Fire safety, Romania", "Accessibility, Romania"}
 
 
 def test_a_whole_analysis_and_its_report_are_in_the_organizations_language(world, outside, regulation, db):
@@ -390,7 +391,7 @@ def test_a_runs_reasons_reach_the_reader_in_their_language(world, db):
 
 def test_a_rulebooks_change_history_is_read_in_the_readers_language():
     from app.rules.library import load_rulebooks, read_books, read_wording, validate_wording
-    book = next(iter(load_rulebooks().values()))
+    book = load_rulebooks()["ro-fire-p118"]
     english, romanian = book.history("en"), book.history("ro")
     assert [e["version"] for e in romanian] == [e["version"] for e in english]
     assert romanian[-1]["changes"][0].startswith("Prima carte de reguli")

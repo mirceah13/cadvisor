@@ -199,8 +199,9 @@ use (`use_queries` in `app/grounding/evidence.py`).
   from the clauses named in each case's `about` and should be confirmed by a
   person who knows the regulation; more are needed before a model is switched
   on their evidence.
-- All cases are fire safety, the only check with regulations in the knowledge
-  base today.
+- The model pass is evaluated for fire safety only. The accessibility rules
+  are checked on every case, but no case yet says what the model must find in
+  NP 051-2012.
 - The model's answer can differ between two runs of the same case. `--repeat`
   shows how much.
 - Costs are list prices; discounts and cached input are not modelled.

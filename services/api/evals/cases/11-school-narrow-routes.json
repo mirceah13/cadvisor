@@ -56,7 +56,8 @@
     "rules": [
       "RO-FIRE-032",
       "RO-FIRE-040",
-      "RO-FIRE-113"
+      "RO-FIRE-113",
+      "RO-ACC-120"
     ],
     "model": {
       "expect": [

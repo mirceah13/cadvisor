@@ -150,6 +150,9 @@ def of_run(config: Optional[dict]) -> str:
 
 # English sentence → Romanian. Grouped by where the sentence is written.
 RO = {
+    # --- accessibility rules (app.services.accessibility_analyzer) ---
+    "the building is a dwelling": "clădirea este de locuit",
+    "the building is not a dwelling": "clădirea nu este de locuit",
     # --- the sample project (app.services.sample_project) ---
     "Sample project: small office": "Proiect exemplu: birouri mici",
     "A made-up office floor with a few deliberate problems, to try a review from start to finish. "

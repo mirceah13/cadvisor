@@ -42,7 +42,7 @@ def test_a_rule_cannot_change_without_a_new_version():
 
 
 def test_what_a_rulebook_may_not_contain():
-    book = copy.deepcopy(read_books()[0])
+    book = copy.deepcopy(next(b for b in read_books() if b["id"] == "ro-fire-p118"))
     house = next(r for r in book["rules"] if r["basis"] == "practice")
     cited = next(r for r in book["rules"] if r["basis"] == "regulation")
     house["severity"] = "critical"
@@ -266,3 +266,20 @@ def test_a_room_with_one_way_out_and_a_long_walk_to_it():
     finding = check({}, _measured([hall, {**hall, "name": "Depozit", "inside_m": 25.0}]))[0]
     assert finding["rule"]["values"]["count"] == 2 and finding["rule"]["values"]["room"] == "Sala"
     assert finding["marks"] == [{"at": [5, 5]}]
+
+
+def test_a_book_that_groups_its_rules_groups_each_of_them_once():
+    for book in read_books():
+        assert validate(book) == [] and book["topics"], book["id"]
+        placed = [rid for topic in book["topics"] for rid in topic["rules"]]
+        assert sorted(placed) == sorted(r["id"] for r in book["rules"])
+    book = copy.deepcopy(next(b for b in read_books() if b["id"] == "ro-access-np051"))
+    book["topics"][0]["rules"].append("RO-ACC-150")
+    book["topics"][1]["rules"] = ["RO-ACC-120", "RO-ACC-999"]
+    errors = " ".join(validate(book))
+    assert "RO-ACC-150: is in more than one topic" in errors and "RO-ACC-121: is in no topic" in errors
+    assert "RO-ACC-999: a topic names a rule that does not exist" in errors
+    fire = load_rulebooks()["ro-fire-p118"]
+    assert fire.sections("en")[0]["title"] == "Fire resistance legend"
+    assert fire.sections("ro")[0] == {"id": "legend", "title": "Legenda rezistenței la foc",
+                                      "rules": ["RO-FIRE-001", "RO-FIRE-002", "RO-FIRE-004", "RO-FIRE-005"]}

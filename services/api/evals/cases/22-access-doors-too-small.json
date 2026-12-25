@@ -1,0 +1,56 @@
+{
+  "id": "access-doors-too-small",
+  "title": "Doors 0.75 m wide and doors 1.95 m high in a clinic",
+  "about": "V.4.1 (1) of NP 051-2012 asks for a clear door opening of at least 80 cm and (2) for a clear height of at least 2.00 m. Door U3 is 0.75 m wide (RO-ACC-100) and door U4 is 1.95 m high (RO-ACC-101). U1, at 0.90 x 2.10 m, is fine, and the adapted toilet is labelled.",
+  "building": {
+    "floors": 1,
+    "area": 300,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Cabinet 1",
+        "Cabinet 2",
+        "GS persoane cu handicap"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 4
+        },
+        {
+          "tag": "U3",
+          "width": 0.75,
+          "height": 2.1,
+          "count": 2
+        },
+        {
+          "tag": "U4",
+          "width": 0.9,
+          "height": 1.95
+        }
+      ]
+    }
+  ],
+  "declared": {
+    "building_use": "cabinete medicale"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-ACC-100",
+      "RO-ACC-101"
+    ]
+  }
+}

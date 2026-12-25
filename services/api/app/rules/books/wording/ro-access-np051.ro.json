@@ -1,0 +1,62 @@
+{
+  "book": "ro-access-np051",
+  "language": "ro",
+  "title": "Accesibilitate, România",
+  "changelog": {
+    "1.0.0": [
+      "Prima versiune: opt reguli, fiecare citând un articol din NP 051-2012.",
+      "Uși: lățimea și înălțimea liberă (RO-ACC-100, RO-ACC-101). Scări: lățimea între mâinile curente și lățimea treptei (RO-ACC-120, RO-ACC-121).",
+      "Coridoare măsurate pe conturul încăperii (RO-ACC-130). Rampe de acces după panta notată pe plan (RO-ACC-140, RO-ACC-141).",
+      "Clădire de interes și utilitate publică cu grupuri sanitare, dintre care niciunul marcat ca adaptat (RO-ACC-150)."
+    ]
+  },
+  "topics": {
+    "doors": "Uși",
+    "stairs": "Scări",
+    "corridors": "Coridoare",
+    "ramps": "Rampe de acces",
+    "toilets": "Grupuri sanitare"
+  },
+  "rules": {
+    "RO-ACC-100": {
+      "title": "Uși mai înguste de {limit} m: {doors}",
+      "description": "{count} tip(uri) de uși din {file} sunt mai înguste decât deschiderea liberă de {limit} m de care are nevoie un fotoliu rulant: {doors}. Lățimea este cea dată de eticheta sau blocul ușii, adică dimensiunea foii; deschiderea liberă este puțin mai mică.",
+      "recommendation": "Lărgește aceste uși la o deschidere liberă de cel puțin 80 cm (se recomandă 85 cm) sau confirmă că niciuna nu se află pe un traseu pe care trebuie să îl folosească o persoană cu dizabilități."
+    },
+    "RO-ACC-101": {
+      "title": "Uși mai joase de {limit} m: {doors}",
+      "description": "{count} tip(uri) de uși din {file} sunt mai joase decât înălțimea liberă cerută, de {limit} m: {doors}.",
+      "recommendation": "Înalță aceste uși la o înălțime liberă de cel puțin 2,00 m."
+    },
+    "RO-ACC-120": {
+      "title": "Nicio scară nu are {limit} m între mâinile curente",
+      "description": "Cea mai lată dintre cele {count} rampe de scară măsurate în {file} are {found} m. O scară care poate fi folosită de persoane cu dizabilități are nevoie de {limit} m liberi între cele două mâini curente ({kind}). Cel puțin o scară trebuie să îndeplinească această condiție, iar ea este obligatorie acolo unde scara este singura cale de circulație între niveluri.",
+      "recommendation": "Lărgește o scară la lățimea liberă cerută sau arată ascensorul care deservește fiecare nivel."
+    },
+    "RO-ACC-121": {
+      "title": "Trepte mai late de {limit} cm",
+      "description": "O scară din {file} are trepte cu lățimea de {found} cm. Pentru utilizarea de către persoane cu dizabilități, treapta are cel mult {limit} cm lățime, iar contratreapta cel mult 16 cm înălțime. Înălțimea contratreptelor nu poate fi citită dintr-un plan.",
+      "recommendation": "Verifică treapta și contratreapta acestei scări pe secțiune."
+    },
+    "RO-ACC-130": {
+      "title": "Coridoare mai înguste de {limit} m: {rooms}",
+      "description": "{count} coridor(oare) din {file} sunt mai înguste de {limit} m, măsurat pe conturul încăperii: {rooms}. Aceasta este lățimea liberă minimă a unui coridor într-o clădire de interes și utilitate publică și în spațiile comune ale locuințelor colective. Sunt măsurate doar încăperile numite coridor și desenate ca dreptunghiuri simple.",
+      "recommendation": "Lărgește aceste coridoare la cel puțin 1,20 m liberi sau confirmă că este vorba de o locuință individuală, unde sunt admiși 90 cm."
+    },
+    "RO-ACC-140": {
+      "title": "Rampă de acces cu panta de {found}%, peste {limit}%",
+      "description": "O notă din {file} dă o pantă de rampă de {found}% („{note}”). O rampă de acces poate avea cel mult {limit}% acolo unde preia mai mult de 20 cm; până la {steep}% este admis doar pentru o denivelare sub 20 cm.",
+      "recommendation": "Lungește rampa pentru a aduce panta la 8% sau mai puțin, sau confirmă că preia mai puțin de 20 cm."
+    },
+    "RO-ACC-141": {
+      "title": "Rampă de acces cu panta de {found}%, peste cei {limit}% admiși în orice situație",
+      "description": "O notă din {file} dă o pantă de rampă de {found}% („{note}”). Nicio rampă de acces nu poate fi mai abruptă de {limit}%, iar atât doar pentru o denivelare sub 20 cm.",
+      "recommendation": "Reproiectează rampa: cel mult 8% pentru o denivelare mai mare de 20 cm."
+    },
+    "RO-ACC-150": {
+      "title": "Nu este arătat niciun grup sanitar pentru persoane cu dizabilități",
+      "description": "Planșele arată {count} grup(uri) sanitar(e) sau etichete ({examples}) și niciunul nu este marcat ca adaptat pentru persoane cu dizabilități. O clădire de interes și utilitate publică are nevoie de cel puțin unul. Grupul sanitar poate fi pe un nivel care nu a fost încărcat sau desenat fără o etichetă care să spună acest lucru.",
+      "recommendation": "Arată grupul sanitar adaptat și etichetează-l sau confirmă că nu este o clădire de interes și utilitate publică."
+    }
+  }
+}

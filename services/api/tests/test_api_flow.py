@@ -101,6 +101,20 @@ def test_an_upload_over_the_size_limit_is_refused(world, outside, monkeypatch):
     assert len(outside.bucket.objects) == stored
 
 
+def test_the_accessibility_check_runs_its_rules_on_the_drawing(world, outside, regulation):
+    run, findings = analyse(world, outside, check_types=["accessibility"])
+    assert run["status"] == "completed"
+    access = run["coverage"]["accessibility"]
+    assert access["status"] == "assessed" and access["method"] == "rules"
+    assert access["rulebooks"][0]["id"] == "ro-access-np051" and "door_sizes" in access["checks_performed"]
+    # this organization has no accessibility regulation, so the model part has nothing to quote and says so
+    assert access["model_pass"]["status"] == "not_assessed" and access["model_pass"]["action"] == "add_regulation"
+    (narrow,) = [f for f in findings if f["category"] == "accessibility"]
+    assert narrow["title"] == "Doors narrower than 0.80 m: U2 (0.70 m)" and narrow["severity"] == "warning"
+    rule = narrow["metadata"]["rule"]
+    assert rule["id"] == "RO-ACC-100" and rule["citation"]["clause"] == "V.4.1. (1)"
+
+
 def test_an_analysis_keeps_what_the_regulation_supports_and_drops_the_rest(world, outside, regulation):
     run, findings = analyse(world, outside, narrow_door)
     assert run["status"] == "completed"

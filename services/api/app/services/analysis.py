@@ -23,6 +23,7 @@ from app.grounding.findings import (
 from app.rules.citations import lookup
 from app.rules.library import load_rulebooks
 from app.core.config import settings
+from app.services.accessibility_analyzer import AccessibilityAnalyzer
 from app.services.fire_safety_analyzer import FireSafetyAnalyzer
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,7 @@ class AnalysisEngine:
         self._coverage: Dict[str, Dict[str, Any]] = {}
         self.profile_generator = SubmissionProfileGenerator(db)
         self.fire_safety_analyzer = FireSafetyAnalyzer()
+        self.accessibility_analyzer = AccessibilityAnalyzer()
     
     async def analyze_submission(
         self,
@@ -331,6 +333,18 @@ class AnalysisEngine:
         
         org_id = submission.project.org_id
         
+        if check_type == "accessibility" and self._drawing_files(submission_id):
+            # Fixed rules first, then the model against the accessibility regulations,
+            # told what the rules already reported. Without drawings only the model runs.
+            rule_findings = self._run_accessibility_rules(submission_id, profile, org_id, analysis_run_id)
+            rules = self._coverage.get("accessibility") or {}
+            model_findings = await self._run_model_check(
+                submission_id, profile, check_type, org_id, analysis_run_id, progress_callback,
+                already_reported=[(f.evidence or {}).get("title") or f.statement for f in rule_findings],
+            )
+            self._coverage["accessibility"] = combine_coverage(rules, self._coverage.get("accessibility") or {})
+            return rule_findings + model_findings
+
         if check_type != "fire_safety":
             return await self._run_model_check(
                 submission_id, profile, check_type, org_id, analysis_run_id, progress_callback,
@@ -582,6 +596,55 @@ class AnalysisEngine:
                     "data": file.parsed_metadata or {},
                 })
         return out
+
+    def _run_accessibility_rules(self, submission_id: UUID, profile: Dict[str, Any], org_id: UUID,
+                                 analysis_run_id: UUID) -> List[Finding]:
+        """The accessibility rules of the library, on what was read from the drawings."""
+        cad_files_metadata = self._drawing_files(submission_id)
+        submission = self.db.query(Submission).filter(Submission.id == submission_id).first()
+        analysis = self.accessibility_analyzer.analyze(
+            submission_profile=profile,
+            cad_files_metadata=cad_files_metadata,
+            declared=submission.declared if submission else None,
+        )
+        citations = self._verify_rule_citations(analysis["findings"], org_id)
+        findings = []
+        for finding_data in analysis["findings"]:
+            finding = Finding(
+                analysis_run_id=analysis_run_id,
+                severity=finding_data.get("severity", "info"),
+                category="accessibility",
+                statement=finding_data.get("title", "") + ": " + finding_data.get("description", ""),
+                confidence=finding_data.get("confidence", 0.7),
+                evidence={
+                    "title": finding_data.get("title", ""),
+                    "description": finding_data.get("description", ""),
+                    "location": finding_data.get("location"),
+                    "recommendation": finding_data.get("recommendation"),
+                    "references": finding_data.get("references", []),
+                    "rule": self._rule_evidence(finding_data.get("rule"), citations),
+                    "marks": finding_data.get("marks") or [],
+                },
+                status="pending",
+            )
+            self.db.add(finding)
+            findings.append(finding)
+        try:
+            self.db.commit()
+        except Exception as e:
+            self.db.rollback()
+            logger.error(f"Failed to save accessibility findings: {e}")
+            raise
+        self._coverage["accessibility"] = {
+            "status": "assessed",
+            "method": "rules",
+            "files_read": len(cad_files_metadata),
+            "checks_performed": analysis["checks_performed"],
+            "findings": len(findings),
+            "rulebooks": [book.summary() for book in load_rulebooks().values()
+                          if any(r.check == "accessibility" for r in book.rules.values())],
+        }
+        return findings
 
     async def _run_fire_safety_check(
         self,

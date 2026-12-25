@@ -183,6 +183,15 @@ class Rulebook:
     rules: Dict[str, Rule]
     titles: Dict[str, str] = field(default_factory=dict)   # the book's title in other languages
     histories: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)   # its change history, likewise
+    topics: List[Dict[str, Any]] = field(default_factory=list)   # the rules grouped by subject, in reading order
+    topic_titles: Dict[str, Dict[str, str]] = field(default_factory=dict)   # the subjects' names in other languages
+
+    def sections(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """The book's subjects, each with the ids of its rules, named in a language (default: the current one)."""
+        language = i18n.normalise(language) if language else i18n.current()
+        worded = self.topic_titles.get(language) or {}
+        return [{"id": t["id"], "title": worded.get(t["id"]) or t["title"], "rules": list(t["rules"])}
+                for t in self.topics]
 
     def history(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
         """The change history in a language (default: the current one); English where not worded."""
@@ -247,6 +256,18 @@ def validate(book: Dict[str, Any]) -> List[str]:
             errors.append(f"{where}: a house rule must not cite a clause")
         if rule.get("severity") == "critical" and rule.get("basis") != "regulation":
             errors.append(f"{where}: only a rule based on the regulation may be critical")
+    if book.get("topics"):      # a book that groups its rules by subject groups all of them, each once
+        placed: List[str] = []
+        for topic in book["topics"]:
+            if not topic.get("id") or not topic.get("title") or not topic.get("rules"):
+                errors.append(f"{name}: a topic has an id, a title and rules")
+            placed += list(topic.get("rules") or [])
+        for rid in sorted(set(placed) - seen):
+            errors.append(f"{name}/{rid}: a topic names a rule that does not exist")
+        for rid in sorted(seen - set(placed)):
+            errors.append(f"{name}/{rid}: is in no topic")
+        for rid in sorted({r for r in placed if placed.count(r) > 1}):
+            errors.append(f"{name}/{rid}: is in more than one topic")
     return errors
 
 
@@ -279,6 +300,10 @@ def validate_wording(book: Dict[str, Any], wording: Dict[str, Any]) -> List[str]
     for entry in book.get("changelog", []):
         if len(history.get(entry.get("version")) or []) != len(entry.get("changes") or []):
             errors.append(f"{name}: the changes of version {entry.get('version')} are not all worded")
+    topics = wording.get("topics") or {}
+    for topic in book.get("topics") or []:
+        if not str(topics.get(topic.get("id")) or "").strip():
+            errors.append(f"{name}: topic '{topic.get('id')}' is not worded")
     worded = wording.get("rules") or {}
     rules = {r["id"]: r for r in book.get("rules", [])}
     for rid in sorted(set(worded) - set(rules)):
@@ -314,6 +339,8 @@ def _build(book: Dict[str, Any], wording: Optional[Dict[str, Dict[str, Any]]] = 
         version=book["version"], released=book["released"], changelog=book["changelog"], rules=rules,
         titles={language: text["title"] for language, text in wording.items()},
         histories={language: text.get("changelog") or {} for language, text in wording.items()},
+        topics=book.get("topics") or [],
+        topic_titles={language: text.get("topics") or {} for language, text in wording.items()},
     )
 
 

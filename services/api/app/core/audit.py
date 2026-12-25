@@ -59,6 +59,8 @@ ACTIONS: Dict[str, str] = {
     "analysis.failed": "Analysis failed",
     "analysis.run_deleted": "Deleted an analysis run",
     "finding.reviewed": "Reviewed a finding",
+    "finding.commented": "Commented on a finding",
+    "submission.reviewer_assigned": "Assigned a reviewer",
     "report.generated": "Generated a report",
     "regulation.added": "Added a regulation",
     "regulation.deleted": "Deleted a regulation",

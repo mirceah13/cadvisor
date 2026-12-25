@@ -81,6 +81,7 @@ class FeedbackAction(str, enum.Enum):
     REJECT = "reject"
     MODIFY = "modify"
     NEEDS_INFO = "needs_info"
+    COMMENT = "comment"        # a note; the finding's status stays as it is
 
 
 class RulesetStatus(str, enum.Enum):
@@ -225,6 +226,9 @@ class Submission(Base, TimestampMixin, SoftDeleteMixin):
     declared = Column(JSONB, nullable=True)
     
     created_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+
+    # Who is asked to review this submission's findings
+    reviewer_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     
     # Relationships
     project = relationship("Project", back_populates="submissions")

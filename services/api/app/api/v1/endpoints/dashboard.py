@@ -254,6 +254,60 @@ async def get_dashboard_stats(
     )
 
 
+@router.get("/onboarding")
+def get_onboarding(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    How far an organization has got with its first review, read from what it
+    actually has: a regulation, a project, a drawing, a finished analysis, a
+    decided finding. The dashboard shows it as a checklist until all are done.
+    """
+    from app.models import FindingStatus, KBSourceStatus, KnowledgeSource
+    membership = get_current_membership(current_user, db)
+    if not membership:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not a member of any organization")
+    org_id = membership.org_id
+
+    def submissions():
+        return db.query(Submission).join(Project, Project.id == Submission.project_id).filter(
+            Project.org_id == org_id, Project.is_deleted == False, Submission.is_deleted == False)  # noqa: E712
+
+    regulation = db.query(KnowledgeSource.id).filter(
+        KnowledgeSource.org_id == org_id, KnowledgeSource.is_deleted == False,  # noqa: E712
+        KnowledgeSource.status == KBSourceStatus.INDEXED).first() is not None
+    project = db.query(Project.id).filter(Project.org_id == org_id, Project.is_deleted == False).first()  # noqa: E712
+    latest = submissions().order_by(desc(Submission.created_at)).first()
+    with_drawing = submissions().join(File, File.submission_id == Submission.id).filter(
+        File.is_deleted == False).order_by(desc(File.created_at)).first()  # noqa: E712
+    run = db.query(AnalysisRun).join(Submission, Submission.id == AnalysisRun.submission_id).join(
+        Project, Project.id == Submission.project_id).filter(
+        Project.org_id == org_id, Submission.is_deleted == False,  # noqa: E712
+        AnalysisRun.status == "completed").order_by(desc(AnalysisRun.created_at)).first()
+    decided = db.query(Finding.id).join(AnalysisRun, AnalysisRun.id == Finding.analysis_run_id).join(
+        Submission, Submission.id == AnalysisRun.submission_id).join(Project, Project.id == Submission.project_id).filter(
+        Project.org_id == org_id,
+        Finding.status.in_([FindingStatus.ACCEPTED, FindingStatus.REJECTED, FindingStatus.MODIFIED])).first() is not None
+
+    target = with_drawing or latest
+    steps = [
+        {"key": "regulation", "done": regulation},
+        {"key": "project", "done": project is not None},
+        {"key": "drawing", "done": with_drawing is not None},
+        {"key": "analysis", "done": run is not None},
+        {"key": "review", "done": decided},
+    ]
+    return {
+        "steps": steps,
+        "complete": all(step["done"] for step in steps),
+        "next": next((step["key"] for step in steps if not step["done"]), None),
+        "submission_id": str(target.id) if target else None,
+        "run_id": str(run.id) if run else None,
+        "run_submission_id": str(run.submission_id) if run else None,
+    }
+
+
 @router.get("/activity", response_model=RecentActivityResponse)
 async def get_recent_activity(
     limit: int = 10,

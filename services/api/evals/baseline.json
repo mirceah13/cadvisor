@@ -2,7 +2,7 @@
   "rulebooks": [
     {
       "id": "ro-fire-p118",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "regulation": "P 118-1/2025"
     }
   ],
@@ -156,14 +156,34 @@
         "unexpected": [],
         "passed": true
       }
+    },
+    {
+      "id": "measured-long-walk",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "deep-room-one-door",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
     }
   ],
   "summary": {
-    "cases": 15,
+    "cases": 17,
     "rules": {
-      "cases_passed": 15,
-      "cases": 15,
-      "expected": 45,
+      "cases_passed": 17,
+      "cases": 17,
+      "expected": 50,
       "missed": 0,
       "unexpected": 0
     }

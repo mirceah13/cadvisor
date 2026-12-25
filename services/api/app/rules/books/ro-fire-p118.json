@@ -3,9 +3,18 @@
   "title": "Fire safety, Romania",
   "jurisdiction": "RO",
   "regulation": "P 118-1/2025",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "released": "2026-12-25",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-25",
+      "changes": [
+        "Two new rules that use lengths measured on the plan's own geometry, with the limits of the travel distance tables.",
+        "RO-FIRE-125 reports a measured escape length over the limit, when at least as many ways out were found on the plan as the submitter declares.",
+        "RO-FIRE-126 reports a room with one way out whose walk to the door is longer than the dead-end length."
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2026-12-25",
@@ -602,6 +611,56 @@
       },
       "description": "The plan notes a travel distance of {value} m. For hotels and guest houses at fire stability level {level}, Table 80 allows {two} m with escape in two directions and {one} m in one direction (dead-end corridor). With {exits} exit(s) declared for the floor, the limit applied is {limit} m.",
       "recommendation": "Shorten the route, add an exit in another direction, or show that the note to Table 80 applies: with full detection, automatic extinguishing and smoke control the lengths may be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-125",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "measured_escape_over_limit",
+      "title": "Measured escape length of {value} m is over the limit",
+      "severity": "warning",
+      "confidence": 0.75,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.14.1. (1)",
+        "quote": "se determină pe traseul ce trebuie parcurs - în axul căilor de evacuare, de la punctul de plecare al utilizatorului până la cea mai apropiată uşă de evacuare"
+      },
+      "params": {
+        "tables": [
+          "RO-FIRE-120",
+          "RO-FIRE-121",
+          "RO-FIRE-122",
+          "RO-FIRE-123"
+        ]
+      },
+      "description": "Measured on the plan, the shortest walk from the farthest corner of room {room} to the nearest exit is {total} m, of which {inside} m inside the room. Counted from the room's door when the walk inside the room is within the one-direction limit, and from the corner otherwise, the escape length is {value} m. For this building's use at fire stability level {level}, {table} allows {two} m with escape in two directions and {one} m in one direction; with {exits} exit(s) declared for the floor, the limit applied is {limit} m. {count} room(s) on this plan are over it. The walk is measured straight across empty rooms, so the real route is not shorter.",
+      "recommendation": "Shorten the route or add an exit closer to this part of the floor. {found} way(s) out were found on the plan: an exit that is not drawn as a door on a door layer is not counted, so check the route shown on the drawing. With full detection, automatic extinguishing and smoke control, the note to {table} lets the lengths be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-126",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "room_one_way_out_too_deep",
+      "title": "Room {room} has one way out and a {inside} m walk to it",
+      "severity": "warning",
+      "confidence": 0.7,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.14.1. (2)",
+        "quote": "distanța de parcurs în aceeași direcție de la punctul de plecare până la punctul de inflexiune, nu depășește lungimea de coridor înfundat"
+      },
+      "params": {
+        "tables": [
+          "RO-FIRE-120",
+          "RO-FIRE-121",
+          "RO-FIRE-122",
+          "RO-FIRE-123"
+        ]
+      },
+      "description": "One way out of room {room} was found on the plan, and the walk from its farthest corner to that door is {inside} m. A walk in a single direction may not be longer than the dead-end length, which {table} sets at {one} m for this building's use at fire stability level {level}. {count} room(s) on this plan are in this situation.",
+      "recommendation": "Give the room a second way out in another direction, or shorten the walk to its door. If the room has another door that is not drawn on a door layer, this finding does not apply.",
       "status": "active"
     },
     {

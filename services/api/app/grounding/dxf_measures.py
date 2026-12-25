@@ -254,6 +254,17 @@ def read_travel_distances(doc) -> List[Dict[str, Any]]:
     return notes
 
 
+def _geometry(doc) -> Dict[str, Any]:
+    """Room areas, exits and escape lengths (app.grounding.dxf_geometry); never fails a reading."""
+    try:
+        from app.grounding.dxf_geometry import read_geometry
+        return read_geometry(doc)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).warning("The plan's geometry could not be measured", exc_info=True)
+        return {"notes": ["not_measured"]}
+
+
 def read_measures(doc) -> Dict[str, Any]:
     """Everything this module reads, in the shape stored with the parsed file."""
     uses = block_uses(doc)
@@ -264,4 +275,5 @@ def read_measures(doc) -> Dict[str, Any]:
         "stairs": read_stairs(doc, uses),
         "building_data": read_table(doc),
         "travel_distances": read_travel_distances(doc),
+        "geometry": _geometry(doc),
     }

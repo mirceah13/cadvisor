@@ -21,6 +21,7 @@ export const messages = defineMessages({
       minimum: 'minimum', people: 'people', ratings: 'ratings', required: 'required', tag: 'label',
       unit: 'unit', value: 'value', width: 'width', with_elements: ', and fire-rated elements',
       doors: 'doors', flows: 'flows', level: 'stability level', one: 'limit in one direction', two: 'limit in two directions',
+      inside: 'length inside the room', room: 'room', table: 'table', total: 'total length',
     } as Record<string, string>,
     params: {
       min_classes: 'classes: at least {v}',
@@ -39,6 +40,7 @@ export const messages = defineMessages({
       use: 'building use contains: {v}',
       limits_m: 'limit by stability level, two directions / one direction: {v}',
       limits_m2: 'limit by stability level, one storey / several: {v}',
+      tables: 'limits taken from: {v}',
     } as Record<string, string>,
     floorsStep: (floors: number, minutes: number) => `${floors}+ floors → ${minutes} min`,
     flowStep: (width: string, flows: number) => `${width} m → ${flows}`,
@@ -68,6 +70,7 @@ export const messages = defineMessages({
       minimum: 'minim', people: 'persoane', ratings: 'clase găsite', required: 'necesar', tag: 'etichetă',
       unit: 'unitate', value: 'valoare', width: 'lățime', with_elements: ' și elemente rezistente la foc',
       doors: 'uși', flows: 'fluxuri', level: 'nivel de stabilitate', one: 'limita într-o direcție', two: 'limita în două direcții',
+      inside: 'lungime în încăpere', room: 'încăpere', table: 'tabel', total: 'lungime totală',
     } as Record<string, string>,
     params: {
       min_classes: 'clase: cel puțin {v}',
@@ -86,6 +89,7 @@ export const messages = defineMessages({
       use: 'destinația conține: {v}',
       limits_m: 'limită după nivelul de stabilitate, două direcții / o direcție: {v}',
       limits_m2: 'limită după nivelul de stabilitate, un nivel / mai multe: {v}',
+      tables: 'limite preluate din: {v}',
     } as Record<string, string>,
     floorsStep: (floors: number, minutes: number) => `${floors}+ niveluri → ${minutes} min`,
     flowStep: (width: string, flows: number) => `${width} m → ${flows}`,

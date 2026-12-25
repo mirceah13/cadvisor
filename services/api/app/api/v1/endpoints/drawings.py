@@ -70,7 +70,7 @@ def get_drawing(
     if meta is None:
         result["reason"] = "This drawing could not be drawn."
         return result
-    result.update({"file_id": str(chosen.id), "aspect": meta["aspect"]})
+    result.update({"file_id": str(chosen.id), "aspect": meta["aspect"], "measured": meta.get("measured")})
 
     runs = db.query(AnalysisRun).filter(AnalysisRun.submission_id == submission_id)
     run = (runs.filter(AnalysisRun.id == analysis_run_id).first() if analysis_run_id

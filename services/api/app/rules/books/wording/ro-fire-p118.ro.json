@@ -3,6 +3,11 @@
   "language": "ro",
   "title": "Securitate la incendiu, România",
   "changelog": {
+    "1.2.0": [
+      "Două reguli noi care folosesc lungimi măsurate pe geometria planului, cu limitele din tabelele cu lungimi de evacuare.",
+      "RO-FIRE-125 semnalează o lungime de evacuare măsurată peste limită, atunci când pe plan au fost găsite cel puțin atâtea ieșiri câte declară proiectantul.",
+      "RO-FIRE-126 semnalează o încăpere cu o singură ieșire al cărei traseu până la ușă depășește lungimea de coridor înfundat."
+    ],
     "1.1.0": [
       "Nouă reguli noi, bazate pe articole din P 118-1/2025.",
       "Clădiri înalte: RO-FIRE-131 arată când clădirea se încadrează ca atare, iar RO-FIRE-103 semnalează o singură cale de evacuare într-o astfel de clădire.",
@@ -132,6 +137,16 @@
       "title": "Lungimea de evacuare de {value} m depășește limita pentru clădiri pentru turism",
       "description": "Pe plan este notată o lungime de evacuare de {value} m. Pentru clădiri pentru turism cu nivelul de stabilitate la incendiu {level}, Tabelul 80 admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție (coridor înfundat). Cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m.",
       "recommendation": "Scurtează traseul, adaugă o ieșire în altă direcție sau arată că se aplică nota la Tabelul 80: cu detectare cu acoperire totală, stingere automată și control al fumului, lungimile se pot majora cu 25%."
+    },
+    "RO-FIRE-125": {
+      "title": "Lungimea de evacuare măsurată, de {value} m, depășește limita",
+      "description": "Măsurat pe plan, cel mai scurt traseu din colțul cel mai îndepărtat al încăperii {room} până la cea mai apropiată ieșire are {total} m, din care {inside} m în interiorul încăperii. Socotită de la ușa încăperii atunci când traseul din încăpere se încadrează în limita pentru o direcție, iar altfel din colț, lungimea de evacuare este de {value} m. Pentru destinația acestei clădiri, la nivelul de stabilitate la incendiu {level}, {table} admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție; cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m. {count} încăpere(i) din acest plan o depășesc. Traseul este măsurat în linie dreaptă prin încăperi goale, deci traseul real nu este mai scurt.",
+      "recommendation": "Scurtează traseul sau adaugă o ieșire mai aproape de această parte a nivelului. Pe plan au fost găsite {found} ieșiri: o ieșire care nu este desenată ca ușă pe un strat de uși nu este numărată, așa că verifică traseul afișat pe planșă. Cu detectare cu acoperire totală, stingere automată și control al fumului, nota la {table} permite majorarea lungimilor cu 25%."
+    },
+    "RO-FIRE-126": {
+      "title": "Încăperea {room} are o singură ieșire și un traseu de {inside} m până la ea",
+      "description": "Pe plan a fost găsită o singură ieșire din încăperea {room}, iar traseul din colțul cel mai îndepărtat până la acea ușă are {inside} m. Un traseu într-o singură direcție nu poate fi mai lung decât lungimea de coridor înfundat, pe care {table} o stabilește la {one} m pentru destinația acestei clădiri, la nivelul de stabilitate la incendiu {level}. {count} încăpere(i) din acest plan sunt în această situație.",
+      "recommendation": "Asigură încăperii o a doua ieșire, în altă direcție, sau scurtează traseul până la ușă. Dacă încăperea are o altă ușă care nu este desenată pe un strat de uși, această constatare nu se aplică."
     },
     "RO-FIRE-131": {
       "title": "Clădirea se încadrează ca clădire înaltă",

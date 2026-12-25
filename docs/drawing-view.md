@@ -33,6 +33,13 @@ something missing (no stair found) has no place, and the page says so.
 - Short formatting codes some exporters write into text labels are mended
   before drawing.
 
+## Measurements on the plan
+
+When the plan has room outlines, a line under it says how many rooms were
+measured, their area, how many ways out were found and the longest walk to
+one. The walk is drawn dashed and the ways out are green squares; "Hide the
+route" takes them off. See [plan-geometry.md](plan-geometry.md).
+
 ## Limits
 
 - A DWG is drawn only where the converter is installed (see below). Without

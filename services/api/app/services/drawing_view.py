@@ -85,7 +85,8 @@ class DrawingViews:
         if view is None:
             return None
         svg_key, meta_key = self._keys(file)
-        meta = {"version": view["version"], "aspect": view["aspect"], "index": view["index"]}
+        meta = {"version": view["version"], "aspect": view["aspect"], "index": view["index"],
+                "measured": view.get("measured")}
         self._put(svg_key, gzip.compress(view["svg"].encode("utf-8")), "image/svg+xml")
         self._put(meta_key, json.dumps(meta).encode("utf-8"), "application/json")
         return meta
@@ -113,7 +114,9 @@ def pins_for(findings: List[Any], drawing_file_name: str, known: List[str], inde
     drawing = dxf_view.drawing_name(drawing_file_name)
     pins = []
     for finding in findings:
-        points, more = dxf_view.place(dxf_view.marks_of(finding.evidence, drawing, known), index)
+        marks = dxf_view.marks_of(finding.evidence, drawing, known)
+        points, more = dxf_view.place(marks, index)
         if points:
-            pins.append({"finding_id": str(finding.id), "points": points, "more": more})
+            pins.append({"finding_id": str(finding.id), "points": points, "more": more,
+                         "routes": dxf_view.routes(marks, index)})
     return pins

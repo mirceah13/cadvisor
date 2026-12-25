@@ -69,6 +69,12 @@ rest on the regulation:
 | RO-FIRE-131 | The building counts as a tall building (info) | definition, over 28 m | declared height |
 | RO-FIRE-140 | Built area over the limit for one fire compartment | Art. 3.1.2.6., Table 41 | built area and stability level in the building data |
 
+Version 1.2.0 added two rules on lengths measured on the plan's geometry
+(see [plan-geometry.md](plan-geometry.md)): RO-FIRE-125, a measured escape
+length over the table's limit (Art. 2.5.14.1. (1)), and RO-FIRE-126, a room
+with one way out and a walk to it longer than the dead-end length
+(Art. 2.5.14.1. (2)). 15 of the 27 rules now rest on the regulation.
+
 These rules report only what the facts settle. Where a fact is missing the
 rule is silent, and where it is ambiguous the rule takes the reading that
 favours the design:
@@ -95,9 +101,10 @@ favours the design:
 - The increases the notes to the tables allow (25% on travel distances, 25 to
   100% on areas, for detection, sprinklers and smoke control) are not applied:
   the finding names the note and leaves the judgement to the reviewer.
-- Travel distances are those the designer wrote down. The route is not yet
-  measured from the geometry, and uses other than offices, housing, shops and
-  hotels have no travel distance rule yet.
+- Uses other than offices, housing, shops and hotels have no travel distance
+  rule yet, noted or measured.
+- RO-FIRE-126 trusts the doors it found: a second door that is not drawn on a
+  door layer makes it report a room that is in fact fine.
 - RO-FIRE-113 counts flow units; it does not yet say how many are needed,
   because the capacity of one flow depends on the building use.
 - A drawing uploaded before version 1.1.0 has no travel distance notes on

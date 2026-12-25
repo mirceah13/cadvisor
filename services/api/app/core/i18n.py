@@ -178,6 +178,19 @@ RO = {
     "Door{tag}: width {width:.2f} m as tagged on the plan{height}{times}":
         "Ușa{tag}: lățime {width:.2f} m, conform etichetei de pe plan{height}{times}",
     ", height {height:.2f}": ", înălțime {height:.2f}",
+    "plan geometry": "geometria planului",
+    "{count} room outlines on the plan, {area:.0f} m² of floor area in all":
+        "{count} contururi de încăperi pe plan, {area:.0f} m² de suprafață în total",
+    "Built area {area:.0f} m², measured from the building outline":
+        "Arie construită {area:.0f} m², măsurată pe conturul clădirii",
+    "Longest escape length measured on the plan: {length:.1f} m, from room {room} to the nearest of "
+    "{ways} way(s) out found; {inside:.1f} m of it is inside the room. Measured straight across empty "
+    "rooms, so the real route is not shorter":
+        "Cea mai mare lungime de evacuare măsurată pe plan: {length:.1f} m, din încăperea {room} până la cea mai "
+        "apropiată dintre cele {ways} ieșiri găsite; {inside:.1f} m sunt în interiorul încăperii. Măsurată în linie "
+        "dreaptă prin încăperi goale, deci traseul real nu este mai scurt",
+    "The ways out found on the plan are between {low:.1f} and {high:.1f} m apart":
+        "Ieșirile găsite pe plan sunt la {low:.1f} până la {high:.1f} m una de alta",
     "Stair flight width {width:.2f} m, measured from the treads drawn on the plan":
         "Lățimea rampei scării {width:.2f} m, măsurată pe treptele desenate pe plan",
     "Stair tread depth {depth:.0f} cm, measured from the treads drawn on the plan":

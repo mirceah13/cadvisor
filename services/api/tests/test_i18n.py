@@ -386,3 +386,17 @@ def test_a_runs_reasons_reach_the_reader_in_their_language(world, db):
     one = world.owner.client.get(f"/api/v1/analysis/runs/{world.run_id}", headers=romanian)
     if one.status_code == 200:
         assert one.json()["coverage"]["accessibility"]["reason"].startswith("Baza de normative")
+
+
+def test_a_rulebooks_change_history_is_read_in_the_readers_language():
+    from app.rules.library import load_rulebooks, read_books, read_wording, validate_wording
+    book = next(iter(load_rulebooks().values()))
+    english, romanian = book.history("en"), book.history("ro")
+    assert [e["version"] for e in romanian] == [e["version"] for e in english]
+    assert romanian[0]["changes"][0].startswith("Prima carte de reguli")
+    assert english[0]["changes"][0].startswith("First rulebook")
+    # a translation that leaves a change out is refused
+    raw = next(b for b in read_books() if b["id"] == book.id)
+    wording = dict(read_wording(book.id)["ro"])
+    wording["changelog"] = {book.version: wording["changelog"][book.version][:-1]}
+    assert any("not all worded" in e for e in validate_wording(raw, wording))

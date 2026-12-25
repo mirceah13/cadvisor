@@ -2,6 +2,14 @@
   "book": "ro-fire-p118",
   "language": "ro",
   "title": "Securitate la incendiu, România",
+  "changelog": {
+    "1.0.0": [
+      "Prima carte de reguli. Cele unsprezece verificări care erau scrise în analizorul de incendiu sunt acum regulile RO-FIRE-001 până la 040.",
+      "Sunt marcate ca reguli de bună practică: niciuna nu se sprijină pe un articol, iar vechile trimiteri la secțiuni și tabele din normativ au fost eliminate.",
+      "O regulă de bună practică poate fi cel mult un avertisment, așa că patru constatări care erau critice sunt acum avertismente.",
+      "Reguli noi bazate pe articole din P 118-1/2025, care folosesc dimensiunile citite din planșă și datele declarate ale clădirii: RO-FIRE-101, 102, 110, 111 și 112."
+    ]
+  },
   "rules": {
     "RO-FIRE-001": {
       "title": "Lipsește legenda rezistenței la foc",

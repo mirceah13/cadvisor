@@ -43,12 +43,18 @@ const SEVERITY_STYLE: Record<Rule['severity'], string> = {
   info: 'bg-info/10 text-info',
 }
 
-/** Template placeholders such as {tag} read better as plain words in a catalogue. */
-const plain = (text: string) => text.replace(/\{(\w+)\}/g, (_, name) => `[${name.replace(/_/g, ' ')}]`)
+/** Template placeholders such as {tag} read better as plain words, in the reader's language. */
+const plain = (text: string, names: Record<string, string>) =>
+  text.replace(/\{(\w+)\}/g, (_, name) => {
+    const label = names[name] ?? name.replace(/_/g, ' ')
+    // A value that continues the sentence (", and …") keeps its space before the bracket
+    return `${/^[\s,]/.test(label) ? ' ' : ''}[${label.replace(/^[\s,]+/, '')}]`
+  })
 
 function RuleRow({ rule }: { rule: Rule }) {
   const params = Object.entries(rule.params ?? {})
   const m = useMessages(messages)
+  const fmt = useFormat()
   const c = useMessages(common)
   return (
     <li id={rule.id} className="scroll-mt-24 border-t px-6 py-4 first:border-t-0 target:bg-primary/5">
@@ -69,8 +75,8 @@ function RuleRow({ rule }: { rule: Rule }) {
           </Badge>
         )}
       </div>
-      <p className="mt-2 text-sm font-semibold">{plain(rule.title)}</p>
-      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{plain(rule.description)}</p>
+      <p className="mt-2 text-sm font-semibold">{plain(rule.title, m.values)}</p>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{plain(rule.description, m.values)}</p>
 
       {rule.citation ? (
         <div className="mt-3 text-xs">
@@ -97,7 +103,14 @@ function RuleRow({ rule }: { rule: Rule }) {
       {params.length > 0 && (
         <p className="mt-2 text-[11px] text-muted-foreground">
           <span className="font-semibold text-foreground">{m.thresholds}</span>{' '}
-          {params.map(([key, value]) => `${key.replace(/_/g, ' ')} ${JSON.stringify(value)}`).join(' · ')}
+          {params
+            .map(([key, value]) => {
+              const shown = Array.isArray(value)
+                ? value.map((step: any) => (Array.isArray(step) ? m.floorsStep(step[0], step[1]) : String(step))).join(', ')
+                : fmt.number(Number(value))
+              return (m.params[key] ?? `${key.replace(/_/g, ' ')} {v}`).replace('{v}', shown)
+            })
+            .join(' · ')}
         </p>
       )}
     </li>

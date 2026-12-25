@@ -49,6 +49,6 @@ def list_rulebooks(
         out.append({
             "id": book.id, "title": book.name(), "jurisdiction": book.jurisdiction,
             "regulation": book.regulation, "version": book.version, "released": book.released,
-            "changelog": book.changelog, "rules": rules,
+            "changelog": book.history(), "rules": rules,
         })
     return out

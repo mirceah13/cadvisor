@@ -142,6 +142,15 @@ _TEXT = {
             "note": "You are receiving this because you started the analysis, prepared the submission, review it or "
                     "wrote on this finding.",
         },
+        "payment": {
+            "subject": "A payment for {org} failed",
+            "lead": "The payment for the <strong>{plan}</strong> plan of <strong>{org}</strong> on CADVisor did not go through.",
+            "grace": "Nothing changes until <strong>{date}</strong>: the payment is tried again automatically, and you can "
+                     "change the card in the meantime. After that date, new projects, submissions and analyses wait "
+                     "until the payment is made. Everything already in the account stays where it is.",
+            "button": "Update the payment method",
+            "note": "You are receiving this because you manage billing for {org}.",
+        },
         "outcome": {
             "subject_approved": "Review complete, approved: {submission}",
             "subject_changes_requested": "Review complete, changes needed: {submission}",
@@ -212,6 +221,15 @@ _TEXT = {
             "button": "Deschide constatarea",
             "note": "Primești acest e-mail pentru că ai pornit analiza, ai pregătit documentația, o verifici sau ai scris "
                     "la această constatare.",
+        },
+        "payment": {
+            "subject": "O plată pentru {org} nu a reușit",
+            "lead": "Plata pentru planul <strong>{plan}</strong> al organizației <strong>{org}</strong> pe CADVisor nu a reușit.",
+            "grace": "Nu se schimbă nimic până la <strong>{date}</strong>: plata se reîncearcă automat, iar între timp poți "
+                     "schimba cardul. După această dată, proiectele, documentațiile și analizele noi așteaptă până la "
+                     "efectuarea plății. Tot ce există deja în cont rămâne la locul lui.",
+            "button": "Actualizează metoda de plată",
+            "note": "Primești acest e-mail pentru că gestionezi abonamentul organizației {org}.",
         },
         "outcome": {
             "subject_approved": "Verificare încheiată, aprobat: {submission}",
@@ -369,5 +387,20 @@ async def send_review_completed_email(email: str, link: str, submission: str, pr
       <a href="{link}" class="btn">{part["button"]}</a>
       <hr class="divider" />
       <p class="small">{part["note"]}</p>
+    """
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+async def send_payment_failed_email(email: str, link: str, org: str, plan: str, grace_until: str,
+                                    language: Optional[str] = None) -> None:
+    """`grace_until` is a date already written for the reader."""
+    part = _text(language)["payment"]
+    subject = part["subject"].format(org=org)
+    content = f"""
+      <p>{part["lead"].format(org=escape(org), plan=escape(plan))}</p>
+      <p>{part["grace"].format(date=escape(grace_until))}</p>
+      <a href="{link}" class="btn">{part["button"]}</a>
+      <hr class="divider" />
+      <p class="small">{part["note"].format(org=escape(org))}</p>
     """
     await send_email(email, subject, _render(escape(subject), content, language))

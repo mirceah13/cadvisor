@@ -73,14 +73,16 @@ Figures of a regulation are stored and given an image embedding by Jina
   images, release, backups.
 - **Build the production images in full.** CI builds them only when a change
   touches what they are made from; run the full build once before release.
-- **Billing.** Stripe is not connected; plans and usage limits are enforced
-  without payment.
+- **Billing.** Stripe is built (see [billing.md](billing.md)) but not switched on:
+  it needs a Stripe account, its keys and prices in `.env`, and one real test
+  payment end to end. `docker-compose.prod.yml` does not pass the `STRIPE_*`
+  settings to the API yet (left out so CI would not rebuild the production
+  images for it): add them with the release. Prices shown in the app come from
+  the code, not from Stripe; make them agree. No trial-ending email yet.
 - **Outside services.** The app depends on OpenAI (model and text
   embeddings), Jina (image embeddings) and, for a DWG retry, Autodesk. Each
   needs a production key, a spending limit and an alert before launch.
 
 ## Planned work not started
 
-From the current list of ten: finish the review workflow, a report worth
-submitting, revised submissions, billing, account lifecycle and data, launch
-hardening.
+From the current list of ten: account lifecycle and data, launch hardening.

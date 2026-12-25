@@ -177,3 +177,30 @@ def review_completed(run_id: str) -> List[str]:
         return [p.email for p in people]
     finally:
         db.close()
+
+
+def payment_failed(org_id: str) -> List[str]:
+    """Tell the people who manage an organization's billing that a payment failed. Returns the addresses written to."""
+    from app.core.rbac import has_permission
+    from app.models import OrgMember, OrgMemberStatus, Subscription
+    from app.services import stripe_billing
+
+    db = SessionLocal()
+    try:
+        organization = db.query(Organization).filter(Organization.id == UUID(str(org_id))).first()
+        subscription = db.query(Subscription).filter(Subscription.org_id == UUID(str(org_id))).first()
+        until = stripe_billing.grace_ends_at(subscription) if subscription else None
+        if not organization or not until:
+            return []
+        members = db.query(OrgMember, User).join(User, User.id == OrgMember.user_id).filter(
+            OrgMember.org_id == organization.id, OrgMember.status == OrgMemberStatus.ACTIVE).all()
+        people = [person for member, person in members if has_permission(member.role, "org:manage_billing")]
+        for person in people:
+            language = _language(person, organization)
+            date = f"{until:%d.%m.%Y}" if language == "ro" else f"{until:%d %B %Y}".lstrip("0")
+            _send(email.send_payment_failed_email(
+                person.email, f"{settings.FRONTEND_URL}/billing", organization.name,
+                subscription.plan.capitalize(), date, language))
+        return [p.email for p in people]
+    finally:
+        db.close()

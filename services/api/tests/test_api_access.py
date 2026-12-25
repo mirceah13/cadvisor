@@ -18,6 +18,8 @@ PUBLIC = {
     ("POST", "/api/v1/auth/reset-password"),
     ("GET", "/api/v1/organizations/invitations/lookup"), ("POST", "/api/v1/organizations/invitations/accept"),
     ("GET", "/api/v1/billing/tiers"),
+    # The payment provider calls this; it is believed only with the provider's signature (test_api_billing)
+    ("POST", "/api/v1/billing/webhook"),
 }
 
 # Signed-in routes that change something without a role check from app.core.rbac.require,

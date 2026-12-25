@@ -524,9 +524,22 @@ class Subscription(Base, TimestampMixin):
     
     provider_customer_id = Column(String(255), nullable=True)
     provider_subscription_id = Column(String(255), nullable=True)
+    # When a payment first failed and has not been made good since; the grace period counts from here
+    past_due_since = Column(DateTime(timezone=True), nullable=True)
     
     # Relationships
     organization = relationship("Organization", back_populates="subscription")
+
+
+class BillingEvent(Base):
+    """An event of the payment provider that was already handled, so a repeat delivery does nothing."""
+    __tablename__ = "billing_events"
+
+    id = Column(String(255), primary_key=True)
+    type = Column(String(100), nullable=False)
+    org_id = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    outcome = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class AuditLog(Base, TimestampMixin):

@@ -55,9 +55,11 @@ def test_production_warns_about_choices_an_operator_should_have_made_on_purpose(
     warnings = " ".join(settings().production_warnings())
     for name in ("ALLOWED_HOSTS", "SMTP_ENABLED", "BILLING_PROVIDER", "PURGE_DELETED_FILES"):
         assert name in warnings
-    quiet = settings(ALLOWED_HOSTS=["api.example.com"], SMTP_ENABLED=True, BILLING_PROVIDER="stripe",
-                     PURGE_DELETED_FILES=True)
-    assert quiet.production_warnings() == []
+    paid = dict(ALLOWED_HOSTS=["api.example.com"], SMTP_ENABLED=True, BILLING_PROVIDER="stripe", PURGE_DELETED_FILES=True,
+                STRIPE_WEBHOOK_SECRET="whsec_example", STRIPE_PRICE_PRO="price_pro")
+    assert settings(**paid, STRIPE_SECRET_KEY="sk_live_example").production_warnings() == []
+    assert "not set" in " ".join(settings(**paid).production_warnings())                      # no secret key
+    assert "test payments" in " ".join(settings(**paid, STRIPE_SECRET_KEY="sk_test_example").production_warnings())
 
 
 def test_ready_says_which_dependency_is_down_without_saying_why(client, monkeypatch):

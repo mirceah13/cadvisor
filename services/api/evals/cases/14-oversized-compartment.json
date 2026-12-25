@@ -1,0 +1,50 @@
+{
+  "id": "oversized-compartment",
+  "title": "A single-storey hall larger than one fire compartment",
+  "about": "The building data give a built area of 4.200 mp at fire stability level II. Table 41 (Art. 3.1.2.6) allows 3,500 m² for a civil building or fire compartment at levels I and II, and no compartment walls are drawn.",
+  "building": {
+    "floors": 1,
+    "area": 4200,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Sala expozitie",
+        "Hol",
+        "Depozit"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 2
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic",
+        "Suprafata construita": "4.200 mp"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 80,
+    "exits_floor": 2
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-140"
+    ]
+  }
+}

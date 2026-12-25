@@ -2,7 +2,7 @@
   "rulebooks": [
     {
       "id": "ro-fire-p118",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "regulation": "P 118-1/2025"
     }
   ],
@@ -10,8 +10,8 @@
     {
       "id": "sound-small-office",
       "rules": {
-        "expected": 1,
-        "reported": 1,
+        "expected": 2,
+        "reported": 2,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -80,8 +80,8 @@
     {
       "id": "narrow-low-escape-door",
       "rules": {
-        "expected": 4,
-        "reported": 4,
+        "expected": 5,
+        "reported": 5,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -110,8 +110,48 @@
     {
       "id": "school-narrow-routes",
       "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "tall-one-exit",
+      "rules": {
+        "expected": 4,
+        "reported": 4,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "office-long-travel",
+      "rules": {
         "expected": 2,
         "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "oversized-compartment",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "escape-stair-narrow",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -119,11 +159,11 @@
     }
   ],
   "summary": {
-    "cases": 11,
+    "cases": 15,
     "rules": {
-      "cases_passed": 11,
-      "cases": 11,
-      "expected": 31,
+      "cases_passed": 15,
+      "cases": 15,
+      "expected": 45,
       "missed": 0,
       "unexpected": 0
     }

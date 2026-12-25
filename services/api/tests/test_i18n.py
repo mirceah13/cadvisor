@@ -393,8 +393,9 @@ def test_a_rulebooks_change_history_is_read_in_the_readers_language():
     book = next(iter(load_rulebooks().values()))
     english, romanian = book.history("en"), book.history("ro")
     assert [e["version"] for e in romanian] == [e["version"] for e in english]
-    assert romanian[0]["changes"][0].startswith("Prima carte de reguli")
-    assert english[0]["changes"][0].startswith("First rulebook")
+    assert romanian[-1]["changes"][0].startswith("Prima carte de reguli")
+    assert english[-1]["changes"][0].startswith("First rulebook")
+    assert romanian[0]["version"] == book.version and len(romanian[0]["changes"]) == len(english[0]["changes"])
     # a translation that leaves a change out is refused
     raw = next(b for b in read_books() if b["id"] == book.id)
     wording = dict(read_wording(book.id)["ro"])

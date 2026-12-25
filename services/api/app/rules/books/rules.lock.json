@@ -53,6 +53,10 @@
         "fingerprint": "be219f8e9a85011f",
         "version": 1
       },
+      "RO-FIRE-103": {
+        "fingerprint": "034f2070a4960861",
+        "version": 1
+      },
       "RO-FIRE-110": {
         "fingerprint": "2eb0ae6ecc4ba442",
         "version": 1
@@ -64,8 +68,40 @@
       "RO-FIRE-112": {
         "fingerprint": "449ca17ab104341a",
         "version": 1
+      },
+      "RO-FIRE-113": {
+        "fingerprint": "ccc518704abced0e",
+        "version": 1
+      },
+      "RO-FIRE-114": {
+        "fingerprint": "1afe86fca6bc3666",
+        "version": 1
+      },
+      "RO-FIRE-120": {
+        "fingerprint": "955456fdf955c467",
+        "version": 1
+      },
+      "RO-FIRE-121": {
+        "fingerprint": "05f8be7310ce82d5",
+        "version": 1
+      },
+      "RO-FIRE-122": {
+        "fingerprint": "604ac15b621e8068",
+        "version": 1
+      },
+      "RO-FIRE-123": {
+        "fingerprint": "aa6a575b079373a6",
+        "version": 1
+      },
+      "RO-FIRE-131": {
+        "fingerprint": "0771859d20a55b24",
+        "version": 1
+      },
+      "RO-FIRE-140": {
+        "fingerprint": "e6ebe26d8337f61c",
+        "version": 1
       }
     },
-    "version": "1.0.0"
+    "version": "1.1.0"
   }
 }

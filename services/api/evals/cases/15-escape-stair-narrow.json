@@ -1,0 +1,57 @@
+{
+  "id": "escape-stair-narrow",
+  "title": "The declared escape stair is narrower than one flow unit",
+  "about": "One stair is drawn, 0.70 m wide, and the submitter declares one escape stair, so the drawn stair is the escape stair. Art. 2.5.15.1.1 (1) gives escape routes the width of Art. 2.5.11.1: at least 80 cm for one flow unit.",
+  "building": {
+    "floors": 2,
+    "area": 260,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Birou 1",
+        "Birou 2",
+        "Casa scarii"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 2
+        }
+      ],
+      "stairs": [
+        {
+          "width": 0.7,
+          "tread": 0.28
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 20,
+    "exits_floor": 2,
+    "escape_stairs": 1
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-040",
+      "RO-FIRE-114"
+    ]
+  }
+}

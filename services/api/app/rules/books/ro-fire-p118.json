@@ -3,9 +3,20 @@
   "title": "Fire safety, Romania",
   "jurisdiction": "RO",
   "regulation": "P 118-1/2025",
-  "version": "1.0.0",
-  "released": "2026-12-24",
+  "version": "1.1.0",
+  "released": "2026-12-25",
   "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-25",
+      "changes": [
+        "Nine new rules based on clauses of P 118-1/2025.",
+        "Tall buildings: RO-FIRE-131 says when the building counts as one, and RO-FIRE-103 reports a single escape route in it.",
+        "Escape widths: RO-FIRE-113 counts the flow units the declared escape doors give, and RO-FIRE-114 reports an escape stair narrower than one flow unit.",
+        "Travel distance: RO-FIRE-120 to 123 hold the distance noted on the plan against the tables for offices, housing, shops and hotels, by fire stability level.",
+        "Compartment area: RO-FIRE-140 holds the built area in the building data against Table 41."
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-12-24",
@@ -263,6 +274,26 @@
       "status": "active"
     },
     {
+      "id": "RO-FIRE-103",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "tall_building_single_route",
+      "title": "One escape route in a building {height} m high",
+      "severity": "critical",
+      "confidence": 0.85,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.3.1. (3)",
+        "quote": "este obligatorie asigurarea a minimum două căi de evacuare a utilizatorilor, indiferent de numărul utilizatorilor"
+      },
+      "params": {
+        "height_over_m": 28
+      },
+      "description": "The submitter declares the top floor in use at {height} m and {exits} exit from the floor. Above {limit} m the building is a tall building, and tall buildings need at least two escape routes whatever the number of people.",
+      "recommendation": "Provide a second, independent escape route from every floor.",
+      "status": "active"
+    },
+    {
       "id": "RO-FIRE-110",
       "version": 1,
       "check": "fire_safety",
@@ -313,6 +344,325 @@
       "basis": "practice",
       "description": "The submitter names door {tag} as part of the escape route, but no door with that tag was read from the drawings, so its size could not be checked.",
       "recommendation": "Check the tag against the door schedule, or correct it in the building details.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-113",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "escape_door_flows",
+      "title": "Escape doors give {flows} evacuation flow unit(s)",
+      "severity": "info",
+      "confidence": 0.85,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.11.1. (2)",
+        "quote": "Lăţimile intermediare ale unităţilor de trecere rezultate din calcul, se consideră valabile pentru trecerea numărului inferior de unităţi de trecere (fluxuri) de evacuare"
+      },
+      "params": {
+        "flow_widths_m": [
+          [
+            2.5,
+            5
+          ],
+          [
+            2.1,
+            4
+          ],
+          [
+            1.6,
+            3
+          ],
+          [
+            1.1,
+            2
+          ],
+          [
+            0.8,
+            1
+          ]
+        ]
+      },
+      "description": "By the widths tagged on the plan, the doors the submitter names on the escape route give: {doors}. That is {flows} flow unit(s) in all. A width between two steps counts for the lower number of flows.",
+      "recommendation": "Compare the total with the number of flow units the people on the floor need, by the evacuation capacity of one flow for this building's use.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-114",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "escape_stair_narrow",
+      "title": "An escape stair is narrower than one flow unit",
+      "severity": "warning",
+      "confidence": 0.75,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 2.5.15.1.1. (1)",
+        "quote": "Lăţimea liberă normată pentru căile de evacuare este cea stabilită la Art. 2.5.11.1."
+      },
+      "params": {
+        "min_width_m": 0.8
+      },
+      "description": "A stair flight measures {width} m on the plan, and the submitter counts every stair on it as an escape stair. An escape route needs the clear width of at least one flow unit, {minimum} m.",
+      "recommendation": "Widen the flight to at least {minimum} m clear, or do not count this stair as an escape route.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-120",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "travel_distance_over_limit",
+      "title": "Travel distance of {value} m is over the limit for offices",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 3.2.2.9., Tabelul 60",
+        "quote": "Lungimea de evacuare maximă admisă a traseului de parcurs pe căile de evacuare în clădirile administrative (cu excepţia sălilor aglomerate, a clădirilor înalte şi foarte înalte), sunt precizate în Tabelul 60"
+      },
+      "params": {
+        "use": [
+          "birou",
+          "administrativ",
+          "sediu",
+          "office"
+        ],
+        "limits_m": {
+          "I": [
+            45,
+            23
+          ],
+          "II": [
+            45,
+            23
+          ],
+          "III": [
+            30,
+            16
+          ],
+          "IV": [
+            16,
+            10
+          ],
+          "V": [
+            10,
+            6
+          ]
+        },
+        "not_over_height_m": 28
+      },
+      "description": "The plan notes a travel distance of {value} m. For offices at fire stability level {level}, Table 60 allows {two} m with escape in two directions and {one} m in one direction (dead-end corridor). With {exits} exit(s) declared for the floor, the limit applied is {limit} m.",
+      "recommendation": "Shorten the route, add an exit in another direction, or show that the note to Table 60 applies: with full detection, automatic extinguishing and smoke control the lengths may be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-121",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "travel_distance_over_limit",
+      "title": "Travel distance of {value} m is over the limit for housing",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 3.2.1.12., Tabelul 56",
+        "quote": "Lungimea maximă de evacuare admisă a traseului de parcurs pe căile de evacuare în clădirile de locuit (cu excepţia clădirilor înalte şi foarte înalte), sunt precizate în Tabelul 56"
+      },
+      "params": {
+        "use": [
+          "locui",
+          "apartament",
+          "reziden",
+          "residential",
+          "housing"
+        ],
+        "limits_m": {
+          "I": [
+            50,
+            25
+          ],
+          "II": [
+            50,
+            25
+          ],
+          "III": [
+            25,
+            12
+          ],
+          "IV": [
+            25,
+            12
+          ],
+          "V": [
+            12,
+            8
+          ]
+        },
+        "not_over_height_m": 28
+      },
+      "description": "The plan notes a travel distance of {value} m. For housing at fire stability level {level}, Table 56 allows {two} m with escape in two directions and {one} m in one direction (dead-end corridor). With {exits} exit(s) declared for the floor, the limit applied is {limit} m.",
+      "recommendation": "Shorten the route, add an exit in another direction, or show that the note to Table 56 applies: with full detection, automatic extinguishing and smoke control the lengths may be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-122",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "travel_distance_over_limit",
+      "title": "Travel distance of {value} m is over the limit for shops and public catering",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 3.2.3.19., Tabelul 64",
+        "quote": "Lungimea de evacuare maximă admisă a traseului de parcurs pe căile de evacuare în clădirile pentru comerţ (cu excepţia sălilor aglomerate, a clădirilor înalte şi foarte înalte), sunt precizate în Tabelul 64"
+      },
+      "params": {
+        "use": [
+          "comer",
+          "magazin",
+          "alimenta",
+          "restaurant",
+          "retail",
+          "shop"
+        ],
+        "limits_m": {
+          "I": [
+            42,
+            21
+          ],
+          "II": [
+            42,
+            21
+          ],
+          "III": [
+            21,
+            15
+          ],
+          "IV": [
+            15,
+            10
+          ],
+          "V": [
+            10,
+            6
+          ]
+        },
+        "not_over_height_m": 28
+      },
+      "description": "The plan notes a travel distance of {value} m. For shops and public catering at fire stability level {level}, Table 64 allows {two} m with escape in two directions and {one} m in one direction (dead-end corridor). With {exits} exit(s) declared for the floor, the limit applied is {limit} m.",
+      "recommendation": "Shorten the route, add an exit in another direction, or show that the note to Table 64 applies: with full detection, automatic extinguishing and smoke control the lengths may be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-123",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "travel_distance_over_limit",
+      "title": "Travel distance of {value} m is over the limit for hotels and guest houses",
+      "severity": "warning",
+      "confidence": 0.8,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 3.2.7.5., Tabelul 80",
+        "quote": "Lungimea maximă admisă a traseului de parcurs pe căile de evacuare în clădirile pentru turism (cu excepţia sălilor aglomerate, a clădirilor înalte şi foarte înalte), sunt precizate în Tabelul 80"
+      },
+      "params": {
+        "use": [
+          "hotel",
+          "motel",
+          "pensiun",
+          "caban",
+          "turism",
+          "hostel"
+        ],
+        "limits_m": {
+          "I": [
+            40,
+            20
+          ],
+          "II": [
+            40,
+            20
+          ],
+          "III": [
+            30,
+            16
+          ],
+          "IV": [
+            15,
+            10
+          ],
+          "V": [
+            10,
+            6
+          ]
+        },
+        "not_over_height_m": 28
+      },
+      "description": "The plan notes a travel distance of {value} m. For hotels and guest houses at fire stability level {level}, Table 80 allows {two} m with escape in two directions and {one} m in one direction (dead-end corridor). With {exits} exit(s) declared for the floor, the limit applied is {limit} m.",
+      "recommendation": "Shorten the route, add an exit in another direction, or show that the note to Table 80 applies: with full detection, automatic extinguishing and smoke control the lengths may be raised by 25%.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-131",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "tall_building",
+      "title": "The building counts as a tall building",
+      "severity": "info",
+      "confidence": 0.85,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Cap. 1, terminologie: clădire înaltă",
+        "quote": "cota superioară a stratului de uzură al pardoselii ultimului nivel folosit de utilizatori este situat la peste 28 m"
+      },
+      "params": {
+        "height_over_m": 28
+      },
+      "description": "The submitter declares the top floor in use at {height} m, which is over {limit} m. The provisions for tall buildings apply, and the travel distance tables for buildings of ordinary height do not.",
+      "recommendation": "Check the design against the chapter on tall buildings, including its own travel distances and fire brigade access.",
+      "status": "active"
+    },
+    {
+      "id": "RO-FIRE-140",
+      "version": 1,
+      "check": "fire_safety",
+      "evaluator": "compartment_area_over_limit",
+      "title": "Built area of {area} m² is over the limit for one fire compartment",
+      "severity": "warning",
+      "confidence": 0.75,
+      "basis": "regulation",
+      "citation": {
+        "clause": "Art. 3.1.2.6., Tabelul 41",
+        "quote": "ariile construite ale construcţiilor și compartimentelor de incendiu supraterane civile (Ac), se conformează potrivit prevederilor din Tabelul 41"
+      },
+      "params": {
+        "limits_m2": {
+          "I": [
+            3500,
+            3500
+          ],
+          "II": [
+            3500,
+            3500
+          ],
+          "III": [
+            2500,
+            2500
+          ],
+          "IV": [
+            2000,
+            1500
+          ],
+          "V": [
+            1000,
+            800
+          ]
+        }
+      },
+      "description": "The building data on the plan give a built area of {area} m² and fire stability level {level}. For a civil building of {floors} storey(s) at that level, Table 41 allows {limit} m² for a building or fire compartment.",
+      "recommendation": "Divide the building into fire compartments within the limit, or show that a note to Table 41 applies: the areas may be raised where full detection, or detection with sprinklers, is provided.",
       "status": "active"
     }
   ]

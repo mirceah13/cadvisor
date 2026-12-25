@@ -1,0 +1,59 @@
+{
+  "id": "tall-one-exit",
+  "title": "A tall building with one way out of the floor",
+  "about": "The top floor in use is declared at 31.5 m, over the 28 m that makes a tall building in P 118-1/2025, and the floor has one exit. Art. 2.5.3.1 (3) asks for two escape routes in tall buildings whatever the number of people, so the 8 people on the floor do not excuse it.",
+  "building": {
+    "floors": 10,
+    "area": 400,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Birou 1",
+        "Birou 2",
+        "Hol",
+        "Casa scarii"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 2
+        }
+      ],
+      "stairs": [
+        {
+          "width": 1.2,
+          "tread": 0.28
+        }
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "I",
+        "Risc de incendiu": "mic"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 8,
+    "exits_floor": 1,
+    "building_height_m": 31.5
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-030",
+      "RO-FIRE-040",
+      "RO-FIRE-103",
+      "RO-FIRE-131"
+    ]
+  }
+}

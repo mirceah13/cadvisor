@@ -15,6 +15,44 @@ from app.rules.library import rule_index
 logger = logging.getLogger(__name__)
 
 
+
+def _metres(value: float) -> str:
+    """28 -> "28", 31.5 -> "31.5": a length as a person writes it."""
+    return f"{float(value):g}"
+
+
+def _plain_label(text: str) -> str:
+    """Lower case, without diacritics, single spaces."""
+    import unicodedata
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c))
+    return re.sub(r"\s+", " ", plain).strip().lower()
+
+
+def _to_metres(value: Any, unit: Any) -> Optional[float]:
+    """A noted length in metres; None when the unit is not one a plan notes lengths in."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    factor = {"m": 1.0, "ml": 1.0, "cm": 0.01, "mm": 0.001}.get(str(unit or "m").strip().lower())
+    return number * factor if factor else None
+
+
+def _area_m2(text: str) -> Optional[float]:
+    """ "1.250,5 mp" -> 1250.5, "980 m2" -> 980.0. A dot before three digits is a thousands mark."""
+    found = re.search(r"\d[\d .]*(?:,\d+)?", str(text or ""))
+    if not found:
+        return None
+    number = found.group(0).strip()
+    if "," in number:
+        number = number.replace(".", "").replace(" ", "").replace(",", ".")
+    else:
+        number = re.sub(r"[ .](?=\d{3}(?:\D|$))", "", number).replace(" ", "")
+    try:
+        return float(number)
+    except ValueError:
+        return None
+
 class FireSafetyLegendDetector:
     """Detects and parses fire resistance legends in CAD files"""
     
@@ -492,6 +530,11 @@ class FireSafetyAnalyzer:
         analysis["findings"].extend(self._check_declared_escape(declared, cad_files_metadata))
         analysis["checks_performed"].append("declared_escape_route")
 
+        # 8. What the building data on the plan say, held against the regulation's tables
+        analysis["findings"].extend(self._check_travel_distance(declared, cad_files_metadata))
+        analysis["findings"].extend(self._check_compartment_area(submission_profile, declared, cad_files_metadata))
+        analysis["checks_performed"].append("regulation_tables")
+
         # Generate compliance summary
         analysis["compliance_summary"] = self._generate_compliance_summary(analysis["findings"])
         
@@ -785,6 +828,29 @@ class FireSafetyAnalyzer:
                 self._emit(findings, "RO-FIRE-102", source, people=people, exits=exits,
                            free_up_to=conditional["free_up_to"], limit=conditional["limit"])
 
+        height = declared.get("building_height_m")
+        if isinstance(height, (int, float)) and not isinstance(height, bool):
+            tall = self._params("RO-FIRE-131").get("height_over_m")
+            if tall and height > tall:
+                self._emit(findings, "RO-FIRE-131", source, height=_metres(height), limit=_metres(tall))
+            single = self._params("RO-FIRE-103").get("height_over_m")
+            if single and height > single and exits == 1:
+                self._emit(findings, "RO-FIRE-103", source, height=_metres(height), exits=exits, limit=_metres(single))
+
+        # Every stair on the plans is an escape stair when the submitter counts at least that many
+        stairs = [{**stair, "file": file_meta.get("file_name")}
+                  for file_meta in cad_files
+                  for stair in ((file_meta.get("data") or {}).get("measures") or {}).get("stairs") or []
+                  if isinstance(stair, dict)]
+        escape_stairs = declared.get("escape_stairs")
+        min_flight = self._params("RO-FIRE-114").get("min_width_m")
+        if min_flight and isinstance(escape_stairs, int) and stairs and escape_stairs >= len(stairs):
+            for stair in stairs:
+                width = stair.get("flight_width_m")
+                if width is not None and width < min_flight - 1e-9:
+                    self._emit(findings, "RO-FIRE-114", stair["file"], width=f"{width:.2f}",
+                               minimum=f"{min_flight:.2f}", marks=[{"stairs": True}])
+
         tags = [t for t in re.split(r"[,;\s]+", str(declared.get("escape_doors") or "")) if t]
         if tags:
             doors: Dict[str, Dict[str, Any]] = {}
@@ -806,6 +872,120 @@ class FireSafetyAnalyzer:
                 if min_height and height is not None and height < min_height - 1e-9:
                     self._emit(findings, "RO-FIRE-111", door["file"], tag=door["tag"],
                                height=f"{height:.2f}", minimum=f"{min_height:.2f}", marks=[{"door": door["tag"]}])
+
+            # How many flow units the named doors give, by the width steps of the regulation
+            steps = self._params("RO-FIRE-113").get("flow_widths_m")
+            sized = [doors[t.upper()] for t in dict.fromkeys(tags)
+                     if t.upper() in doors and doors[t.upper()].get("width_m") is not None]
+            if steps and sized:
+                def flows_of(width: float) -> int:
+                    return next((flows for at_least, flows in steps if width >= at_least - 1e-9), 0)
+                counted = [(d, flows_of(d["width_m"]) * int(d.get("count") or 1)) for d in sized]
+                listing = "; ".join(
+                    f"{d['tag']} ({d['width_m']:.2f} m" + (f" x {int(d['count'])}" if int(d.get("count") or 1) > 1 else "")
+                    + f"): {flows}" for d, flows in counted)
+                self._emit(findings, "RO-FIRE-113", source, doors=listing, flows=sum(f for _, f in counted),
+                           marks=[{"door": d["tag"]} for d, _ in counted])
+        return findings
+
+    # -- the building data table and the tables of the regulation ---------------------------------
+
+    @staticmethod
+    def _building_data(cad_files: List[Dict[str, Any]]) -> Dict[str, Tuple[str, str]]:
+        """Rows of the building data tables by plain label: {"risc de incendiu": ("mic", "plan.dxf")}."""
+        rows: Dict[str, Tuple[str, str]] = {}
+        for file_meta in cad_files:
+            for row in ((file_meta.get("data") or {}).get("measures") or {}).get("building_data") or []:
+                if isinstance(row, dict) and row.get("label") and row.get("value"):
+                    rows.setdefault(_plain_label(row["label"]), (str(row["value"]), file_meta.get("file_name")))
+        return rows
+
+    @classmethod
+    def _stability_level(cls, rows: Dict[str, Tuple[str, str]]) -> Optional[str]:
+        """
+        The fire stability level I to V from the building data. Plans drawn to the
+        earlier regulation call it "grad de rezistenta la foc"; the scale is the same.
+        """
+        for label, (value, _) in rows.items():
+            if label.startswith(("nivel de stabilitate", "grad de rezistenta la foc")):
+                found = re.search(r"\b(IV|V|III|II|I)\b", value.upper())
+                if found:
+                    return found.group(1)
+        return None
+
+    def _check_travel_distance(self, declared: Optional[Dict[str, Any]],
+                               cad_files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        RO-FIRE-120 to 123: a travel distance noted on the plan, against the table
+        for the building's use and fire stability level. Nothing is reported when
+        the use, the level or a noted distance is missing: none of them is assumed.
+        """
+        findings: List[Dict[str, Any]] = []
+        declared = declared or {}
+        rows = self._building_data(cad_files)
+        level = self._stability_level(rows)
+        use = " ".join([str(declared.get("building_use") or ""),
+                        *(value for label, (value, _) in rows.items() if label.startswith("destinatia"))])
+        use = _plain_label(use)
+        if not level or not use.strip():
+            return findings
+
+        noted = []
+        for file_meta in cad_files:
+            data = file_meta.get("data") or {}
+            for item in (data.get("measures") or {}).get("travel_distances") or []:
+                if isinstance(item, dict) and item.get("value_m") is not None:
+                    noted.append((float(item["value_m"]), item.get("text"), file_meta.get("file_name")))
+            # Drawings read through the conversion service carry their notes here instead
+            for item in data.get("evacuation") or []:
+                metres = _to_metres(item.get("value"), item.get("unit")) if isinstance(item, dict) else None
+                if metres is not None and not any(abs(metres - m) < 1e-6 and name == file_meta.get("file_name")
+                                                  for m, _, name in noted):
+                    noted.append((metres, item.get("text"), file_meta.get("file_name")))
+        if not noted:
+            return findings
+
+        exits, height = declared.get("exits_floor"), declared.get("building_height_m")
+        for rule_id in ("RO-FIRE-120", "RO-FIRE-121", "RO-FIRE-122", "RO-FIRE-123"):
+            params = self._params(rule_id)
+            if not params or not any(word in use for word in params["use"]):
+                continue
+            if isinstance(height, (int, float)) and height > params["not_over_height_m"]:
+                break       # tall buildings have their own table
+            two, one = params["limits_m"][level]
+            # One exit means one direction. With the number of exits unknown, only a
+            # distance over the larger limit is certainly too long.
+            limit = one if exits == 1 else two
+            for metres, text, file_name in noted:
+                if metres > limit + 1e-9:
+                    self._emit(findings, rule_id, file_name, value=_metres(metres), level=level, two=two, one=one,
+                               limit=limit, exits=exits if isinstance(exits, int) else "?",
+                               marks=[{"text": text}])
+            break
+        return findings
+
+    def _check_compartment_area(self, profile: Dict[str, Any], declared: Optional[Dict[str, Any]],
+                                cad_files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """RO-FIRE-140: the built area in the building data, against Table 41 for the stability level."""
+        findings: List[Dict[str, Any]] = []
+        limits = self._params("RO-FIRE-140").get("limits_m2")
+        rows = self._building_data(cad_files)
+        level = self._stability_level(rows)
+        built = next(((value, file_name) for label, (value, file_name) in rows.items()
+                      if label.startswith(("suprafata construita", "aria construita"))
+                      and "desfasurat" not in label), None)
+        if not limits or not level or not built:
+            return findings
+        area = _area_m2(built[0])
+        if area is None:
+            return findings
+        floors = int((profile or {}).get("building", {}).get("floors") or 0)
+        one_storey, more = limits[level]
+        # With the number of storeys unknown, the larger limit: only a certain excess is reported
+        limit = more if floors > 1 else one_storey
+        if area > limit + 1e-9:
+            self._emit(findings, "RO-FIRE-140", built[1], area=f"{area:g}", level=level, limit=limit,
+                       floors=floors if floors else 1, marks=[{"text": built[0], "contains": True}])
         return findings
 
     def _detect_compartmentation(self, cad_files: List[Dict[str, Any]]) -> bool:

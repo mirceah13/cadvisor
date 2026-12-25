@@ -23,6 +23,7 @@ from app.tasks.analysis import run_compliance_analysis, reanalyze_submission
 from app.core import i18n
 from app.rules.library import reword
 
+from app.services import review as review_state
 router = APIRouter()
 
 
@@ -97,6 +98,8 @@ class AnalysisRunResponse(BaseModel):
     # Why the run no longer describes the submission as it stands; empty when it still does
     outdated: List[str] = []
     error_message: Optional[str] = None
+    # How far the review of this run is, and its outcome once complete
+    review: Optional[Dict[str, Any]] = None
     created_at: str
     
     class Config:
@@ -271,6 +274,7 @@ def get_analysis_runs(
             started_by=(run.config or {}).get("started_by"),
             outdated=run_record.outdated((run.config or {}).get("inputs"), now) if run.status == "completed" else [],
             error_message=run.error_message,
+            review=review_state.state(db, run) if run.status == "completed" else None,
             created_at=run.created_at.isoformat()
         )
         for run in runs
@@ -331,6 +335,7 @@ def get_analysis_run_detail(
             ) if analysis_run.status == "completed" else []
         ),
         error_message=analysis_run.error_message,
+        review=review_state.state(db, analysis_run) if analysis_run.status == "completed" else None,
         created_at=analysis_run.created_at.isoformat()
     )
 
@@ -571,6 +576,11 @@ def update_finding(
     finding = get_finding_for_org(db, finding_id, org_id)
 
     before = {"status": finding.status.value, "recommendation": (finding.evidence or {}).get("recommendation")}
+    if request.status is not None and request.status != finding.status:
+        try:
+            review_state.ensure_open(finding.analysis_run)
+        except review_state.ReviewError as error:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error))
     if request.status is not None:
         finding.status = request.status
 

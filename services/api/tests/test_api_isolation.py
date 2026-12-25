@@ -25,6 +25,7 @@ BODIES = {
     ("PATCH", "/api/v1/organizations/members/{member_id}"): {"role": "viewer"},
     ("PUT", "/api/v1/submissions/{submission_id}/reviewer"): {"reviewer_id": None},
     ("POST", "/api/v1/feedback/findings/{finding_id}/comments"): {"text": "from outside"},
+    ("POST", "/api/v1/feedback/runs/{run_id}/review"): {"outcome": "approved"},
 }
 
 

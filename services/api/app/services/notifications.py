@@ -12,7 +12,9 @@ from uuid import UUID
 from app.core import email, i18n
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models import AnalysisRun, Finding, Organization, Project, Submission, User
+from app.models import (
+    AnalysisRun, Finding, FindingFeedback, Organization, OrgMember, OrgMemberStatus, Project, Submission, User,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -96,3 +98,82 @@ def analysis_finished(db, run: AnalysisRun) -> List[str]:
         _send(email.send_analysis_finished_email(
             person.email, link, submission.name, project.name, counts, not_assessed, _language(person, organization)))
     return [p.email for p in people.values()]
+
+
+def _involved(db, run: AnalysisRun, submission: Submission, organization: Organization, also=(), but=None) -> List[User]:
+    """
+    Who has a stake in a run's review: whoever started it, whoever prepared the
+    submission, its reviewer, and `also`. Only active members, never `but`.
+    """
+    ids = {submission.created_by, submission.reviewer_id, *also}
+    started_by = (run.config or {}).get("started_by")
+    if started_by:
+        starter = db.query(User).filter(User.email == started_by).first()
+        if starter:
+            ids.add(starter.id)
+    ids.discard(None)
+    ids.discard(but)
+    if not ids:
+        return []
+    return db.query(User).join(OrgMember, OrgMember.user_id == User.id).filter(
+        User.id.in_(ids), OrgMember.org_id == organization.id, OrgMember.status == OrgMemberStatus.ACTIVE).all()
+
+
+def finding_discussed(feedback_id: str) -> List[str]:
+    """
+    Tell the people involved that someone commented on a finding, or that a
+    reviewer needs information on it. Returns the addresses written to.
+    """
+    from app.rules.library import reword
+
+    db = SessionLocal()
+    try:
+        written = db.query(FindingFeedback).filter(FindingFeedback.id == UUID(str(feedback_id))).first()
+        action = getattr(written.action, "value", written.action) if written else None
+        if action not in ("comment", "needs_info"):
+            return []
+        finding = db.query(Finding).filter(Finding.id == written.finding_id).first()
+        run = finding.analysis_run if finding else None
+        place = _place(db, run.submission_id) if run else None
+        if not place:
+            return []
+        submission, project, organization = place
+        author = db.query(User).filter(User.id == written.reviewer_id).first()
+        earlier = [who for who, in db.query(FindingFeedback.reviewer_id).filter(FindingFeedback.finding_id == finding.id).all()]
+        people = _involved(db, run, submission, organization, also=earlier, but=written.reviewer_id)
+        link = f"{settings.FRONTEND_URL}/submissions/{submission.id}/analysis/{run.id}?finding={finding.id}"
+        for person in people:
+            language = _language(person, organization)
+            evidence = reword(finding.evidence, language) or {}
+            _send(email.send_finding_discussion_email(
+                person.email, link, submission.name, project.name,
+                (author.name or author.email) if author else "?",
+                evidence.get("title") or (finding.statement or "")[:120], written.notes or "",
+                question=action == "needs_info", language=language))
+        return [p.email for p in people]
+    finally:
+        db.close()
+
+
+def review_completed(run_id: str) -> List[str]:
+    """Tell the people who prepared the submission how its review ended. Returns the addresses written to."""
+    from app.services import review
+
+    db = SessionLocal()
+    try:
+        run = db.query(AnalysisRun).filter(AnalysisRun.id == UUID(str(run_id))).first()
+        done = review.outcome(run) if run else None
+        place = _place(db, run.submission_id) if done else None
+        if not place:
+            return []
+        submission, project, organization = place
+        people = _involved(db, run, submission, organization, but=UUID(done["by_id"]))
+        counts = review.progress(db, run.id)
+        link = f"{settings.FRONTEND_URL}/submissions/{submission.id}/analysis/{run.id}"
+        for person in people:
+            _send(email.send_review_completed_email(
+                person.email, link, submission.name, project.name, done["by"], done["outcome"], counts,
+                done.get("note"), _language(person, organization)))
+        return [p.email for p in people]
+    finally:
+        db.close()

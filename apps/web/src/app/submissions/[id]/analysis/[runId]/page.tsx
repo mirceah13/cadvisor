@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { useLoadingRouter } from '@/hooks/use-loading-router'
 import { apiClient } from '@/lib/api-client'
 import { DashboardNav } from '@/components/dashboard-nav'
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
-import { FindingReview, ReviewBar, useReviewTeam, type Review } from '@/components/finding-review'
+import { FindingReview, ReviewBar, useReviewTeam, type Review, type ReviewState } from '@/components/finding-review'
 import type { RunInputs } from '@/lib/activity'
 import { checkLabel } from '@/components/analysis-coverage'
 import { useFormat, useLang, useMessages } from '@/lib/i18n'
@@ -29,6 +29,7 @@ interface AnalysisRun {
   started_by?: string | null
   outdated?: string[]
   error_message?: string
+  review?: ReviewState | null
   created_at: string
 }
 
@@ -87,6 +88,23 @@ export default function AnalysisDetailPage() {
       console.error('Failed to fetch findings:', err)
     }
   }
+
+  // A decision or a comment changes the review's progress too
+  const refresh = () => {
+    fetchFindings()
+    fetchAnalysisRun()
+  }
+
+  // A link from an email names the finding it is about: bring it into view
+  const wanted = useSearchParams().get('finding')
+  useEffect(() => {
+    if (!wanted || !findings.length) return
+    const target = document.getElementById(`finding-${wanted}`)
+    if (target) {
+      target.scrollIntoView({ block: 'center' })
+      target.classList.add('ring-2', 'ring-primary')
+    }
+  }, [wanted, findings.length])
 
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
@@ -193,6 +211,9 @@ export default function AnalysisDetailPage() {
         {analysisRun.status === 'completed' && (
           <ReviewBar
             submissionId={analysisRun.submission_id}
+            runId={analysisRun.id}
+            review={analysisRun.review}
+            onChanged={refresh}
             findings={findings}
             rights={team.rights}
             reviewers={team.reviewers}
@@ -318,7 +339,7 @@ export default function AnalysisDetailPage() {
                 <CardContent>
                   <div className="space-y-4">
                     {findings.filter(f => f.severity === 'critical').map((finding) => (
-                      <div key={finding.id} className="p-4 rounded-lg border border-destructive/30 bg-destructive/5">
+                      <div key={finding.id} id={`finding-${finding.id}`} className="scroll-mt-24 p-4 rounded-lg border border-destructive/30 bg-destructive/5">
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
@@ -336,7 +357,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
-                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
+                        <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}
                   </div>
@@ -358,7 +379,7 @@ export default function AnalysisDetailPage() {
                 <CardContent>
                   <div className="space-y-4">
                     {findings.filter(f => f.severity === 'warning').map((finding) => (
-                      <div key={finding.id} className="p-4 rounded-lg border">
+                      <div key={finding.id} id={`finding-${finding.id}`} className="scroll-mt-24 p-4 rounded-lg border">
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
@@ -376,7 +397,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
-                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
+                        <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}
                   </div>
@@ -398,7 +419,7 @@ export default function AnalysisDetailPage() {
                 <CardContent>
                   <div className="space-y-4">
                     {findings.filter(f => f.severity === 'info').map((finding) => (
-                      <div key={finding.id} className="p-4 rounded-lg border">
+                      <div key={finding.id} id={`finding-${finding.id}`} className="scroll-mt-24 p-4 rounded-lg border">
                         <div className="flex items-start justify-between mb-2">
                           <div className="flex items-center gap-2">
                             {getSeverityIcon(finding.severity)}
@@ -410,7 +431,7 @@ export default function AnalysisDetailPage() {
                         <p className="text-sm text-muted-foreground">
                           {finding.description}
                         </p>
-                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
+                        <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}
                   </div>

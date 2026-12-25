@@ -131,6 +131,28 @@ _TEXT = {
             "button": "Open the results",
             "note": "Decision support only, not a certified review. Findings need a reviewer's decision.",
         },
+        "discussion": {
+            "subject_comment": "New comment: {submission}",
+            "subject_question": "Information requested: {submission}",
+            "lead_comment": "<strong>{by}</strong> commented on a finding of <strong>{submission}</strong> (project {project}).",
+            "lead_question": "<strong>{by}</strong> needs more information on a finding of <strong>{submission}</strong> "
+                             "(project {project}) before deciding on it.",
+            "finding": "Finding",
+            "button": "Open the finding",
+            "note": "You are receiving this because you started the analysis, prepared the submission, review it or "
+                    "wrote on this finding.",
+        },
+        "outcome": {
+            "subject_approved": "Review complete, approved: {submission}",
+            "subject_changes_requested": "Review complete, changes needed: {submission}",
+            "lead_approved": "<strong>{by}</strong> completed the review of <strong>{submission}</strong> (project {project}): "
+                             "<strong>approved</strong>.",
+            "lead_changes_requested": "<strong>{by}</strong> completed the review of <strong>{submission}</strong> "
+                                      "(project {project}): <strong>changes are needed</strong>.",
+            "counts": "Of {total} findings, {accepted} were confirmed, {rejected} dismissed and {needs_info} wait for information.",
+            "button": "Open the review",
+            "note": "The reviewer's decisions are closed until the review is reopened.",
+        },
     },
     "ro": {
         "footer": "Acest e-mail a fost trimis de CADVisor. Dacă nu tu ai făcut cererea, îl poți ignora.",
@@ -178,6 +200,29 @@ _TEXT = {
             "not_assessed": "{count} verificări nu au putut fi evaluate; pagina rulării explică de ce.",
             "button": "Deschide rezultatele",
             "note": "Doar sprijin pentru decizie, nu o verificare atestată. Constatările au nevoie de decizia unui verificator.",
+        },
+        "discussion": {
+            "subject_comment": "Comentariu nou: {submission}",
+            "subject_question": "Informații solicitate: {submission}",
+            "lead_comment": "<strong>{by}</strong> a comentat la o constatare din documentația <strong>{submission}</strong> "
+                            "(proiectul {project}).",
+            "lead_question": "<strong>{by}</strong> are nevoie de mai multe informații la o constatare din documentația "
+                             "<strong>{submission}</strong> (proiectul {project}) înainte de a decide.",
+            "finding": "Constatarea",
+            "button": "Deschide constatarea",
+            "note": "Primești acest e-mail pentru că ai pornit analiza, ai pregătit documentația, o verifici sau ai scris "
+                    "la această constatare.",
+        },
+        "outcome": {
+            "subject_approved": "Verificare încheiată, aprobat: {submission}",
+            "subject_changes_requested": "Verificare încheiată, sunt necesare modificări: {submission}",
+            "lead_approved": "<strong>{by}</strong> a încheiat verificarea documentației <strong>{submission}</strong> "
+                             "(proiectul {project}): <strong>aprobat</strong>.",
+            "lead_changes_requested": "<strong>{by}</strong> a încheiat verificarea documentației <strong>{submission}</strong> "
+                                      "(proiectul {project}): <strong>sunt necesare modificări</strong>.",
+            "counts": "Din {total} constatări, {accepted} au fost confirmate, {rejected} respinse, iar {needs_info} așteaptă informații.",
+            "button": "Deschide verificarea",
+            "note": "Deciziile verificatorului rămân închise până la redeschiderea verificării.",
         },
     },
 }
@@ -281,6 +326,46 @@ async def send_analysis_finished_email(email: str, link: str, submission: str, p
     extra = f'<p>{part["not_assessed"].format(count=not_assessed)}</p>' if counts and not_assessed else ""
     content = f"""
       <p>{lead}</p>{extra}
+      <a href="{link}" class="btn">{part["button"]}</a>
+      <hr class="divider" />
+      <p class="small">{part["note"]}</p>
+    """
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+_QUOTE = '<blockquote style="margin:12px 0;padding:8px 14px;border-left:4px solid #C96442;color:#444;">{text}</blockquote>'
+
+
+async def send_finding_discussion_email(email: str, link: str, submission: str, project: str, by: str, finding: str,
+                                        text_written: str, question: bool = False, language: Optional[str] = None) -> None:
+    """Someone wrote on a finding: a comment, or a reviewer's request for information."""
+    text = _text(language)
+    part = text["discussion"]
+    kind = "question" if question else "comment"
+    subject = part[f"subject_{kind}"].format(submission=submission)
+    lead = part[f"lead_{kind}"].format(by=escape(by), submission=escape(submission), project=escape(project))
+    said = _QUOTE.format(text=escape(text_written).replace("\n", "<br />")) if text_written else ""
+    content = f"""
+      <p>{lead}</p>
+      <p class="small">{part["finding"]}: <strong>{escape(finding)}</strong></p>{said}
+      <a href="{link}" class="btn">{part["button"]}</a>
+      <hr class="divider" />
+      <p class="small">{part["note"]}</p>
+    """
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+async def send_review_completed_email(email: str, link: str, submission: str, project: str, by: str, outcome: str,
+                                      counts: dict, note: Optional[str] = None, language: Optional[str] = None) -> None:
+    """`outcome` is approved or changes_requested; `counts` has total, accepted, rejected, needs_info."""
+    text = _text(language)
+    part = text["outcome"]
+    subject = part[f"subject_{outcome}"].format(submission=submission)
+    lead = part[f"lead_{outcome}"].format(by=escape(by), submission=escape(submission), project=escape(project))
+    said = _QUOTE.format(text=escape(note).replace("\n", "<br />")) if note else ""
+    content = f"""
+      <p>{lead}</p>
+      <p>{part["counts"].format(**counts)}</p>{said}
       <a href="{link}" class="btn">{part["button"]}</a>
       <hr class="divider" />
       <p class="small">{part["note"]}</p>

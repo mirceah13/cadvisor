@@ -2,6 +2,7 @@
 
 import { DashboardOverview } from '@/components/dashboard/overview'
 import { OnboardingChecklist } from '@/components/dashboard/onboarding-checklist'
+import { MyReviews } from '@/components/dashboard/my-reviews'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { FindingSeverityChart } from '@/components/dashboard/finding-severity-chart'
 import { SubmissionTrendChart } from '@/components/dashboard/submission-trend-chart'
@@ -124,6 +125,8 @@ export default function DashboardPage() {
         />
 
         <OnboardingChecklist />
+
+        <MyReviews />
 
         <ErrorBoundary>
           <DashboardOverview

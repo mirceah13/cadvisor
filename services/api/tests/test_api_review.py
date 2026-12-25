@@ -135,3 +135,173 @@ def test_the_first_run_checklist_follows_what_the_organization_has(world, signup
     after = world.owner.get("/api/v1/dashboard/onboarding").json()
     assert {s["key"]: s["done"] for s in after["steps"]}["review"] is True
     assert after["complete"] == done["regulation"]          # everything else is done
+
+
+# --- completing a review -----------------------------------------------------------------------------
+
+REVIEW = "/api/v1/feedback/runs/{}/review"
+
+
+def decide(account, finding_id, action, **more):
+    return account.post("/api/v1/feedback/feedback", json={"finding_id": finding_id, "action": action, **more})
+
+
+def other_finding(world):
+    return next(f["id"] for f in findings(world) if f["id"] != world.finding_id)
+
+
+def test_a_run_shows_how_far_its_review_is(world, member):
+    reviewer = member(world.owner, "reviewer")
+    run = world.owner.get(f"/api/v1/analysis/runs/{world.run_id}").json()
+    assert run["review"] == {"total": 2, "decided": 0, "pending": 2, "needs_info": 0, "accepted": 0, "rejected": 0,
+                             "outcome": None, "complete": False, "can_approve": False, "can_request_changes": False}
+    decide(reviewer, world.finding_id, "needs_info", notes="Which door?")
+    decide(reviewer, other_finding(world), "reject")
+    state = reviewer.get(REVIEW.format(world.run_id)).json()
+    assert (state["decided"], state["pending"], state["needs_info"], state["rejected"]) == (1, 0, 1, 1)
+    # a finding waiting for information stops an approval, not a request for changes
+    assert state["can_approve"] is False and state["can_request_changes"] is True
+    listed = world.owner.get(f"/api/v1/analysis/submissions/{world.submission_id}/runs").json()[0]
+    assert listed["review"]["needs_info"] == 1
+
+
+def test_a_review_is_completed_only_when_every_finding_has_a_decision(world, member, db):
+    from app.models import AuditLog
+    reviewer, contributor = member(world.owner, "reviewer"), member(world.owner, "contributor")
+    url = REVIEW.format(world.run_id)
+    early = reviewer.post(url, json={"outcome": "changes_requested"})
+    assert early.status_code == 409 and "2 finding(s) are still waiting" in early.json()["detail"]
+    decide(reviewer, world.finding_id, "accept")
+    decide(reviewer, other_finding(world), "reject")
+    assert contributor.post(url, json={"outcome": "approved"}).status_code == 403
+    assert reviewer.post(url, json={"outcome": "maybe"}).status_code == 409
+
+    done = reviewer.post(url, json={"outcome": "changes_requested", "note": "  Widen door U2.  "})
+    assert done.status_code == 200, done.text
+    state = done.json()
+    assert state["complete"] is True and state["outcome"] == "changes_requested" and state["by"] == "Reviewer"
+    assert state["note"] == "Widen door U2." and state["at"]
+    assert reviewer.post(url, json={"outcome": "approved"}).status_code == 409           # already complete
+    record = db.query(AuditLog).filter(AuditLog.action == "review.completed").one()
+    assert record.details["outcome"] == "changes_requested" and record.details["accepted"] == 1
+    assert world.owner.get(f"/api/v1/analysis/runs/{world.run_id}").json()["review"]["outcome"] == "changes_requested"
+
+
+def test_decisions_are_closed_once_the_review_is_complete_and_open_again_when_it_is_reopened(world, member, db):
+    from app.models import AuditLog
+    reviewer, contributor = member(world.owner, "reviewer"), member(world.owner, "contributor")
+    second = other_finding(world)
+    decide(reviewer, world.finding_id, "accept")
+    decide(reviewer, second, "accept")
+    url = REVIEW.format(world.run_id)
+    assert reviewer.post(url, json={"outcome": "approved"}).status_code == 200
+
+    closed = decide(reviewer, world.finding_id, "reject")
+    assert closed.status_code == 409 and "Reopen" in closed.json()["detail"]
+    assert reviewer.put(f"/api/v1/feedback/findings/{second}/status", json={"status": "rejected"}).status_code == 409
+    assert reviewer.post("/api/v1/feedback/findings/bulk-update",
+                         json={"finding_ids": [second], "status": "rejected"}).status_code == 409
+    assert reviewer.patch(f"/api/v1/analysis/findings/{second}", json={"status": "rejected"}).status_code == 409
+    # people can still talk about a finding
+    assert contributor.post(f"/api/v1/feedback/findings/{second}/comments", json={"text": "Noted."}).status_code == 201
+    assert {f["status"] for f in findings(world)} == {"accepted"}
+
+    assert contributor.delete(url).status_code == 403
+    reopened = reviewer.delete(url)
+    assert reopened.status_code == 200 and reopened.json()["complete"] is False and reopened.json()["outcome"] is None
+    assert reviewer.delete(url).status_code == 409
+    assert decide(reviewer, world.finding_id, "reject").status_code == 201
+    assert db.query(AuditLog).filter(AuditLog.action == "review.reopened").one().details["outcome"] == "approved"
+
+
+def test_another_organization_cannot_see_or_complete_the_review(world, signup):
+    stranger = signup("Atelier Beta")
+    url = REVIEW.format(world.run_id)
+    assert stranger.get(url).status_code == 404
+    assert stranger.post(url, json={"outcome": "approved"}).status_code == 404
+    assert stranger.delete(url).status_code == 404
+
+
+# --- who hears about it -------------------------------------------------------------------------------
+
+def test_a_comment_reaches_the_people_involved_and_not_its_author(world, member, outside):
+    reviewer, contributor, viewer = member(world.owner, "reviewer"), member(world.owner, "contributor"), member(world.owner, "viewer")
+    world.owner.put(f"/api/v1/submissions/{world.submission_id}/reviewer", json={"reviewer_id": reviewer.user["id"]})
+    comments = f"/api/v1/feedback/findings/{world.finding_id}/comments"
+
+    sent = len(outside.emails)
+    contributor.post(comments, json={"text": "Door U2 is <b>not</b> on the escape route."})
+    mails = outside.emails[sent:]
+    # the owner prepared the submission, the reviewer reviews it; the viewer has no part in it
+    assert sorted(m["to"] for m in mails) == sorted([world.owner.email, reviewer.email])
+    mail = mails[0]
+    assert mail["subject"] == "New comment: Faza DTAC" and "Contributor</strong> commented" in mail["html"]
+    assert "Escape door U2 is narrower than one flow unit" in mail["html"]
+    assert "&lt;b&gt;not&lt;/b&gt;" in mail["html"] and "<b>not</b>" not in mail["html"]
+    assert f"/submissions/{world.submission_id}/analysis/{world.run_id}?finding={world.finding_id}" in mail["html"]
+
+    # someone who wrote on the finding hears about what follows
+    sent = len(outside.emails)
+    world.owner.post(comments, json={"text": "Agreed."})
+    assert sorted(m["to"] for m in outside.emails[sent:]) == sorted([contributor.email, reviewer.email])
+
+
+def test_a_request_for_information_is_sent_as_a_question_and_a_plain_decision_is_not_sent(world, member, outside):
+    reviewer = member(world.owner, "reviewer")
+    reviewer.put("/api/v1/auth/me/language", json={"language": "ro"})
+    world.owner.put("/api/v1/auth/me/language", json={"language": "ro"})
+    sent = len(outside.emails)
+    decide(reviewer, world.finding_id, "needs_info", notes="Care ușă este U2?")
+    (mail,) = outside.emails[sent:]
+    assert mail["to"] == world.owner.email and mail["subject"] == "Informații solicitate: Faza DTAC"
+    assert "Care ușă este U2?" in mail["html"] and 'lang="ro"' in mail["html"]
+    assert "Escape door U2 is narrower than one flow unit" in mail["html"]    # the finding it is about
+
+    sent = len(outside.emails)
+    decide(reviewer, world.finding_id, "accept")
+    decide(reviewer, other_finding(world), "reject", notes="Not relevant here.")
+    assert outside.emails[sent:] == []
+
+
+def test_the_outcome_of_a_review_is_sent_to_those_who_prepared_the_submission(world, member, outside, monkeypatch):
+    reviewer = member(world.owner, "reviewer")
+    world.owner.put(f"/api/v1/submissions/{world.submission_id}/reviewer", json={"reviewer_id": reviewer.user["id"]})
+    decide(reviewer, world.finding_id, "accept")
+    decide(reviewer, other_finding(world), "reject")
+    sent = len(outside.emails)
+    reviewer.post(REVIEW.format(world.run_id), json={"outcome": "changes_requested", "note": "Widen door U2."})
+    (mail,) = outside.emails[sent:]
+    assert mail["to"] == world.owner.email and mail["subject"] == "Review complete, changes needed: Faza DTAC"
+    assert "Of 2 findings, 1 were confirmed, 1 dismissed and 0 wait for information." in mail["html"]
+    assert "Widen door U2." in mail["html"] and f"/analysis/{world.run_id}" in mail["html"]
+
+    # a mail server that is down does not undo the review
+    from app.core import email
+
+    async def down(*args, **kwargs):
+        raise OSError("mail server down")
+    monkeypatch.setattr(email, "send_email", down)
+    reviewer.delete(REVIEW.format(world.run_id))
+    again = reviewer.post(REVIEW.format(world.run_id), json={"outcome": "approved"})
+    assert again.status_code == 200 and again.json()["complete"] is True
+
+
+def test_a_reviewer_sees_their_queue_with_what_is_waiting_first(world, member):
+    reviewer = member(world.owner, "reviewer")
+    assert reviewer.get("/api/v1/dashboard/reviews").json() == {"waiting": 0, "reviews": []}
+    world.owner.put(f"/api/v1/submissions/{world.submission_id}/reviewer", json={"reviewer_id": reviewer.user["id"]})
+    empty = world.owner.post("/api/v1/submissions", json={"name": "Faza PT", "project_id": world.project_id}).json()
+    world.owner.put(f"/api/v1/submissions/{empty['id']}/reviewer", json={"reviewer_id": reviewer.user["id"]})
+
+    queue = reviewer.get("/api/v1/dashboard/reviews").json()
+    assert queue["waiting"] == 1
+    assert [(r["submission"], r["status"]) for r in queue["reviews"]] == [("Faza DTAC", "waiting"), ("Faza PT", "no_analysis")]
+    first = queue["reviews"][0]
+    assert first["project"] == "Bloc A" and first["run_id"] == world.run_id and first["review"]["pending"] == 2
+    assert world.owner.get("/api/v1/dashboard/reviews").json()["reviews"] == []
+
+    decide(reviewer, world.finding_id, "accept")
+    decide(reviewer, other_finding(world), "accept")
+    reviewer.post(REVIEW.format(world.run_id), json={"outcome": "approved"})
+    queue = reviewer.get("/api/v1/dashboard/reviews").json()
+    assert queue["waiting"] == 0 and [r["status"] for r in queue["reviews"]] == ["no_analysis", "complete"]

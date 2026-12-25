@@ -61,6 +61,8 @@ ACTIONS: Dict[str, str] = {
     "finding.reviewed": "Reviewed a finding",
     "finding.commented": "Commented on a finding",
     "submission.reviewer_assigned": "Assigned a reviewer",
+    "review.completed": "Completed a review",
+    "review.reopened": "Reopened a review",
     "report.generated": "Generated a report",
     "regulation.added": "Added a regulation",
     "regulation.deleted": "Deleted a regulation",

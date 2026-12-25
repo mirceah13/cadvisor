@@ -31,14 +31,53 @@ On screen: the bar at the top of an analysis run.
 
 Decisions and comments are both stored in `finding_feedback` and in the audit trail.
 
+## Completing a review
+
+A review of an analysis run ends with an outcome, given by someone who may
+decide on findings:
+
+| Outcome | Allowed when |
+| --- | --- |
+| `approved` | every finding is accepted or rejected |
+| `changes_requested` | no finding is still pending (some may wait for information) |
+
+- `GET /api/v1/feedback/runs/{run_id}/review` returns the progress (`total`,
+  `decided`, `pending`, `needs_info`, `accepted`, `rejected`), whether each
+  outcome is allowed, and the outcome once given (`outcome`, `by`, `at`, `note`).
+  The same object is on every completed run as `review`.
+- `POST` to the same address with `{"outcome": ..., "note": ...}` completes it.
+- `DELETE` reopens it.
+
+While a review is complete, decisions on its findings are closed: deciding,
+changing a status and bulk updates answer 409. Comments stay open. Completing
+and reopening are in the audit trail (`review.completed`, `review.reopened`).
+The outcome is kept on the run (`config.review`), so a new analysis of the same
+submission starts a new review.
+
+On screen: **Complete the review** in the bar at the top of an analysis run.
+
+## A reviewer's queue
+
+`GET /api/v1/dashboard/reviews` lists the submissions the caller is asked to
+review, with the review state of each one's latest completed analysis: those
+waiting for decisions first, then those with no analysis yet, then the
+completed ones. The dashboard shows it as **Your reviews** to anyone who has
+been asked to review something.
+
 ## Emails
 
 | When | To | Language |
 | --- | --- | --- |
 | A reviewer is assigned | the reviewer | theirs, else the organization's |
 | An analysis finishes or fails | whoever started it and the reviewer (once, if the same person) | each person's |
+| Someone comments on a finding, or a reviewer asks for information on it | whoever started the analysis, whoever created the submission, its reviewer and everyone who wrote on that finding before; never the author | each person's |
+| A review is completed | whoever started the analysis, whoever created the submission and its reviewer; never the person who completed it | each person's |
 
-A mail server that is down never fails the analysis or the assignment.
+The email about a finding links straight to it (`?finding=<id>` on the run
+page, which scrolls to it). Accepting or rejecting a finding sends nothing: the
+outcome email sums those up. Only active members are written to.
+
+A mail server that is down never fails the analysis, the assignment, a comment or a review.
 In development, emails land in Mailpit.
 
 ## First-run checklist
@@ -65,4 +104,6 @@ U2 is on the escape route and is too narrow and too low (RO-FIRE-110, 111), and
 
 ## Not built yet
 
-- A reviewer per finding, mentions, and notifications for comments.
+- A reviewer per finding, and mentions.
+- A way to turn these emails off per person.
+- The outcome of a review does not move the submission's own status, and is not yet in the PDF report.

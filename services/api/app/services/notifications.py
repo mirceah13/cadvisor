@@ -23,6 +23,11 @@ def _language(person: User, organization: Organization) -> str:
     return i18n.normalise(person.language or organization.language)
 
 
+def _wants(person: User, kind: str) -> bool:
+    """A person can turn each kind of notification off on their profile (app.services.account)."""
+    return bool((person.notifications or {}).get(kind, True))
+
+
 def _send(coroutine) -> None:
     try:
         try:
@@ -53,7 +58,7 @@ def reviewer_assigned(submission_id: str, by: str) -> None:
             return
         submission, project, organization = place
         person = db.query(User).filter(User.id == submission.reviewer_id).first()
-        if not person:
+        if not person or not _wants(person, "reviewer_assigned"):
             return
         _send(email.send_reviewer_assigned_email(
             person.email, f"{settings.FRONTEND_URL}/submissions/{submission.id}", submission.name, project.name,
@@ -81,6 +86,7 @@ def analysis_finished(db, run: AnalysisRun) -> List[str]:
         reviewer = db.query(User).filter(User.id == submission.reviewer_id).first()
         if reviewer:
             people[reviewer.id] = reviewer
+    people = {id_: person for id_, person in people.items() if _wants(person, "analysis_finished")}
     if not people:
         return []
 
@@ -141,6 +147,7 @@ def finding_discussed(feedback_id: str) -> List[str]:
         author = db.query(User).filter(User.id == written.reviewer_id).first()
         earlier = [who for who, in db.query(FindingFeedback.reviewer_id).filter(FindingFeedback.finding_id == finding.id).all()]
         people = _involved(db, run, submission, organization, also=earlier, but=written.reviewer_id)
+        people = [person for person in people if _wants(person, "finding_discussed")]
         link = f"{settings.FRONTEND_URL}/submissions/{submission.id}/analysis/{run.id}?finding={finding.id}"
         for person in people:
             language = _language(person, organization)
@@ -168,6 +175,7 @@ def review_completed(run_id: str) -> List[str]:
             return []
         submission, project, organization = place
         people = _involved(db, run, submission, organization, but=UUID(done["by_id"]))
+        people = [person for person in people if _wants(person, "review_completed")]
         counts = review.progress(db, run.id)
         link = f"{settings.FRONTEND_URL}/submissions/{submission.id}/analysis/{run.id}"
         for person in people:

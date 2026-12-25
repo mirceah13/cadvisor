@@ -34,6 +34,7 @@ _ADMIN = _REVIEWER | {
     "org:update",
     "org:invite",
     "org:audit",           # read the audit trail of the whole organization
+    "org:export",          # download everything the organization holds
     "project:delete",
     "submission:delete",   # includes deleting analysis runs
     "kb:create",

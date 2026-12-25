@@ -91,7 +91,8 @@ export default function SignupPage() {
         password: formData.password,
         full_name: formData.fullName,
         organization_name: formData.organizationName,
-        language: lang
+        language: lang,
+        accept_terms: formData.acceptTerms
       })
 
       if (response.data) {

@@ -83,6 +83,26 @@ Figures of a regulation are stored and given an image embedding by Jina
   embeddings), Jina (image embeddings) and, for a DWG retry, Autodesk. Each
   needs a production key, a spending limit and an alert before launch.
 
+- **Account lifecycle** (see [account-lifecycle.md](account-lifecycle.md)).
+  - The privacy notice and the terms (`/privacy`, `/terms`) are drafts: a
+    lawyer has not read them, and the operator's name and contact are missing.
+  - Deleted organizations and deleted files are only removed for good when
+    `PURGE_DELETED_FILES` is on. Turn it on in production, or the dates the
+    app promises are not kept.
+  - Two-step verification is not built.
+  - A person cannot change their own name or email address.
+  - Sessions show the browser but not the network address: sign-in goes
+    through the web server, so the API sees that server's address. Showing the
+    real one needs a trusted-proxy setting (launch hardening).
+  - The export is built while the request waits. For an organization with
+    gigabytes of drawings it should become a background job with a download
+    link by email.
+  - `AUDIT_LOG_RETENTION_DAYS` exists as a setting but nothing enforces it:
+    the audit trail is kept as long as the organization exists, which is what
+    the privacy notice says. Decide which it should be.
+  - Sign-up records agreement to the terms when the web form sends it, but
+    the API does not refuse a sign-up without it.
+
 ## Planned work not started
 
-From the current list of ten: account lifecycle and data, launch hardening.
+From the current list of ten: launch hardening.

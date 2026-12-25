@@ -62,6 +62,27 @@ def is_token_blacklisted(jti: str) -> bool:
         return False
 
 
+def _session_key(session_id: str) -> str:
+    return f"session:ended:{session_id}"
+
+
+def end_session(session_id: str) -> None:
+    """Stop every access token that carries this session id, at once."""
+    try:
+        get_redis().setex(_session_key(str(session_id)), settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS * 86400, "1")
+    except Exception as e:
+        # The session's row is marked too, so its refresh token is refused; an access token lives out its half hour
+        logger.error(f"Failed to end session {session_id}: {e}")
+
+
+def is_session_ended(session_id: str) -> bool:
+    try:
+        return get_redis().exists(_session_key(str(session_id))) == 1
+    except Exception as e:
+        logger.error(f"Redis error checking session {session_id}: {e}")
+        return False
+
+
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against its hash"""
     return pwd_context.verify(plain_password, hashed_password)
@@ -139,6 +160,15 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Reject tokens of a session that was ended (from another device, or by a password change)
+    session_id = payload.get("sid")
+    if session_id and is_session_ended(session_id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has ended",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     user_id: str = payload.get("sub")
     if user_id is None:
         raise HTTPException(
@@ -161,6 +191,7 @@ async def get_current_user(
 
     # The organization this token was issued for (see app.core.org.get_current_membership)
     user.token_org_id = payload.get("org_id")
+    user.token_session_id = session_id
     return user
 
 

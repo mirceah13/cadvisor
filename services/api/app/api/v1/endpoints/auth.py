@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core import audit, i18n
+from app.core.i18n import tr
 from app.core.database import get_db
 from app.core.org import get_current_membership
 from app.core.email import (
@@ -26,6 +27,7 @@ from app.core.email import (
     send_password_reset_email,
     send_verification_email,
 )
+from app.services import account
 from app.core.security import (
     blacklist_token,
     create_access_token,
@@ -44,6 +46,7 @@ from app.models import (
     SubscriptionStatus,
     User,
     UserRole,
+    UserSession,
 )
 
 router = APIRouter()
@@ -151,6 +154,8 @@ class SignupRequest(BaseModel):
     organization_name: str
     # The interface language at sign-up: the organization starts in it
     language: Optional[str] = None
+    # They ticked the box agreeing to the terms and the privacy notice
+    accept_terms: bool = False
 
     @field_validator("password")
     @classmethod
@@ -205,8 +210,20 @@ class EmailVerifySchema(BaseModel):
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def _token_data(user: User, org_id) -> dict:
-    return {"sub": str(user.id), "email": user.email, "org_id": str(org_id)}
+def _token_data(user: User, org_id, session_id: Optional[str] = None) -> dict:
+    data = {"sub": str(user.id), "email": user.email, "org_id": str(org_id)}
+    if session_id:
+        data["sid"] = str(session_id)      # the sign-in these tokens belong to (app.services.account)
+    return data
+
+
+def _unique_slug(db: Session, name: str) -> str:
+    """A slug no organization has yet, deleted ones included."""
+    base = slugify(name) or "organization"
+    slug = base
+    while db.query(Organization).filter(Organization.slug == slug).first():
+        slug = f"{base}-{secrets.token_hex(2)}"
+    return slug
 
 
 def _user_payload(user: User, org_member: OrgMember) -> dict:
@@ -235,7 +252,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
 
     organization = Organization(
         name=body.organization_name,
-        slug=slugify(body.organization_name),
+        slug=_unique_slug(db, body.organization_name),
         language=i18n.normalise(body.language),
     )
     db.add(organization)
@@ -267,6 +284,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         email_verify_token=_hash_token(verify_token),
         email_verify_token_expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
         language=i18n.normalise(body.language) if body.language else None,
+        terms_accepted_at=datetime.now(timezone.utc) if body.accept_terms else None,
     )
     db.add(user)
     db.flush()
@@ -280,6 +298,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
     db.add(org_member)
     audit.record(db, "auth.registered", org_id=organization.id, user=user,
                  details={"organization": organization.name})
+    session_id = account.start_session(db, user)
     db.commit()
     db.refresh(user)
 
@@ -288,7 +307,7 @@ async def register(request: Request, body: SignupRequest, background_tasks: Back
         logger.info(f"[DEV] Email verification token for {user.email}: {verify_token}")
     background_tasks.add_task(send_verification_email, user.email, verify_token, organization.language)
 
-    data = _token_data(user, organization.id)
+    data = _token_data(user, organization.id, session_id)
     return TokenResponse(
         access_token=create_access_token(data),
         refresh_token=create_refresh_token(data),
@@ -323,6 +342,22 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
 
     org_member = get_current_membership(user, db)
     if not org_member:
+        # The password was right. If their organization was deleted and is still waiting
+        # to be removed, say so: an owner can restore it with the same email and password.
+        waiting = account.pending_deletion(db, user)
+        if waiting:
+            _clear_failed_attempts(body.email)
+            can_restore = any(o.id == waiting.id for o in account.restorable(db, user))
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "organization_deleted",
+                    "message": tr("This organization was deleted and is waiting to be removed for good."),
+                    "organization": waiting.name,
+                    "removed_after": waiting.purge_after.isoformat() if waiting.purge_after else None,
+                    "can_restore": can_restore,
+                },
+            )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -331,10 +366,11 @@ async def login(request: Request, body: LoginRequest, db: Session = Depends(get_
     _clear_failed_attempts(body.email)
     user.last_login_at = datetime.now(timezone.utc)
     audit.record(db, "auth.signed_in", org_id=org_member.org_id, user=user)
+    session_id = account.start_session(db, user)
     db.commit()
 
     logger.info(f"User logged in: {user.email}")
-    data = _token_data(user, org_member.org_id)
+    data = _token_data(user, org_member.org_id, session_id)
     return TokenResponse(
         access_token=create_access_token(data),
         refresh_token=create_refresh_token(data),
@@ -377,7 +413,18 @@ async def refresh_token(request: RefreshRequest, db: Session = Depends(get_db)):
     if not org_member:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No active org membership")
 
-    data = _token_data(user, org_member.org_id)
+    # Stay in the same sign-in, unless it was ended from elsewhere
+    session_id = payload.get("sid")
+    if session_id:
+        session = db.query(UserSession).filter(UserSession.id == session_id, UserSession.user_id == user.id).first()
+        if not session or session.revoked_at is not None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session has ended")
+        session.last_seen_at = datetime.now(timezone.utc)
+    else:
+        session_id = account.start_session(db, user)      # a token from before sessions were kept
+    db.commit()
+
+    data = _token_data(user, org_member.org_id, session_id)
     return TokenResponse(
         access_token=create_access_token(data),
         refresh_token=create_refresh_token(data),
@@ -401,12 +448,12 @@ async def switch_organization(
         OrgMember.org_id == body.organization_id,
         OrgMember.status == OrgMemberStatus.ACTIVE,
     ).first()
-    if not org_member:
+    if not org_member or org_member.organization.is_deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
 
     audit.record(db, "auth.switched_organization", org_id=org_member.org_id, user=current_user)
     db.commit()
-    data = _token_data(current_user, org_member.org_id)
+    data = _token_data(current_user, org_member.org_id, getattr(current_user, "token_session_id", None))
     return TokenResponse(
         access_token=create_access_token(data),
         refresh_token=create_refresh_token(data),
@@ -415,8 +462,8 @@ async def switch_organization(
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    """Revoke the current access token."""
+async def logout(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)):
+    """Revoke the current access token and end the sign-in it belongs to, so its refresh token stops too."""
     try:
         payload = decode_token(credentials.credentials)
         jti = payload.get("jti")
@@ -425,6 +472,12 @@ async def logout(credentials: HTTPAuthorizationCredentials = Depends(security)):
             remaining = int(exp - datetime.now(timezone.utc).timestamp())
             if remaining > 0:
                 blacklist_token(jti, remaining)
+        session_id = payload.get("sid")
+        if session_id:
+            session = db.query(UserSession).filter(UserSession.id == session_id).first()
+            if session and session.revoked_at is None:
+                account.end_session(db, session)
+                db.commit()
     except HTTPException:
         pass  # Already invalid — fine
 
@@ -471,6 +524,7 @@ async def reset_password(request: PasswordResetConfirmSchema, db: Session = Depe
     user.password_hash = get_password_hash(request.new_password)
     user.password_reset_token = None
     user.password_reset_token_expires_at = None
+    account.end_sessions(db, user.id)        # whoever was signed in with the old password is signed out
     audit.record(db, "auth.password_reset", org_id=_home_org(user, db), user=user)
     db.commit()
     logger.info(f"Password reset for user: {user.email}")
@@ -488,6 +542,8 @@ async def change_password(
     if not verify_password(request.current_password, current_user.password_hash):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
     current_user.password_hash = get_password_hash(request.new_password)
+    # Every other device is signed out; this one stays
+    account.end_sessions(db, current_user.id, keep=getattr(current_user, "token_session_id", None))
     audit.record(db, "auth.password_changed", org_id=_home_org(current_user, db), user=current_user)
     db.commit()
     logger.info(f"Password changed for: {current_user.email}")

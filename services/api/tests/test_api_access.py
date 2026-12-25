@@ -16,6 +16,8 @@ PUBLIC = {
     ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/verify-email"), ("POST", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/reset-password"),
+    # Takes the email and password itself: nobody can be signed in to a deleted organization
+    ("POST", "/api/v1/auth/restore-organization"),
     ("GET", "/api/v1/organizations/invitations/lookup"), ("POST", "/api/v1/organizations/invitations/accept"),
     ("GET", "/api/v1/billing/tiers"),
     # The payment provider calls this; it is believed only with the provider's signature (test_api_billing)
@@ -29,6 +31,10 @@ WRITES_WITHOUT_ROLE_CHECK = {
     ("POST", "/api/v1/auth/logout"): "acts on the caller's own session",
     ("POST", "/api/v1/auth/change-password"): "acts on the caller's own account",
     ("PUT", "/api/v1/auth/me/language"): "acts on the caller's own account",
+    ("PUT", "/api/v1/auth/me/notifications"): "acts on the caller's own account",
+    ("POST", "/api/v1/auth/me/delete"): "acts on the caller's own account, after their password",
+    ("DELETE", "/api/v1/auth/sessions/{session_id}"): "acts on the caller's own sessions",
+    ("POST", "/api/v1/auth/sessions/end-others"): "acts on the caller's own sessions",
     ("POST", "/api/v1/organizations"): "any signed-in user may found an organization",
     ("PATCH", "/api/v1/organizations/members/{member_id}"): "role checked in the handler (test_team_changes_need_the_right_role)",
     ("DELETE", "/api/v1/organizations/members/{member_id}"): "role checked in the handler (test_team_changes_need_the_right_role)",

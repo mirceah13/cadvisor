@@ -12,6 +12,14 @@ export function useAuth() {
   const user = session?.user
 
   const signOut = async () => {
+    // End the sign-in on the server too, so it leaves the list of sessions and its tokens stop
+    const token = session?.user?.accessToken
+    if (token) {
+      const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+      await fetch(`${api}/api/v1/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).catch(
+        () => undefined,
+      )
+    }
     await nextAuthSignOut({ redirect: false })
     router.push('/auth/login')
   }

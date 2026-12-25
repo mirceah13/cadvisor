@@ -3,12 +3,14 @@ API v1 Router - Main router that includes all sub-routers
 """
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, organizations, projects, submissions, submissions_crud, files, analysis, kb, billing, feedback, reports, dashboard, rules, drawings, audit
+from app.api.v1.endpoints import auth, organizations, projects, submissions, submissions_crud, files, analysis, kb, billing, feedback, reports, dashboard, rules, drawings, audit, account
 
 api_router = APIRouter(redirect_slashes=False)
 
 # Include all endpoint routers
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+api_router.include_router(account.auth_router, prefix="/auth", tags=["Account"])
+api_router.include_router(account.org_router, prefix="/organizations", tags=["Account"])
 api_router.include_router(organizations.router, prefix="/organizations", tags=["Organizations"])
 api_router.include_router(projects.router, prefix="/projects", tags=["Projects"])
 api_router.include_router(submissions_crud.router, prefix="/submissions", tags=["Submissions"])

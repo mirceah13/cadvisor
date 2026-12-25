@@ -35,6 +35,11 @@ class OrganizationResponse(BaseModel):
     is_current: bool = False
     # What findings, reports and invitations are written in
     language: str = "en"
+    # Days a deleted submission or file is kept before its stored copy is removed, and whether that is the default
+    retention_days: Optional[int] = None
+    retention_is_default: bool = True
+    # Days a deleted organization can still be restored
+    deletion_wait_days: Optional[int] = None
     
     class Config:
         from_attributes = True
@@ -119,9 +124,11 @@ async def list_organizations(
     """
     memberships = (
         db.query(OrgMember)
+        .join(Organization, Organization.id == OrgMember.org_id)
         .filter(
             OrgMember.user_id == current_user.id,
             OrgMember.status == OrgMemberStatus.ACTIVE,
+            Organization.is_deleted == False,  # noqa: E712
         )
         .all()
     )
@@ -135,7 +142,7 @@ async def list_organizations(
             description=m.organization.description,
             role=m.role.value,
             is_current=bool(current and current.id == m.id),
-            language=m.organization.language,
+            language=m.organization.language, **_retention(m.organization),
         )
         for m in memberships
         if not m.organization.is_deleted
@@ -295,8 +302,18 @@ def _invitation_response(member: OrgMember) -> InvitationResponse:
     )
 
 
+def _retention(organization: Organization) -> dict:
+    return {
+        "retention_days": organization.retention_days or settings.SOFT_DELETE_RETENTION_DAYS,
+        "retention_is_default": organization.retention_days is None,
+        "deletion_wait_days": settings.ORG_DELETION_GRACE_DAYS,
+    }
+
+
 class OrganizationSettings(BaseModel):
-    language: str
+    language: Optional[str] = None
+    # Days a deleted submission or file is kept (7 to 365); 0 goes back to the installation's default
+    retention_days: Optional[int] = Field(None, ge=0, le=365)
 
 
 @router.patch("/current", response_model=OrganizationResponse)
@@ -310,12 +327,27 @@ def update_current_organization(
     The language the organization's findings, reports and invitations are
     written in. Findings already made keep the language they were written in.
     """
-    language = str(body.language or "").strip().lower()
+    organization = db.query(Organization).filter(Organization.id == org_id).first()
+    membership = get_current_membership(current_user, db)
+    if body.language is None and body.retention_days is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Nothing to change")
+    language = str(body.language or organization.language).strip().lower()
     if language not in i18n.LANGUAGES:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail=f"language must be one of: {', '.join(i18n.LANGUAGES)}")
-    organization = db.query(Organization).filter(Organization.id == org_id).first()
-    membership = get_current_membership(current_user, db)
+    if body.retention_days is not None:
+        days = body.retention_days or None
+        if days is not None and days < 7:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="retention_days must be between 7 and 365")
+        if days != organization.retention_days:
+            audit.record(db, "org.retention_changed", org_id=org_id, user=current_user,
+                         resource=("organization", org_id),
+                         details={"changes": audit.changes(
+                             {"retention_days": organization.retention_days or settings.SOFT_DELETE_RETENTION_DAYS},
+                             {"retention_days": days or settings.SOFT_DELETE_RETENTION_DAYS})})
+            organization.retention_days = days
+            db.commit()
     if organization.language != language:
         audit.record(db, "org.language_changed", org_id=org_id, user=current_user,
                      resource=("organization", org_id),
@@ -325,7 +357,7 @@ def update_current_organization(
     return OrganizationResponse(
         id=str(organization.id), name=organization.name, slug=organization.slug,
         description=organization.description, role=membership.role.value, is_current=True,
-        language=organization.language,
+        language=organization.language, **_retention(organization),
     )
 
 

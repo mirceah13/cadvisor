@@ -9,6 +9,7 @@ export const messages = defineMessages({
     languageFailed: 'The language could not be changed',
     description: 'Who is in your organization and what they can do',
     activity: 'Activity',
+    organizationData: 'Organization and data',
     roles: { viewer: 'Viewer', contributor: 'Contributor', reviewer: 'Reviewer', admin: 'Admin', owner: 'Owner' } as Record<string, string>,
     can: {
       viewer: 'Read everything, download reports',
@@ -70,6 +71,7 @@ export const messages = defineMessages({
     languageFailed: 'Limba nu a putut fi schimbată',
     description: 'Cine face parte din organizația ta și ce poate face',
     activity: 'Activitate',
+    organizationData: 'Organizație și date',
     roles: { viewer: 'Cititor', contributor: 'Proiectant', reviewer: 'Verificator', admin: 'Administrator', owner: 'Proprietar' } as Record<string, string>,
     can: {
       viewer: 'Vede tot și descarcă rapoarte',

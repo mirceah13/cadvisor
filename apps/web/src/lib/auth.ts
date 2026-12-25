@@ -18,7 +18,7 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
         remember: { label: 'Remember me', type: 'text' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           return null
         }
@@ -27,7 +27,12 @@ export const authOptions: NextAuthOptions = {
           const response = await axios.post(`${getApiUrl()}/api/v1/auth/login`, {
             email: credentials.email,
             password: credentials.password
-          }, { timeout: 10000 })
+          }, {
+            timeout: 10000,
+            // The sign-in is listed among the person's sessions by the browser it came from,
+            // not by this server's own name
+            headers: req?.headers?.['user-agent'] ? { 'User-Agent': String(req.headers['user-agent']) } : {},
+          })
 
           const data = response.data
 
@@ -48,6 +53,12 @@ export const authOptions: NextAuthOptions = {
         } catch (error: any) {
           if (process.env.NODE_ENV === 'development') {
             console.error('[Auth] Login failed:', error?.response?.data?.detail || error?.message)
+          }
+          // The password was right but the organization was deleted: the sign-in page says so,
+          // and offers an owner the way back (see docs/account-lifecycle.md)
+          const detail = error?.response?.data?.detail
+          if (error?.response?.status === 409 && detail?.code === 'organization_deleted') {
+            throw new Error(JSON.stringify(detail))
           }
           return null
         }

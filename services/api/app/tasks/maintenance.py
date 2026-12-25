@@ -1,5 +1,6 @@
 """
-Housekeeping: remove for good the stored copy of files deleted long ago.
+Housekeeping: remove for good the stored copy of files deleted long ago, and
+organizations that were deleted and whose waiting period is over.
 
 Deleting a file or a submission only hides it. This job is what finally frees
 the storage, SOFT_DELETE_RETENTION_DAYS after the deletion. The database row
@@ -21,7 +22,9 @@ from app.core import audit
 from app.core.celery_app import celery_app
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models import File, KnowledgeSource
+from sqlalchemy import func
+
+from app.models import File, KnowledgeSource, Organization
 from app.services.storage import StorageService
 
 logger = get_task_logger(__name__)
@@ -31,20 +34,23 @@ def purge_files(db, storage: StorageService, *, dry_run: bool, retention_days: O
                 now: Optional[datetime] = None, limit: int = 500) -> Dict[str, Any]:
     """
     Remove the stored copy of files deleted more than `retention_days` ago.
+    An organization that set its own number of days (Organization.retention_days)
+    is held to that instead, unless `retention_days` is passed here.
 
     Returns {"due", "purged", "failed", "bytes", "files": [names]}. With
     dry_run nothing is removed and "purged" stays 0.
     """
     days = settings.SOFT_DELETE_RETENTION_DAYS if retention_days is None else retention_days
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    moment = now or datetime.now(timezone.utc)
+    kept_for = days if retention_days is not None else func.coalesce(Organization.retention_days, days)
     # A regulation still in the knowledge base keeps its file, whatever the file row says
     in_use = db.query(KnowledgeSource.file_id).filter(
         KnowledgeSource.file_id.isnot(None), KnowledgeSource.is_deleted == False,  # noqa: E712
     )
-    due = db.query(File).filter(
+    due = db.query(File).join(Organization, Organization.id == File.org_id).filter(
         File.is_deleted == True,  # noqa: E712
         File.deleted_at.isnot(None),
-        File.deleted_at < cutoff,
+        File.deleted_at + func.make_interval(0, 0, 0, kept_for) < moment,
         File.purged_at.is_(None),
         ~File.id.in_(in_use),
     ).order_by(File.deleted_at).limit(limit).all()
@@ -69,6 +75,40 @@ def purge_files(db, storage: StorageService, *, dry_run: bool, retention_days: O
     return result
 
 
+def purge_organizations(db, storage: StorageService, *, dry_run: bool, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """
+    Remove for good the organizations that were deleted and whose waiting
+    period (ORG_DELETION_GRACE_DAYS) is over: the stored copy of every file,
+    then the organization with everything in it. People's accounts stay.
+
+    Returns {"due", "removed", "failed", "organizations": [names]}.
+    """
+    moment = now or datetime.now(timezone.utc)
+    due = db.query(Organization).filter(
+        Organization.is_deleted == True,  # noqa: E712
+        Organization.purge_after.isnot(None), Organization.purge_after < moment,
+    ).order_by(Organization.purge_after).all()
+    result = {"due": len(due), "removed": 0, "failed": 0, "organizations": [o.name for o in due], "dry_run": dry_run}
+    if dry_run:
+        return result
+
+    for organization in due:
+        org_id, name = organization.id, organization.name
+        keys = [key for (key,) in db.query(File.storage_key).filter(File.org_id == org_id, File.purged_at.is_(None))]
+        if not all(storage.delete_file(key) for key in keys):
+            # Leave the organization for the next run rather than lose track of files still in storage
+            result["failed"] += 1
+            logger.error(f"Organization {org_id}: some stored files could not be removed; kept for the next run")
+            continue
+        # The rows go with the organization: every table that belongs to one deletes with it
+        db.query(Organization).filter(Organization.id == org_id).delete(synchronize_session=False)
+        db.commit()
+        db.expire_all()
+        logger.info(f"Organization {org_id} ({name}) removed for good, with {len(keys)} stored files")
+        result["removed"] += 1
+    return result
+
+
 @celery_app.task(name="purge_deleted_files")
 def purge_deleted_files(dry_run: bool = False) -> Dict[str, Any]:
     """The daily job. Does nothing unless PURGE_DELETED_FILES is on."""
@@ -79,6 +119,9 @@ def purge_deleted_files(dry_run: bool = False) -> Dict[str, Any]:
     try:
         result = purge_files(db, StorageService(), dry_run=dry_run)
         logger.info(f"Purge of deleted files: {result['purged']} removed, {result['failed']} failed, {result['due']} due")
+        gone = purge_organizations(db, StorageService(), dry_run=dry_run)
+        logger.info(f"Purge of deleted organizations: {gone['removed']} removed, {gone['failed']} failed, {gone['due']} due")
+        result["organizations"] = gone
         return result
     finally:
         db.close()
@@ -89,6 +132,7 @@ if __name__ == "__main__":
     session = SessionLocal()
     try:
         outcome = purge_files(session, StorageService(), dry_run=not purge)
+        gone = purge_organizations(session, StorageService(), dry_run=not purge)
     finally:
         session.close()
     megabytes = outcome["bytes"] / 1_000_000
@@ -98,4 +142,10 @@ if __name__ == "__main__":
         print(f"{outcome['due']} files deleted more than {outcome['retention_days']} days ago "
               f"would be removed ({megabytes:.1f} MB). Nothing was changed; add --purge to remove them.")
     for name in outcome["files"]:
+        print(f"  {name}")
+    if purge:
+        print(f"Removed {gone['removed']} of {gone['due']} deleted organizations; {gone['failed']} failed.")
+    else:
+        print(f"{gone['due']} deleted organizations are past their waiting period and would be removed for good.")
+    for name in gone["organizations"]:
         print(f"  {name}")

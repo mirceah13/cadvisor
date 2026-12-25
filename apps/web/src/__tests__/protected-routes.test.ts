@@ -3,7 +3,8 @@ import fs from 'fs'
 import path from 'path'
 
 // Pages anyone may open without signing in. A new one is added here on purpose.
-const PUBLIC = ['auth']
+// The privacy notice and the terms are read before signing up
+const PUBLIC = ['auth', 'privacy', 'terms']
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'middleware.ts'), 'utf8')
 const guarded = Array.from(source.matchAll(/'\/([\w-]+)\/:path\*'/g)).map((m) => m[1])

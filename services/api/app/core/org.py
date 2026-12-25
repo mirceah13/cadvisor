@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models import (
-    AnalysisRun, Finding, OrgMember, OrgMemberStatus, Project, Submission, User,
+    AnalysisRun, Finding, Organization, OrgMember, OrgMemberStatus, Project, Submission, User,
 )
 
 
@@ -27,11 +27,13 @@ def get_current_membership(
     it was issued for (login picks the oldest; /auth/switch-organization picks
     another), and that one is used while the membership there is still ACTIVE.
     Otherwise it falls back to the oldest ACTIVE membership. Invited and
-    suspended memberships never grant access. Returns None if there is none.
+    suspended memberships never grant access, and neither does a membership
+    of an organization that was deleted. Returns None if there is none.
     """
-    active = db.query(OrgMember).filter(
+    active = db.query(OrgMember).join(Organization, Organization.id == OrgMember.org_id).filter(
         OrgMember.user_id == current_user.id,
         OrgMember.status == OrgMemberStatus.ACTIVE,
+        Organization.is_deleted == False,  # noqa: E712
     )
     preferred = preferred_org_id or getattr(current_user, "token_org_id", None)
     if preferred:

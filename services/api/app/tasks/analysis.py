@@ -81,6 +81,13 @@ def run_compliance_analysis(
         finally:
             loop.close()
         
+        # Whoever started the run, and the submission's reviewer, hear about it by email
+        try:
+            from app.services.notifications import analysis_finished
+            analysis_finished(db, analysis_run)
+        except Exception:  # noqa: BLE001  the analysis itself is done and stored
+            logger.exception("Could not send the analysis-finished email")
+
         # Get findings count by severity
         findings = engine.get_findings(submission_uuid, analysis_run.id)
         

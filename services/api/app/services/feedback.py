@@ -53,6 +53,8 @@ class FeedbackService:
         """Record a review action and move the finding to the matching status."""
         if action == FeedbackAction.MODIFY and not (final_statement or "").strip():
             raise ValueError("final_statement is required when modifying a finding")
+        if action == FeedbackAction.COMMENT and not (notes or "").strip():
+            raise ValueError("A comment needs some text")
 
         feedback = FindingFeedback(
             finding_id=finding.id,
@@ -63,7 +65,7 @@ class FeedbackService:
             notes=notes,
         )
         self.db.add(feedback)
-        finding.status = ACTION_TO_STATUS[action]
+        finding.status = ACTION_TO_STATUS.get(action, finding.status)   # a comment changes nothing
 
         if commit:
             self.db.commit()

@@ -117,7 +117,7 @@ def submit_feedback(
     accept -> accepted, reject -> rejected, modify -> modified, needs_info -> needs_info.
     """
     finding = get_finding_for_org(db, feedback.finding_id, org_id)
-    _record_review(db, org_id, current_user, [finding], status=ACTION_TO_STATUS[feedback.action],
+    _record_review(db, org_id, current_user, [finding], status=ACTION_TO_STATUS.get(feedback.action),
                    notes=feedback.notes, final_statement=feedback.final_statement)
     try:
         feedback_obj = FeedbackService(db).create_feedback(
@@ -131,6 +131,34 @@ def submit_feedback(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return _feedback_response(feedback_obj, current_user, finding)
+
+
+class CommentCreate(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
+@router.post("/findings/{finding_id}/comments", dependencies=[Depends(require("submission:update"))],
+             response_model=FeedbackResponse, status_code=201)
+def comment_on_finding(
+    finding_id: UUID,
+    body: CommentCreate,
+    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
+    db: Session = Depends(get_db)
+):
+    """
+    A note on a finding. It does not change the finding's status, so the people
+    who prepared the submission can answer a reviewer without reviewing.
+    """
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="A comment needs some text")
+    finding = get_finding_for_org(db, finding_id, org_id)
+    audit.record(db, "finding.commented", org_id=org_id, user=current_user, resource=("finding", finding.id),
+                 details={**audit.finding_details(finding), "comment": text})
+    comment = FeedbackService(db).create_feedback(
+        finding=finding, reviewer_id=current_user.id, action=FeedbackAction.COMMENT, notes=text)
+    return _feedback_response(comment, current_user, finding)
 
 
 @router.get("/findings/{finding_id}/feedback", response_model=List[FeedbackResponse])

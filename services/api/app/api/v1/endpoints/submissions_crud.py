@@ -1,7 +1,7 @@
 """
 Submissions CRUD endpoints
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc
 from typing import List, Optional
@@ -13,7 +13,7 @@ from app.core import audit
 from app.core.database import get_db
 from app.models import Submission, User, OrgMember, Project
 from app.core.security import get_current_user
-from app.core.rbac import require
+from app.core.rbac import has_permission, require
 from app.core.org import get_current_org_id, get_current_membership, get_submission_for_org
 
 router = APIRouter()
@@ -74,9 +74,19 @@ class SubmissionResponse(BaseModel):
     findings_summary: Optional[FindingsSummary] = None
     profile: Optional[dict] = None
     declared: Optional[dict] = None
+    reviewer_id: Optional[UUID] = None
+    reviewer_name: Optional[str] = None
     
     class Config:
         from_attributes = True
+
+
+def _reviewer(db: Session, submission: Submission) -> dict:
+    """Who is asked to review this submission, for a response."""
+    if not submission.reviewer_id:
+        return {}
+    person = db.query(User).filter(User.id == submission.reviewer_id).first()
+    return {"reviewer_id": submission.reviewer_id, "reviewer_name": (person.name or person.email) if person else None}
 
 
 # Endpoints
@@ -146,7 +156,8 @@ async def create_submission(
         files_count=files_count,
         findings_summary=None,  # New submission has no findings yet
         profile=submission.profile,
-            declared=submission.declared
+            declared=submission.declared,
+            **_reviewer(db, submission)
     )
     
     return response
@@ -156,6 +167,7 @@ async def create_submission(
 async def list_submissions(
     project_id: Optional[UUID] = None,
     status: Optional[str] = None,
+    assigned_to_me: bool = False,
     skip: int = 0,
     limit: int = 50,
     current_user: User = Depends(get_current_user),
@@ -187,6 +199,9 @@ async def list_submissions(
     
     if status:
         query = query.filter(Submission.status == status)
+
+    if assigned_to_me:
+        query = query.filter(Submission.reviewer_id == current_user.id)
     
     submissions = query.order_by(desc(Submission.created_at)).offset(skip).limit(limit).all()
     
@@ -258,7 +273,8 @@ async def list_submissions(
             files_count=files_count,
             findings_summary=findings_summary,
             profile=submission.profile,
-            declared=submission.declared
+            declared=submission.declared,
+            **_reviewer(db, submission)
         ))
     
     return response_list
@@ -350,7 +366,8 @@ async def get_submission(
         files_count=files_count,
         findings_summary=findings_summary,
         profile=submission.profile,
-            declared=submission.declared
+            declared=submission.declared,
+            **_reviewer(db, submission)
     )
 
 
@@ -423,6 +440,45 @@ async def update_submission(
         profile=submission.profile,
         declared=submission.declared,
     )
+
+
+class ReviewerAssignment(BaseModel):
+    reviewer_id: Optional[UUID] = Field(None, description="A member who may review findings; null to unassign")
+
+
+@router.put("/{submission_id}/reviewer", dependencies=[Depends(require("finding:review"))])
+def assign_reviewer(
+    submission_id: UUID,
+    body: ReviewerAssignment,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
+    db: Session = Depends(get_db)
+):
+    """Ask a member to review this submission's findings. They are told by email."""
+    from app.models import OrgMemberStatus
+    from app.services.notifications import reviewer_assigned
+
+    submission = get_submission_for_org(db, submission_id, org_id)
+    person = None
+    if body.reviewer_id:
+        row = db.query(OrgMember, User).join(User, User.id == OrgMember.user_id).filter(
+            OrgMember.org_id == org_id, OrgMember.user_id == body.reviewer_id,
+            OrgMember.status == OrgMemberStatus.ACTIVE).first()
+        if not row or not has_permission(row[0].role, "finding:review"):
+            raise HTTPException(status_code=400, detail="Choose an active member who may review findings")
+        person = row[1]
+    if submission.reviewer_id != body.reviewer_id:
+        audit.record(db, "submission.reviewer_assigned", org_id=org_id, user=current_user,
+                     resource=("submission", submission.id),
+                     details={"submission": submission.name,
+                              "reviewer": (person.name or person.email) if person else None})
+        submission.reviewer_id = body.reviewer_id
+        db.commit()
+        if person and person.id != current_user.id:
+            background_tasks.add_task(reviewer_assigned, str(submission.id), current_user.name or current_user.email)
+    return {"reviewer_id": submission.reviewer_id,
+            "reviewer_name": (person.name or person.email) if person else None}
 
 
 @router.delete("/{submission_id}", dependencies=[Depends(require("submission:delete"))], status_code=status.HTTP_204_NO_CONTENT)

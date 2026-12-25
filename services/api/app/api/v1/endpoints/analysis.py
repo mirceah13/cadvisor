@@ -114,10 +114,30 @@ class FindingResponse(BaseModel):
     recommendation: Optional[str]
     status: str
     metadata: Optional[Dict[str, Any]] = {}
+    reviews: List[Dict[str, Any]] = []     # what reviewers decided and said, oldest first
     created_at: str
     
     class Config:
         from_attributes = True
+
+
+def _reviews(db: Session, finding_ids) -> Dict[Any, List[Dict[str, Any]]]:
+    """The review history of each finding: who did what, when, and what they wrote."""
+    from app.models import FindingFeedback, User as Person
+    out: Dict[Any, List[Dict[str, Any]]] = {}
+    ids = list(finding_ids)
+    if not ids:
+        return out
+    rows = db.query(FindingFeedback, Person).outerjoin(Person, Person.id == FindingFeedback.reviewer_id).filter(
+        FindingFeedback.finding_id.in_(ids)).order_by(FindingFeedback.created_at).all()
+    for entry, person in rows:
+        out.setdefault(entry.finding_id, []).append({
+            "id": str(entry.id), "action": entry.action.value,
+            "by": (person.name or person.email) if person else None,
+            "by_id": str(entry.reviewer_id), "notes": entry.notes,
+            "final_statement": entry.final_statement, "at": entry.created_at.isoformat(),
+        })
+    return out
 
 
 class FindingSummaryResponse(BaseModel):
@@ -475,6 +495,7 @@ def get_findings(
         status=status_filter
     )
     
+    history = _reviews(db, [f.id for f in findings])
     # A rule's finding is shown in the reader's language; what the model wrote stays as written
     return [
         FindingResponse(
@@ -487,6 +508,7 @@ def get_findings(
             recommendation=evidence.get('recommendation'),
             status=f.status,
             metadata=evidence,
+            reviews=history.get(f.id, []),
             created_at=f.created_at.isoformat()
         )
         for f, evidence in ((f, shown(f.evidence)) for f in findings)
@@ -577,6 +599,7 @@ def update_finding(
         recommendation=evidence.get('recommendation'),
         status=finding.status,
         metadata=evidence,
+        reviews=_reviews(db, [finding.id]).get(finding.id, []),
         created_at=finding.created_at.isoformat()
     )
 

@@ -118,12 +118,13 @@ including verification and password-reset links) on http://localhost:8025.
 
 ### Step 5: Human Review
 
-1. Navigate to **Review Queue**
-2. Review each finding:
-   - See AI statement + evidence + KB citations
-   - Accept, Reject, Modify, or request more info
-   - Add reviewer notes
-3. System learns from your feedback
+1. Open the analysis run. A reviewer can be assigned there; they are told by email.
+2. On each finding: accept, reject or ask for information, with a note.
+   Contributors can answer with a comment, which does not change the status.
+3. The bar at the top shows how many findings have a decision.
+
+Whoever started an analysis, and the assigned reviewer, get an email when it
+finishes. See [docs/review-workflow.md](docs/review-workflow.md).
 
 ### Step 6: Generate Report
 

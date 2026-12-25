@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
+import { FindingReview, ReviewBar, useReviewTeam, type Review } from '@/components/finding-review'
 import type { RunInputs } from '@/lib/activity'
 import { checkLabel } from '@/components/analysis-coverage'
 import { useFormat, useLang, useMessages } from '@/lib/i18n'
@@ -41,6 +42,7 @@ interface Finding {
   location?: string
   recommendation?: string
   metadata?: any
+  reviews?: Review[]
   created_at: string
 }
 
@@ -51,6 +53,7 @@ export default function AnalysisDetailPage() {
   const c = useMessages(common)
   const fmt = useFormat()
   const { lang } = useLang()
+  const team = useReviewTeam()
 
   const [analysisRun, setAnalysisRun] = useState<AnalysisRun | null>(null)
   const [findings, setFindings] = useState<Finding[]>([])
@@ -186,6 +189,16 @@ export default function AnalysisDetailPage() {
             </div>
           )}
         </div>
+
+        {analysisRun.status === 'completed' && (
+          <ReviewBar
+            submissionId={analysisRun.submission_id}
+            findings={findings}
+            rights={team.rights}
+            reviewers={team.reviewers}
+            meId={team.me?.user_id}
+          />
+        )}
 
         {/* Metrics Dashboard */}
         <div className="grid gap-4 md:grid-cols-4 mb-6">
@@ -323,6 +336,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
+                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
                       </div>
                     ))}
                   </div>
@@ -362,6 +376,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
+                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
                       </div>
                     ))}
                   </div>
@@ -395,6 +410,7 @@ export default function AnalysisDetailPage() {
                         <p className="text-sm text-muted-foreground">
                           {finding.description}
                         </p>
+                        <FindingReview finding={finding} rights={team.rights} onChanged={fetchFindings} />
                       </div>
                     ))}
                   </div>

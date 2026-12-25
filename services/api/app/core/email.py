@@ -115,6 +115,22 @@ _TEXT = {
             "note": "This invitation expires in <strong>7 days</strong>. If you were not expecting it, you can safely ignore this email.",
         },
         "roles": {"owner": "owner", "admin": "admin", "reviewer": "reviewer", "submitter": "submitter", "viewer": "viewer"},
+        "assigned": {
+            "subject": "Review requested: {submission}",
+            "lead": "<strong>{by}</strong> asked you to review the findings of <strong>{submission}</strong> "
+                    "(project {project}).",
+            "button": "Open the submission",
+            "note": "You are receiving this because you are a reviewer in {org} on CADVisor.",
+        },
+        "analysis": {
+            "subject": "Analysis finished: {submission}",
+            "lead": "The analysis of <strong>{submission}</strong> (project {project}) has finished with "
+                    "<strong>{total}</strong> findings: {critical} critical, {warning} warnings, {info} for information.",
+            "failed": "The analysis of <strong>{submission}</strong> (project {project}) did not complete.",
+            "not_assessed": "{count} checks could not be assessed; the run page says why.",
+            "button": "Open the results",
+            "note": "Decision support only, not a certified review. Findings need a reviewer's decision.",
+        },
     },
     "ro": {
         "footer": "Acest e-mail a fost trimis de CADVisor. Dacă nu tu ai făcut cererea, îl poți ignora.",
@@ -147,6 +163,22 @@ _TEXT = {
         },
         "roles": {"owner": "proprietar", "admin": "administrator", "reviewer": "verificator", "submitter": "proiectant",
                   "viewer": "cititor"},
+        "assigned": {
+            "subject": "Verificare solicitată: {submission}",
+            "lead": "<strong>{by}</strong> te-a rugat să verifici constatările documentației <strong>{submission}</strong> "
+                    "(proiectul {project}).",
+            "button": "Deschide documentația",
+            "note": "Primești acest e-mail pentru că ești verificator în {org} pe CADVisor.",
+        },
+        "analysis": {
+            "subject": "Analiză încheiată: {submission}",
+            "lead": "Analiza documentației <strong>{submission}</strong> (proiectul {project}) s-a încheiat cu "
+                    "<strong>{total}</strong> constatări: {critical} critice, {warning} avertismente, {info} informări.",
+            "failed": "Analiza documentației <strong>{submission}</strong> (proiectul {project}) nu s-a încheiat.",
+            "not_assessed": "{count} verificări nu au putut fi evaluate; pagina rulării explică de ce.",
+            "button": "Deschide rezultatele",
+            "note": "Doar sprijin pentru decizie, nu o verificare atestată. Constatările au nevoie de decizia unui verificator.",
+        },
     },
 }
 
@@ -216,4 +248,41 @@ async def send_invitation_email(email: str, token: str, org_name: str, inviter_n
     # Organization and inviter names are user-supplied: escape them for HTML
     content = _with_button(text, part, link, org=escape(org_name), inviter=escape(inviter_name),
                            role=escape(text["roles"].get(role, role)))
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+# ---------------------------------------------------------------------------
+# Review emails
+# ---------------------------------------------------------------------------
+# In the recipient's language. Names of submissions, projects and people are user-supplied: escaped.
+
+async def send_reviewer_assigned_email(email: str, link: str, submission: str, project: str, by: str, org: str,
+                                       language: Optional[str] = None) -> None:
+    text = _text(language)
+    part = text["assigned"]
+    subject = part["subject"].format(submission=submission)
+    content = f"""
+      <p>{part["lead"].format(by=escape(by), submission=escape(submission), project=escape(project))}</p>
+      <a href="{link}" class="btn">{part["button"]}</a>
+      <hr class="divider" />
+      <p class="small">{part["note"].format(org=escape(org))}</p>
+    """
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+async def send_analysis_finished_email(email: str, link: str, submission: str, project: str, counts: Optional[dict],
+                                       not_assessed: int = 0, language: Optional[str] = None) -> None:
+    """`counts` is {"total", "critical", "warning", "info"}; None when the run failed."""
+    text = _text(language)
+    part = text["analysis"]
+    subject = part["subject"].format(submission=submission)
+    names = dict(submission=escape(submission), project=escape(project))
+    lead = part["lead"].format(**names, **counts) if counts else part["failed"].format(**names)
+    extra = f'<p>{part["not_assessed"].format(count=not_assessed)}</p>' if counts and not_assessed else ""
+    content = f"""
+      <p>{lead}</p>{extra}
+      <a href="{link}" class="btn">{part["button"]}</a>
+      <hr class="divider" />
+      <p class="small">{part["note"]}</p>
+    """
     await send_email(email, subject, _render(escape(subject), content, language))

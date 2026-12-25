@@ -17,7 +17,7 @@ itself, so there is never one without the other.
 | Files | uploaded and removed (with the file's SHA-256), drawing read again |
 | Analyses | started, finished (findings, checks, rule book versions, cost), failed, run deleted (how many findings went with it and how many were already reviewed) |
 | Findings | reviewed: status or severity before and after, the comment, the rewritten statement |
-| Reports | generated: which run, and the SHA-256 of the PDF that left the product |
+| Reports | generated: which run, the SHA-256 of the PDF that left the product, and whether it was viewed on screen or downloaded |
 | Regulations | added, deleted, read again |
 | Plan | changed, cancelled |
 

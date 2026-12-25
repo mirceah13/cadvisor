@@ -111,3 +111,6 @@ services/api/evals/results/
 
 # Backups made by scripts/backup.sh: they hold all customer data
 backups/
+
+# Evaluation cases and drawings of your own, kept off the shared repository
+services/api/evals/private/

@@ -176,14 +176,24 @@
         "unexpected": [],
         "passed": true
       }
+    },
+    {
+      "id": "real-campus-floor",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
     }
   ],
   "summary": {
-    "cases": 17,
+    "cases": 18,
     "rules": {
-      "cases_passed": 17,
-      "cases": 17,
-      "expected": 50,
+      "cases_passed": 18,
+      "cases": 18,
+      "expected": 52,
       "missed": 0,
       "unexpected": 0
     }

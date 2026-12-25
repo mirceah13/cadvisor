@@ -76,3 +76,62 @@ def test_a_note_that_nothing_is_wrong_fails_a_case_that_allows_none():
     assert scored["info_notes"] == 1 and scored["needless_notes"] == ["Exit count matches the minimum"]
     assert not scored["passed"]
     assert score_model({}, [note], {"status": "assessed"})["passed"]     # counted, but not held against the case
+
+
+def test_what_was_read_from_a_drawing_is_checked_against_the_drawing():
+    from app.grounding.eval_score import score_read
+    files = [{"data": {"measures": {"geometry": {"rooms": [{}, {}, {}], "floor_area_m2": 139.4, "ways_out": 3},
+                                    "travel_distances": [{"value_m": 21.0}], "doors": []}}}]
+    good = [
+        {"id": "rooms", "path": "measures.geometry.rooms", "count": True, "is": 3},
+        {"id": "area", "path": "measures.geometry.floor_area_m2", "near": 139.21, "within": 1.0},
+        {"id": "exits", "path": "measures.geometry.ways_out", "at_least": 1, "at_most": 4},
+        {"id": "note", "path": "measures.travel_distances.0.value_m", "is": 21.0},
+        {"id": "doors", "path": "measures.doors", "count": True, "is": 0},
+    ]
+    assert score_read(good, files) == {"checks": 5, "failed": [], "passed": True}
+    bad = score_read([
+        {"id": "area", "path": "measures.geometry.floor_area_m2", "near": 150, "within": 1.0},
+        {"id": "exits", "path": "measures.geometry.ways_out", "at_least": 4},
+        {"id": "gone", "path": "measures.geometry.nothing", "is": 1},
+        {"id": "other-file", "file": 1, "path": "measures", "count": True, "is": 1},
+        {"id": "not-a-number", "path": "measures.geometry.rooms", "at_least": 1},
+    ], files)
+    assert not bad["passed"] and [f["id"] for f in bad["failed"]] == ["area", "exits", "gone", "other-file", "not-a-number"]
+    assert bad["failed"][0] == {"id": "area", "got": 139.4, "want": "150 ± 1.0"} and bad["failed"][1]["want"] == "at least 4"
+    assert score_read(None, files)["passed"]
+
+
+def test_rule_findings_must_be_written_in_the_language_of_the_run():
+    from app.grounding.eval_score import score_writing
+    def finding(rule, title, description="", recommendation=""):
+        return {"rule": {"id": rule}, "title": title, "description": description, "recommendation": recommendation}
+    english = [finding("R1", "Door too narrow", "Door U2 is 0.70 m wide."), finding("R2", "No legend")]
+    romanian = [finding("R1", "Ușă prea îngustă", "Ușa U2 are 0,70 m."), finding("R2", "Fără legendă")]
+    assert score_writing("ro", romanian, english)["passed"] and score_writing("en", english, english)["passed"]
+    left = score_writing("ro", [finding("R1", "Ușă prea îngustă", "Door U2 is 0.70 m wide."), romanian[1]], english)
+    assert left["untranslated"] == ["R1 description"] and not left["passed"]
+    gap = score_writing("en", [finding("R1", "Door {tag} too narrow")], [finding("R1", "Door {tag} too narrow")])
+    assert gap["unfilled"] == ["R1 title"] and not gap["passed"]
+    other = score_writing("ro", romanian[:1], english)             # the language must not change what is reported
+    assert not other["same_rules"] and not other["passed"]
+
+
+def test_a_model_finding_in_the_wrong_language_fails_the_case():
+    from app.grounding.eval_score import written_in
+    english = "The door is narrower than the regulation asks for and it must be widened."
+    romanian = "Ușa este mai îngustă decât cere normativul și trebuie lărgită pentru evacuare."
+    assert written_in("en", english) and written_in("ro", romanian)
+    assert not written_in("ro", english) and not written_in("en", romanian)
+    assert written_in("ro", "EI 90-C") and written_in("ro", "")      # too short to tell
+    kept = [{"title": "Door U2 is narrower than it must be", "description": english, "recommendation": "Widen the door.",
+             "severity": "warning", "facts": [{"id": "E7", "text": "Ușa U2: lățime liberă 0,70 m"}],
+             "citation": {"quote": "80 cm"}}]
+    expect = {"expect": [{"id": "door", "fact": "Door U2", "quote": "80 cm"}]}
+    coverage = {"status": "assessed"}
+    scored = score_model(expect, kept, coverage, language="ro", fact_text={"E7": "Door U2: clear width 0.70 m"})
+    assert scored["missed"] == [] and scored["wrong_language"] == ["Door U2 is narrower than it must be"] and not scored["passed"]
+    assert score_model(expect, kept, coverage, language="ro")["missed"] == ["door"]     # without the English facts
+    kept[0].update(title="Ușa U2 este prea îngustă", description=romanian, recommendation="Lărgește ușa.")
+    assert score_model(expect, kept, coverage, language="ro", fact_text={"E7": "Door U2: clear width 0.70 m"})["passed"]
+    assert summarise([{"rules": score_rules([], []), "model": scored}])["model"]["wrong_language"] == 1

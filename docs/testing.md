@@ -8,7 +8,7 @@ Three layers, all run by CI on every pull request.
 | API | `services/api/tests/test_api_*.py` | Sign-in, roles, plan limits, tenant isolation, upload → analysis → findings → report | The API's requirements and a Postgres server |
 | Web | `apps/web/src/__tests__/` | Display and form logic, and that every page is behind the sign-in | `npm ci` |
 
-The evaluation set (`python -m evals`, see [model-strategy.md](model-strategy.md)) is separate: it measures how good the findings are. These tests check that the product behaves.
+The evaluation set (`python -m evals`, see [model-strategy.md](model-strategy.md)) is separate: it measures how good the findings are, on built drawings and on real ones, in English and Romanian, and keeps the scores over time. These tests check that the product behaves.
 
 ## Running them
 

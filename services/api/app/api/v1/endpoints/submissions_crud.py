@@ -76,6 +76,8 @@ class SubmissionResponse(BaseModel):
     declared: Optional[dict] = None
     reviewer_id: Optional[UUID] = None
     reviewer_name: Optional[str] = None
+    # The outcome of the latest completed review and what the submitter has to do next (app.services.revision)
+    review: Optional[dict] = None
     
     class Config:
         from_attributes = True
@@ -83,10 +85,13 @@ class SubmissionResponse(BaseModel):
 
 def _reviewer(db: Session, submission: Submission) -> dict:
     """Who is asked to review this submission, for a response."""
+    from app.services import revision
+    state = {"review": revision.submission_state(db, submission)}
     if not submission.reviewer_id:
-        return {}
+        return state
     person = db.query(User).filter(User.id == submission.reviewer_id).first()
-    return {"reviewer_id": submission.reviewer_id, "reviewer_name": (person.name or person.email) if person else None}
+    return {**state, "reviewer_id": submission.reviewer_id,
+            "reviewer_name": (person.name or person.email) if person else None}
 
 
 # Endpoints

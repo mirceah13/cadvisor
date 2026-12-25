@@ -34,6 +34,8 @@ import { BuildingDetails, type DeclaredDetails } from '@/components/building-det
 import { DrawingView } from '@/components/drawing-view'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
+import { ChangesNeeded, RunRevision, type SubmissionReview } from '@/components/run-revision'
+import { messages as revisionMessages } from '@/components/run-revision.messages'
 import { SubmissionHistory } from '@/components/submission-history'
 import type { RunInputs } from '@/lib/activity'
 import { 
@@ -72,6 +74,7 @@ interface Submission {
   created_at: string
   files_count: number
   declared?: DeclaredDetails | null
+  review?: SubmissionReview | null
 }
 
 interface AnalysisRun {
@@ -105,6 +108,7 @@ export default function SubmissionDetailPage() {
   const router = useLoadingRouter()
   const { toast } = useToast()
   const m = useMessages(messages)
+  const rm = useMessages(revisionMessages)
   const c = useMessages(common)
   const fmt = useFormat()
   // A check's name in the current language, else the shared label
@@ -298,6 +302,7 @@ export default function SubmissionDetailPage() {
         setAnalyzing(false)
         setRunningAnalysisId(null)
         stopPolling()
+        fetchSubmission()        // where the submission stands with its reviewer may have changed
       }
       
       // Update last status
@@ -596,6 +601,27 @@ export default function SubmissionDetailPage() {
     }
   }
 
+  // A drawing's revision takes its place; the earlier file stays in the record
+  const handleReplaceFile = async (e: React.ChangeEvent<HTMLInputElement>, replacing: { id: string; filename: string }) => {
+    const picked = e.target.files?.[0]
+    e.target.value = ''
+    if (!picked) return
+    const formData = new FormData()
+    formData.append('file', picked)
+    formData.append('submission_id', params.id as string)
+    formData.append('replaces', replacing.id)
+    setUploading(true)
+    try {
+      await apiClient.post<any>('/files/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } })
+      toast({ title: rm.replaced, description: rm.replacedBody(replacing.filename) })
+      await Promise.all([fetchFiles(), fetchSubmission()])
+    } catch (err: any) {
+      toast({ title: rm.replaceFailed, description: err.response?.data?.detail, variant: 'destructive' })
+    } finally {
+      setUploading(false)
+    }
+  }
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = e.target.files
     if (!selectedFiles || selectedFiles.length === 0) return
@@ -841,6 +867,8 @@ export default function SubmissionDetailPage() {
             {fmt.ago(submission.created_at)}
           </span>
         </div>
+
+        <ChangesNeeded submissionId={submission.id} review={submission.review} />
 
         {/* Stats Cards */}
         <div className="grid gap-4 md:grid-cols-4">
@@ -1172,6 +1200,11 @@ export default function SubmissionDetailPage() {
                               >
                                 {label(c.status, file.status)}
                               </Badge>
+                              {file.revision > 1 && (
+                                <Badge variant="outline" className="text-xs">
+                                  {rm.revision(file.revision)}
+                                </Badge>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -1194,6 +1227,26 @@ export default function SubmissionDetailPage() {
                           >
                             <ExternalLink className="h-4 w-4" />
                           </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="hover:bg-primary/20 hover:text-primary"
+                            disabled={uploading || isParsingFiles}
+                            onClick={() => document.getElementById(`replace-${file.id}`)?.click()}
+                            title={rm.replace}
+                            aria-label={`${rm.replace}: ${file.filename}`}
+                          >
+                            <RefreshCw className="h-4 w-4" />
+                          </Button>
+                          <input
+                            id={`replace-${file.id}`}
+                            type="file"
+                            accept=".dwg,.dxf,.ifc,.pdf"
+                            onChange={(e) => handleReplaceFile(e, { id: file.id, filename: file.filename })}
+                            className="hidden"
+                            aria-label={`${rm.replace}: ${file.filename}`}
+                            tabIndex={-1}
+                          />
                           <Button 
                             variant="ghost" 
                             size="icon"
@@ -1435,6 +1488,7 @@ export default function SubmissionDetailPage() {
               />
             )}
             {!analyzing && analysisRuns[0]?.status === 'completed' && <RunChanges runId={analysisRuns[0].id} />}
+            {!analyzing && analysisRuns[0]?.status === 'completed' && <RunRevision runId={analysisRuns[0].id} />}
             {!analyzing && analysisRuns[0]?.status === 'completed' && (
               <AnalysisCoverage coverage={analysisRuns[0].coverage} />
             )}

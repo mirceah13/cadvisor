@@ -13,6 +13,7 @@ import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info, FileText } from 
 import { PdfViewer, type PdfDocument } from '@/components/pdf-viewer'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
+import { EarlierDecision, RunRevision } from '@/components/run-revision'
 import { FindingReview, ReviewBar, useReviewTeam, type Review, type ReviewState } from '@/components/finding-review'
 import type { RunInputs } from '@/lib/activity'
 import { checkLabel } from '@/components/analysis-coverage'
@@ -226,6 +227,11 @@ export default function AnalysisDetailPage() {
               <RunChanges runId={analysisRun.id} />
             </div>
           )}
+          {analysisRun.status === 'completed' && (
+            <div className="mt-3">
+              <RunRevision runId={analysisRun.id} />
+            </div>
+          )}
         </div>
 
         {analysisRun.status === 'completed' && (
@@ -377,6 +383,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
+                        <EarlierDecision metadata={finding.metadata} />
                         <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}
@@ -417,6 +424,7 @@ export default function AnalysisDetailPage() {
                             <p className="text-sm">{finding.recommendation}</p>
                           </div>
                         )}
+                        <EarlierDecision metadata={finding.metadata} />
                         <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}
@@ -451,6 +459,7 @@ export default function AnalysisDetailPage() {
                         <p className="text-sm text-muted-foreground">
                           {finding.description}
                         </p>
+                        <EarlierDecision metadata={finding.metadata} />
                         <FindingReview finding={finding} rights={team.rights} onChanged={refresh} locked={!!analysisRun.review?.complete} />
                       </div>
                     ))}

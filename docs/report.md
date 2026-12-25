@@ -35,6 +35,11 @@ unless `page_size=letter` is asked for.
 Each page has the organization, project and submission in its footer and
 "Page 2 of 5".
 
+For a revised submission, a section **Since the previous review** comes after
+the coverage table: which drawings were revised, what the revision resolved,
+what is still open and what is new. Each finding that was decided in the earlier
+review says so. See [revised-submissions.md](revised-submissions.md).
+
 ## Getting it
 
 | | |

@@ -419,6 +419,7 @@ def get_run_changes(
     Compares with the completed run before it unless `against` names another one.
     `against` is null in the answer when there is no earlier run to compare with.
     """
+    from app.services import revision
     org_id = get_current_org_id(current_user, db)
     run = get_run_for_org(db, run_id, org_id)
     completed = db.query(AnalysisRun).filter(
@@ -444,6 +445,7 @@ def get_run_changes(
     result = run_compare.compare(
         findings(earlier), findings(run),
         (earlier.config or {}).get("inputs"), (run.config or {}).get("inputs"),
+        revision.renamed(db, earlier, run),
     )
     return {
         "run_id": run.id,
@@ -451,6 +453,24 @@ def get_run_changes(
         "against": {"id": earlier.id, "number": numbers.get(earlier.id), "created_at": earlier.created_at.isoformat()},
         **result,
     }
+
+
+@router.get("/runs/{run_id}/revision")
+def get_run_revision(
+    run_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    shown=Depends(_shown_to_reader),
+):
+    """
+    What this run's drawings did to the findings of the last completed review
+    before it: resolved, still open, dismissed again, new, and which drawings
+    were revised. `baseline` is null when no earlier review was completed.
+    """
+    from app.services import revision
+    org_id = get_current_org_id(current_user, db)
+    run = get_run_for_org(db, run_id, org_id)
+    return revision.report(db, run, shown) or {"baseline": None}
 
 
 @router.get("/submissions/{submission_id}/findings", response_model=List[FindingResponse])

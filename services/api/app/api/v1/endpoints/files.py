@@ -77,6 +77,54 @@ def _require_submission_in_org(db: Session, submission_id: Optional[UUID], org_i
             detail="Submission not found"
         )
 
+def _file_to_replace(db: Session, replaces, submission_id: Optional[UUID], org_id: UUID):
+    """The file a revision takes the place of: a live file of the same submission, or None when none is named."""
+    if not replaces:
+        return None
+    try:
+        file_id = UUID(str(replaces))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="replaces must be a file id")
+    old = db.query(FileModel).filter(FileModel.id == file_id, FileModel.org_id == org_id,
+                                     FileModel.is_deleted == False).first()  # noqa: E712
+    if old is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The file to replace was not found")
+    if submission_id is None or old.submission_id != submission_id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="A revision replaces a file of the same submission")
+    return old
+
+
+def _replace(db: Session, org_id: UUID, user: User, new, old) -> None:
+    """The new file takes the old one's place. The old one is kept, as a deleted file is, and stays in the record."""
+    if old is None:
+        return
+    if new.sha256 and new.sha256 == old.sha256:
+        # the same bytes again: nothing was revised, so nothing is replaced
+        new.is_deleted = True
+        new.deleted_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="This is the same file as the one it would replace: nothing has changed in it")
+    new.replaces_id = old.id
+    old.is_deleted = True
+    old.deleted_at = datetime.now(timezone.utc)
+    audit.record(db, "file.replaced", org_id=org_id, user=user, resource=("file", new.id),
+                 details={"name": new.filename, "sha256": new.sha256, "replaces": old.filename,
+                          "replaces_id": old.id, "replaces_sha256": old.sha256, "revision": _revision(db, new),
+                          "submission_id": new.submission_id})
+    db.commit()
+
+
+def _revision(db: Session, file) -> int:
+    """1 for a first upload, 2 for the file that replaced it, and so on."""
+    number, current = 1, file
+    while current is not None and current.replaces_id is not None and number < 50:
+        current = db.query(FileModel).filter(FileModel.id == current.replaces_id).first()
+        number += 1
+    return number
+
+
 # Request/Response Models
 class PreSignUploadRequest(BaseModel):
     """Request for pre-signed upload URL"""
@@ -101,6 +149,7 @@ class CompleteUploadRequest(BaseModel):
     size: int
     sha256: Optional[str] = None
     submission_id: Optional[UUID] = None
+    replaces: Optional[UUID] = Field(None, description="The file of the same submission this one is a revision of")
 
 
 class FileResponse(BaseModel):
@@ -116,6 +165,8 @@ class FileResponse(BaseModel):
     status: str
     created_at: str
     file_metadata: Optional[dict] = Field(None, description="Parsed CAD/BIM metadata")
+    replaces_id: Optional[UUID] = None
+    revision: int = Field(1, description="1 for a first upload, 2 for the file that replaced it, and so on")
     
     class Config:
         from_attributes = True
@@ -178,6 +229,7 @@ def presign_upload(
 async def upload_file(
     file: UploadFile = File(...),
     submission_id: Optional[str] = Form(None),
+    replaces: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
@@ -206,6 +258,7 @@ async def upload_file(
             detail="submission_id must be a UUID"
         )
     _require_submission_in_org(db, submission_uuid, org_id)
+    replaced = _file_to_replace(db, replaces, submission_uuid, org_id)
 
     safe_name = _safe_filename(file.filename)
     _require_supported_type(safe_name)
@@ -261,6 +314,7 @@ async def upload_file(
         sha256=sha256_hash
     )
     _record_upload(db, org_id, current_user, file_record)
+    _replace(db, org_id, current_user, file_record, replaced)
     
     # Trigger background processing for CAD files
     if _is_cad_file(file.content_type, file.filename):
@@ -281,7 +335,8 @@ async def upload_file(
         submission_id=file_record.submission_id,
         created_at=str(file_record.created_at),
         status=file_record.scan_status or "pending",
-        file_metadata=file_record.parsed_metadata
+        file_metadata=file_record.parsed_metadata,
+        replaces_id=file_record.replaces_id, revision=_revision(db, file_record),
     )
 
 @router.post("/complete-upload", dependencies=[Depends(require("submission:update"))], response_model=FileResponse)
@@ -314,6 +369,7 @@ def complete_upload(
             detail="Invalid storage key"
         )
     _require_submission_in_org(db, request.submission_id, org_id)
+    replaced = _file_to_replace(db, request.replaces, request.submission_id, org_id)
     _require_supported_type(request.filename)
     try:
         storage_service = StorageService()
@@ -345,6 +401,7 @@ def complete_upload(
         sha256=request.sha256
     )
     _record_upload(db, org_id, current_user, file_record)
+    _replace(db, org_id, current_user, file_record, replaced)
     
     # Trigger background processing for CAD files
     if _is_cad_file(request.mime_type, request.filename):
@@ -369,6 +426,7 @@ def complete_upload(
         submission_id=file_record.submission_id,
         status=file_record.scan_status or "pending",
         created_at=file_record.created_at.isoformat(),
+        replaces_id=file_record.replaces_id, revision=_revision(db, file_record),
         file_metadata=file_record.parsed_metadata
     )
 
@@ -547,7 +605,8 @@ def list_files(
             # Strip bulk aps_raw_responses (~3MB per file) from list responses to avoid huge payloads.
             # A lightweight summary is kept so the UI knows raw data is downloadable.
             # Full raw data is served by the dedicated /files/{id}/aps-raw-download endpoint.
-            file_metadata=_summarize_metadata_for_list(f.parsed_metadata)
+            file_metadata=_summarize_metadata_for_list(f.parsed_metadata),
+            replaces_id=f.replaces_id, revision=_revision(db, f),
         )
         for f in files
     ]

@@ -93,8 +93,90 @@ def test_declared_escape_route_rules():
     assert ids({"occupants_floor": 10, "exits_floor": 1}) == []
     assert ids({"occupants_floor": 180, "exits_floor": 2}) == []
     assert ids({"occupants_floor": 180}) == []  # the number of exits is unknown, nothing is assumed
-    assert ids({"escape_doors": "ui2, Ui4; X9"}) == ["RO-FIRE-110", "RO-FIRE-111", "RO-FIRE-112"]
-    assert ids({"escape_doors": "Ui4"}) == []  # exactly at the minimum passes
+    assert ids({"escape_doors": "ui2, Ui4; X9"}) == ["RO-FIRE-110", "RO-FIRE-111", "RO-FIRE-112", "RO-FIRE-113"]
+    assert ids({"escape_doors": "Ui4"}) == ["RO-FIRE-113"]  # exactly at the minimum passes; its flows are counted
+
+
+def test_escape_doors_are_counted_in_flow_units():
+    plan = _plan([{"tag": "U1", "width_m": 0.70, "height_m": 2.10}, {"tag": "U2", "width_m": 0.90, "height_m": 2.10},
+                  {"tag": "U3", "width_m": 1.10, "height_m": 2.10, "count": 2}, {"tag": "U4", "width_m": 1.59, "height_m": 2.10},
+                  {"tag": "U5", "width_m": 2.60, "height_m": 2.10}])
+    found = _analyzer()._check_declared_escape({"escape_doors": "U1 U2 U3 U4 U5 U2"}, plan)
+    flows = next(f for f in found if f["rule"]["id"] == "RO-FIRE-113")
+    # under one unit: 0; between steps: the lower number; two doors of a kind count twice; a tag named twice, once
+    assert flows["rule"]["values"]["flows"] == 0 + 1 + 2 * 2 + 2 + 5
+    assert "U3 (1.10 m x 2): 4" in flows["description"] and "U4 (1.59 m): 2" in flows["description"]
+    assert flows["severity"] == "info"
+
+
+def test_tall_buildings_and_narrow_escape_stairs():
+    check = _analyzer()._check_declared_escape
+    ids = lambda declared, plan=_plan([]): [f["rule"]["id"] for f in check(declared, plan)]
+
+    assert ids({"building_height_m": 28, "exits_floor": 1}) == []  # at the limit is not over it
+    assert ids({"building_height_m": 31.5}) == ["RO-FIRE-131"]
+    assert ids({"building_height_m": 31.5, "exits_floor": 2}) == ["RO-FIRE-131"]
+    assert ids({"building_height_m": 31.5, "exits_floor": 1}) == ["RO-FIRE-131", "RO-FIRE-103"]
+    assert ids({"building_height_m": 31.5, "exits_floor": 1, "occupants_floor": 5}) == ["RO-FIRE-131", "RO-FIRE-103"]
+
+    stairs = lambda *widths: [{"file_name": "plan.dxf", "data": {"measures": {
+        "stairs": [{"name": f"S{i}", "flight_width_m": w} for i, w in enumerate(widths)]}}}]
+    assert ids({"escape_stairs": 1}, stairs(0.75)) == ["RO-FIRE-114"]
+    assert ids({"escape_stairs": 1}, stairs(0.80)) == []
+    assert ids({"escape_stairs": 2}, stairs(0.75, 1.20)) == ["RO-FIRE-114"]
+    # one escape stair among two drawn: which one is not known, so neither is judged
+    assert ids({"escape_stairs": 1}, stairs(0.75, 1.20)) == []
+    assert ids({}, stairs(0.75)) == []
+
+
+def _sheet(table, noted=(), **measures):
+    return [{"file_name": "plan.dxf", "file_type": "dxf", "data": {
+        "measures": {"building_data": [{"label": k, "value": v} for k, v in table.items()], **measures},
+        "evacuation": [{"type": "travel_distance", "value": v, "unit": u, "text": f"Lungime de evacuare = {v} {u}"}
+                       for v, u in noted]}}]
+
+
+def test_a_noted_travel_distance_is_held_against_the_table_for_the_use():
+    check = _analyzer()._check_travel_distance
+    ids = lambda declared, sheet: [f["rule"]["id"] for f in check(declared, sheet)]
+    offices = {"Grad de rezistență la foc": "II", "Destinația": "Clădire de birouri"}
+
+    assert ids({}, _sheet(offices, [(40, "m")])) == []                           # within 45 m
+    assert ids({}, _sheet(offices, [(46, "m")])) == ["RO-FIRE-120"]
+    assert ids({"exits_floor": 2}, _sheet(offices, [(30, "m")])) == []
+    assert ids({"exits_floor": 1}, _sheet(offices, [(30, "m")])) == ["RO-FIRE-120"]  # dead end: 23 m
+    assert ids({"exits_floor": 1}, _sheet(offices, [(23, "m")])) == []
+    assert ids({}, _sheet(offices, [(46000, "mm")])) == ["RO-FIRE-120"]
+    # a note read from the drawing itself; the same note from both readers is reported once
+    read = {"travel_distances": [{"value_m": 46.0, "text": "Lungime de evacuare = 46 m"}]}
+    assert ids({}, _sheet(offices, travel_distances=read["travel_distances"])) == ["RO-FIRE-120"]
+    assert ids({}, _sheet(offices, [(46, "m")], travel_distances=read["travel_distances"])) == ["RO-FIRE-120"]
+    # the use may come from what the submitter declared; the level only from the plan
+    level_only = {"Nivel de stabilitate la incendiu": "III"}
+    assert ids({"building_use": "Hotel"}, _sheet(level_only, [(31, "m")])) == ["RO-FIRE-123"]
+    assert ids({"building_use": "locuințe colective"}, _sheet(level_only, [(26, "m")])) == ["RO-FIRE-121"]
+    assert ids({"building_use": "magazin"}, _sheet(level_only, [(22, "m")])) == ["RO-FIRE-122"]
+    # nothing is assumed: no level, no known use, a tall building
+    assert ids({"building_use": "birouri"}, _sheet({}, [(90, "m")])) == []
+    assert ids({"building_use": "spital"}, _sheet(level_only, [(90, "m")])) == []
+    assert ids({"building_use": "birouri", "building_height_m": 30}, _sheet(level_only, [(90, "m")])) == []
+
+    finding = check({"exits_floor": 1}, _sheet(offices, [(30, "m")]))[0]
+    assert finding["rule"]["values"] == {"value": "30", "level": "II", "two": 45, "one": 23, "limit": 23, "exits": 1}
+    assert "Table 60" in finding["description"] and finding["references"] == ["P 118-1/2025, Art. 3.2.2.9., Tabelul 60"]
+
+
+def test_the_built_area_is_held_against_the_compartment_table():
+    check = _analyzer()._check_compartment_area
+    ids = lambda floors, table: [f["rule"]["id"] for f in check({"building": {"floors": floors}}, {}, _sheet(table))]
+
+    assert ids(1, {"Grad de rezistenta la foc": "II", "Suprafata construita": "3.500 mp"}) == []
+    assert ids(1, {"Grad de rezistenta la foc": "II", "Suprafata construita": "3.600 mp"}) == ["RO-FIRE-140"]
+    assert ids(1, {"Grad de rezistenta la foc": "IV", "Suprafata construita": "1 800 mp"}) == []
+    assert ids(3, {"Grad de rezistenta la foc": "IV", "Suprafata construita": "1 800 mp"}) == ["RO-FIRE-140"]
+    assert ids(0, {"Grad de rezistenta la foc": "IV", "Suprafata construita": "1 800 mp"}) == []  # storeys unknown
+    assert ids(3, {"Suprafata construita": "9.000 mp"}) == []                                    # level unknown
+    assert ids(3, {"Grad de rezistenta la foc": "V", "Suprafata desfasurata": "9.000 mp"}) == []  # not the built area
 
 
 def test_a_retired_rule_reports_nothing_and_thresholds_come_from_the_book():

@@ -3,6 +3,13 @@
   "language": "ro",
   "title": "Securitate la incendiu, România",
   "changelog": {
+    "1.1.0": [
+      "Nouă reguli noi, bazate pe articole din P 118-1/2025.",
+      "Clădiri înalte: RO-FIRE-131 arată când clădirea se încadrează ca atare, iar RO-FIRE-103 semnalează o singură cale de evacuare într-o astfel de clădire.",
+      "Lățimi de evacuare: RO-FIRE-113 numără unitățile de trecere asigurate de ușile de evacuare declarate, iar RO-FIRE-114 semnalează o scară de evacuare mai îngustă decât o unitate de trecere.",
+      "Lungimea de evacuare: RO-FIRE-120 până la 123 compară lungimea notată pe plan cu tabelele pentru clădiri administrative, de locuit, pentru comerț și pentru turism, după nivelul de stabilitate la incendiu.",
+      "Aria compartimentului: RO-FIRE-140 compară aria construită din datele clădirii cu Tabelul 41."
+    ],
     "1.0.0": [
       "Prima carte de reguli. Cele unsprezece verificări care erau scrise în analizorul de incendiu sunt acum regulile RO-FIRE-001 până la 040.",
       "Sunt marcate ca reguli de bună practică: niciuna nu se sprijină pe un articol, iar vechile trimiteri la secțiuni și tabele din normativ au fost eliminate.",
@@ -76,6 +83,11 @@
       "description": "Proiectantul declară {people} persoane pe nivel și {exits} ieșire. Pentru mai mult de {free_up_to} și mai puțin de {limit} persoane, o singură cale de evacuare este admisă doar dacă lungimea de evacuare se încadrează în limita pentru evacuarea într-o singură direcție.",
       "recommendation": "Verifică lungimea de evacuare față de limita pentru o singură direcție (coridor înfundat), după destinația clădirii, riscul de incendiu și nivelul de stabilitate la incendiu."
     },
+    "RO-FIRE-103": {
+      "title": "O singură cale de evacuare într-o clădire cu înălțimea de {height} m",
+      "description": "Proiectantul declară ultimul nivel folosit la {height} m și {exits} ieșire de pe nivel. Peste {limit} m clădirea este clădire înaltă, iar clădirile înalte au nevoie de cel puțin două căi de evacuare, indiferent de numărul utilizatorilor.",
+      "recommendation": "Asigură o a doua cale de evacuare, independentă, de pe fiecare nivel."
+    },
     "RO-FIRE-110": {
       "title": "Ușa de evacuare {tag} este mai îngustă decât o unitate de trecere",
       "description": "Ușa {tag} este pe calea de evacuare, conform proiectantului, și are pe plan lățimea de {width} m. O unitate de trecere pentru evacuare necesită o lățime liberă de {minimum} m.",
@@ -90,6 +102,46 @@
       "title": "Ușa de evacuare {tag} nu a fost găsită pe plan",
       "description": "Proiectantul indică ușa {tag} ca parte a căii de evacuare, dar nicio ușă cu această etichetă nu a fost citită din planșe, așa că dimensiunea ei nu a putut fi verificată.",
       "recommendation": "Verifică eticheta în tabloul de tâmplărie sau corecteaz-o în datele declarate."
+    },
+    "RO-FIRE-113": {
+      "title": "Ușile de evacuare asigură {flows} unitate/unități de trecere (fluxuri)",
+      "description": "După lățimile etichetate pe plan, ușile indicate de proiectant pe calea de evacuare asigură: {doors}. În total {flows} unitate/unități de trecere. O lățime aflată între două trepte se consideră valabilă pentru numărul inferior de fluxuri.",
+      "recommendation": "Compară totalul cu numărul de fluxuri necesar pentru persoanele de pe nivel, după capacitatea de evacuare a unui flux pentru destinația clădirii."
+    },
+    "RO-FIRE-114": {
+      "title": "O scară de evacuare este mai îngustă decât o unitate de trecere",
+      "description": "O rampă de scară măsoară {width} m pe plan, iar proiectantul numără toate scările din plan ca scări de evacuare. O cale de evacuare are nevoie de lățimea liberă a cel puțin unei unități de trecere, {minimum} m.",
+      "recommendation": "Lărgește rampa la cel puțin {minimum} m liber sau nu considera această scară cale de evacuare."
+    },
+    "RO-FIRE-120": {
+      "title": "Lungimea de evacuare de {value} m depășește limita pentru clădiri administrative",
+      "description": "Pe plan este notată o lungime de evacuare de {value} m. Pentru clădiri administrative cu nivelul de stabilitate la incendiu {level}, Tabelul 60 admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție (coridor înfundat). Cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m.",
+      "recommendation": "Scurtează traseul, adaugă o ieșire în altă direcție sau arată că se aplică nota la Tabelul 60: cu detectare cu acoperire totală, stingere automată și control al fumului, lungimile se pot majora cu 25%."
+    },
+    "RO-FIRE-121": {
+      "title": "Lungimea de evacuare de {value} m depășește limita pentru clădiri de locuit",
+      "description": "Pe plan este notată o lungime de evacuare de {value} m. Pentru clădiri de locuit cu nivelul de stabilitate la incendiu {level}, Tabelul 56 admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție (coridor înfundat). Cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m.",
+      "recommendation": "Scurtează traseul, adaugă o ieșire în altă direcție sau arată că se aplică nota la Tabelul 56: cu detectare cu acoperire totală, stingere automată și control al fumului, lungimile se pot majora cu 25%."
+    },
+    "RO-FIRE-122": {
+      "title": "Lungimea de evacuare de {value} m depășește limita pentru clădiri pentru comerț și alimentație publică",
+      "description": "Pe plan este notată o lungime de evacuare de {value} m. Pentru clădiri pentru comerț și alimentație publică cu nivelul de stabilitate la incendiu {level}, Tabelul 64 admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție (coridor înfundat). Cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m.",
+      "recommendation": "Scurtează traseul, adaugă o ieșire în altă direcție sau arată că se aplică nota la Tabelul 64: cu detectare cu acoperire totală, stingere automată și control al fumului, lungimile se pot majora cu 25%."
+    },
+    "RO-FIRE-123": {
+      "title": "Lungimea de evacuare de {value} m depășește limita pentru clădiri pentru turism",
+      "description": "Pe plan este notată o lungime de evacuare de {value} m. Pentru clădiri pentru turism cu nivelul de stabilitate la incendiu {level}, Tabelul 80 admite {two} m la evacuarea în două direcții și {one} m într-o singură direcție (coridor înfundat). Cu {exits} ieșire(i) declarată(e) pe nivel, limita aplicată este {limit} m.",
+      "recommendation": "Scurtează traseul, adaugă o ieșire în altă direcție sau arată că se aplică nota la Tabelul 80: cu detectare cu acoperire totală, stingere automată și control al fumului, lungimile se pot majora cu 25%."
+    },
+    "RO-FIRE-131": {
+      "title": "Clădirea se încadrează ca clădire înaltă",
+      "description": "Proiectantul declară ultimul nivel folosit la {height} m, adică peste {limit} m. Se aplică prevederile pentru clădiri înalte, iar tabelele cu lungimi de evacuare pentru clădiri cu înălțimi obișnuite nu se aplică.",
+      "recommendation": "Verifică proiectul după capitolul pentru clădiri înalte, inclusiv lungimile de evacuare proprii și accesul autospecialelor de intervenție."
+    },
+    "RO-FIRE-140": {
+      "title": "Aria construită de {area} m² depășește limita pentru un compartiment de incendiu",
+      "description": "Datele clădirii de pe plan indică o arie construită de {area} m² și nivelul de stabilitate la incendiu {level}. Pentru o clădire civilă cu {floors} nivel(uri) la acest nivel de stabilitate, Tabelul 41 admite {limit} m² pentru o clădire sau un compartiment de incendiu.",
+      "recommendation": "Împarte clădirea în compartimente de incendiu care se încadrează în limită sau arată că se aplică o notă la Tabelul 41: ariile se pot majora acolo unde se prevede detectare cu acoperire totală sau detectare cu sprinklere."
     }
   }
 }

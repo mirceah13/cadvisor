@@ -21,11 +21,16 @@ _WINDOW_MARKER = re.compile(r"^w marker|window marker|marcaj fereastr", re.I)
 _STAIR_BLOCK = re.compile(r"^(stair|scara)", re.I)
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
 _SIZE = re.compile(_NUMBER + r"\s*[xX×]\s*" + _NUMBER)
+# "Lungime de evacuare = 23 m", "Lungimea maxima de evacuare: 18,5 m", "Travel distance 30 m"
+_TRAVEL = re.compile(
+    r"(?:lungime[a]?(?: maxima)?(?: a caii)? de evacuare|distanta(?: maxima)? de evacuare|travel distance)"
+    r"\s*[=:]?\s*" + _NUMBER + r"\s*(mm|cm|ml|m)?\b", re.I)
 _SILL = re.compile(r"\bhp\s*=?\s*" + _NUMBER, re.I)
 
 # Labels of a building data table, without diacritics, as a row starts.
 TABLE_LABELS = (
-    "grad de rezistenta la foc", "nivel de stabilitate la foc", "risc de incendiu",
+    "grad de rezistenta la foc", "nivel de stabilitate la foc", "nivel de stabilitate la incendiu",
+    "risc de incendiu", "aria construita",
     "clasa de importanta", "categoria de importanta",
     "suprafata construita", "suprafata utila", "suprafata desfasurata",
     "regim de inaltime", "inaltimea cladirii", "numar de persoane", "numar maxim de utilizatori",
@@ -233,6 +238,22 @@ def read_table(doc) -> List[Dict[str, str]]:
     return pairs
 
 
+def read_travel_distances(doc) -> List[Dict[str, Any]]:
+    """
+    Escape lengths as the designer noted them: {"value_m": 23.0, "text": "Lungime de evacuare = 23 m"}.
+    Only a note that says what the number is counts; a bare dimension is not read as one.
+    """
+    notes, seen = [], set()
+    for e in doc.modelspace().query("MTEXT TEXT"):
+        text = _text_of(e)
+        for found in _TRAVEL.finditer(_plain(text)) if text else ():
+            metres = _num(found.group(1)) * {"mm": 0.001, "cm": 0.01}.get((found.group(2) or "m").lower(), 1.0)
+            if (metres, text) not in seen:
+                seen.add((metres, text))
+                notes.append({"value_m": round(metres, 3), "text": text})
+    return notes
+
+
 def read_measures(doc) -> Dict[str, Any]:
     """Everything this module reads, in the shape stored with the parsed file."""
     uses = block_uses(doc)
@@ -242,4 +263,5 @@ def read_measures(doc) -> Dict[str, Any]:
         "windows": openings["windows"],
         "stairs": read_stairs(doc, uses),
         "building_data": read_table(doc),
+        "travel_distances": read_travel_distances(doc),
     }

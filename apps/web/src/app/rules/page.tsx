@@ -106,8 +106,22 @@ function RuleRow({ rule }: { rule: Rule }) {
           {params
             .map(([key, value]) => {
               const shown = Array.isArray(value)
-                ? value.map((step: any) => (Array.isArray(step) ? m.floorsStep(step[0], step[1]) : String(step))).join(', ')
-                : fmt.number(Number(value))
+                ? value
+                    .map((step: any) =>
+                      !Array.isArray(step)
+                        ? String(step)
+                        : key === 'flow_widths_m'
+                          ? m.flowStep(fmt.number(Number(step[0])), step[1])
+                          : m.floorsStep(step[0], step[1]),
+                    )
+                    .join(', ')
+                : value && typeof value === 'object'
+                  ? Object.entries(value as Record<string, number[]>)
+                      .map(([level, pair]) =>
+                        m.levelStep(level, fmt.number(pair[0]), fmt.number(pair[1]), key === 'limits_m2' ? 'm²' : 'm'),
+                      )
+                      .join(', ')
+                  : fmt.number(Number(value))
               return (m.params[key] ?? `${key.replace(/_/g, ' ')} {v}`).replace('{v}', shown)
             })
             .join(' · ')}

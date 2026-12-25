@@ -44,9 +44,9 @@ when a rule changed under the same version, when a released rule was removed
 instead of retired, or when rules changed under the same rulebook version. The
 script refuses to record such a state.
 
-## The first rulebook
+## The fire rulebook
 
-`ro-fire-p118` version 1.0.0, for P 118-1/2025:
+`ro-fire-p118`, for P 118-1/2025. Version 1.0.0:
 
 - RO-FIRE-001 to 040 are the checks that used to be written into the fire
   analyzer. They are house rules. Their earlier references to sections and
@@ -57,6 +57,34 @@ script refuses to record such a state.
   route. They use the declared building details and the door sizes read from
   the drawing. RO-FIRE-112 reports a declared door tag that is not on the plan.
 
+Version 1.1.0 added nine rules that quote a clause, so 13 of the 25 rules now
+rest on the regulation:
+
+| Rule | Reports | Clause | Reads |
+| --- | --- | --- | --- |
+| RO-FIRE-103 | One escape route in a tall building (critical) | Art. 2.5.3.1. (3) | declared height and exits |
+| RO-FIRE-113 | How many flow units the declared escape doors give (info) | Art. 2.5.11.1. (2) | door tags and widths |
+| RO-FIRE-114 | An escape stair narrower than one flow unit | Art. 2.5.15.1.1. (1) | measured flight width, declared escape stairs |
+| RO-FIRE-120 to 123 | A noted travel distance over the table for offices, housing, shops, hotels | Tables 60, 56, 64, 80 | the note on the plan, the stability level and use |
+| RO-FIRE-131 | The building counts as a tall building (info) | definition, over 28 m | declared height |
+| RO-FIRE-140 | Built area over the limit for one fire compartment | Art. 3.1.2.6., Table 41 | built area and stability level in the building data |
+
+These rules report only what the facts settle. Where a fact is missing the
+rule is silent, and where it is ambiguous the rule takes the reading that
+favours the design:
+
+- A travel distance is read only from a note that says what it is
+  ("Lungime de evacuare = 23 m"). With one exit declared the one-direction
+  limit applies; with the number of exits unknown, only a distance over the
+  two-direction limit is reported.
+- The stability level comes from the building data table, as "Nivel de
+  stabilitate la incendiu" or the earlier "Grad de rezistenta la foc". The use
+  comes from the declared building use or the "Destinatia" row, matched on
+  the keywords listed in the rule.
+- A stair is judged only when the submitter counts at least as many escape
+  stairs as are drawn, so that every drawn stair is an escape stair.
+- With the number of storeys unknown, the larger area limit applies.
+
 ## Limits
 
 - Rules are shipped with the application. An organization cannot yet switch a
@@ -64,4 +92,14 @@ script refuses to record such a state.
 - A door tag gives the nominal size, so RO-FIRE-110 and 111 catch doors that
   are too small even nominally; a door at the limit still needs its clear
   opening checked.
+- The increases the notes to the tables allow (25% on travel distances, 25 to
+  100% on areas, for detection, sprinklers and smoke control) are not applied:
+  the finding names the note and leaves the judgement to the reviewer.
+- Travel distances are those the designer wrote down. The route is not yet
+  measured from the geometry, and uses other than offices, housing, shops and
+  hotels have no travel distance rule yet.
+- RO-FIRE-113 counts flow units; it does not yet say how many are needed,
+  because the capacity of one flow depends on the building use.
+- A drawing uploaded before version 1.1.0 has no travel distance notes on
+  record until it is read again.
 - Only the fire check has rules. The other checks are model-only.

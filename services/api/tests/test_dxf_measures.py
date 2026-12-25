@@ -3,7 +3,9 @@ import pytest
 
 ezdxf = pytest.importorskip("ezdxf")
 
-from app.grounding.dxf_measures import read_measures, read_openings, read_stairs, read_table  # noqa: E402
+from app.grounding.dxf_measures import (  # noqa: E402
+    read_measures, read_openings, read_stairs, read_table, read_travel_distances,
+)
 from app.grounding.evidence import build_evidence  # noqa: E402
 from app.grounding.findings import numeric_check  # noqa: E402
 
@@ -112,3 +114,15 @@ def test_measures_become_facts_a_limit_can_be_checked_against():
     assert check and check["result"] == "violates" and check["measured_m"] == 0.8
     width = [t for t in by_kind["stairs"] if "flight width" in t]
     assert numeric_check(width, "latimea rampei de minimum 1,10 m")["result"] == "meets"
+
+
+def test_a_noted_escape_length_is_read_and_a_bare_number_is_not():
+    doc = ezdxf.new("R2010")
+    msp = doc.modelspace()
+    for i, text in enumerate(["Lungime de evacuare = 23 m", "Lungimea maximă de evacuare: 18,5 m",
+                              "Distanta de evacuare 4500 mm", "Hol evacuare", "23 m", "Lungime de evacuare"]):
+        msp.add_mtext(text, dxfattribs={"insert": (0, i * 500), "char_height": 200})
+    assert [(n["value_m"], n["text"]) for n in read_travel_distances(doc)] == [
+        (23.0, "Lungime de evacuare = 23 m"), (18.5, "Lungimea maxima de evacuare: 18,5 m"),  # read without diacritics
+        (4.5, "Distanta de evacuare 4500 mm")]
+    assert read_measures(doc)["travel_distances"][0]["value_m"] == 23.0

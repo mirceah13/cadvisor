@@ -337,6 +337,16 @@ RO = {
     "{count} with a different severity": "{count} cu altă gravitate",
     "; {count} unchanged.": "; {count} neschimbate.",
 
+    # --- billing (app.api.v1.endpoints.billing) ---
+    "Plans are paid for online: start a checkout to change the plan.":
+        "Planurile se plătesc online: pornește o plată pentru a schimba planul.",
+    "Online payments are not set up for this installation.": "Plățile online nu sunt configurate pentru această instalare.",
+    "The payment service did not accept the request: {reason}": "Serviciul de plăți nu a acceptat cererea: {reason}",
+    "This plan cannot be bought online.": "Acest plan nu poate fi cumpărat online.",
+    "The organization is already on this plan.": "Organizația are deja acest plan.",
+    "This organization already has a paid plan: change it from \"Manage subscription\".":
+        "Organizația are deja un plan plătit: schimbă-l din „Gestionează abonamentul”.",
+
     # --- revised submissions (app.services.revision, and the report) ---
     "Carried over from the review completed on {date}: the drawing has not changed.":
         "Preluată din verificarea încheiată la {date}: planșa nu s-a schimbat.",

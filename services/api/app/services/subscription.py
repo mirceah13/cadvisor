@@ -127,12 +127,20 @@ class SubscriptionService:
 
         subscription = self.get_subscription(org_id)
         subscription.plan = new_tier
-        subscription.status = SubscriptionStatus.ACTIVE
-        subscription.trial_ends_at = None
         subscription.cancel_at_period_end = False
+        subscription.past_due_since = None
         subscription.current_period_start = _now()
-        subscription.current_period_end = _now() + timedelta(days=30)
         subscription.limits = dict(SUBSCRIPTION_TIERS[new_tier]["limits"])
+        if new_tier == "trial":
+            # Back to the free trial: a fresh trial period, as a new organization gets
+            from app.core.config import settings
+            subscription.status = SubscriptionStatus.TRIAL
+            subscription.trial_ends_at = _now() + timedelta(days=settings.DEFAULT_TRIAL_DAYS)
+            subscription.current_period_end = subscription.trial_ends_at
+        else:
+            subscription.status = SubscriptionStatus.ACTIVE
+            subscription.trial_ends_at = None
+            subscription.current_period_end = _now() + timedelta(days=30)
 
         if payment_method_id:
             subscription.provider_customer_id = f"mock_cus_{org_id}"
@@ -188,9 +196,13 @@ class SubscriptionService:
             if _now() > subscription.trial_ends_at:
                 return False, "Trial period has expired. Please upgrade to continue."
 
-        if subscription.status in (
-            SubscriptionStatus.CANCELLED, SubscriptionStatus.PAST_DUE, SubscriptionStatus.EXPIRED
-        ):
+        if subscription.status == SubscriptionStatus.PAST_DUE:
+            # A failed payment does not stop work at once: the provider retries, and the card can be changed
+            from app.core.config import settings
+            since = subscription.past_due_since
+            if since is None or _now() > since + timedelta(days=settings.BILLING_GRACE_DAYS):
+                return False, "A payment failed and has not been made good. Update the payment method to continue."
+        elif subscription.status in (SubscriptionStatus.CANCELLED, SubscriptionStatus.EXPIRED):
             return False, f"Subscription is {subscription.status.value}. Please update billing."
 
         limit_value = limits.get(f"max_{limit_type}")
@@ -276,6 +288,9 @@ class SubscriptionService:
                 "current_period_end": subscription.current_period_end.isoformat() if subscription.current_period_end else None,
                 "cancel_at_period_end": subscription.cancel_at_period_end,
             },
+            # Quantities at 80% of their limit or more, fullest first: what to warn about
+            "near_limit": sorted((name for name, u in usage.items() if u["percentage"] >= 80),
+                                 key=lambda name: -usage[name]["percentage"]),
             "usage": usage,
             "limits": limits,
             # Flat figures used by the billing page
@@ -283,6 +298,61 @@ class SubscriptionService:
             "submissions_this_month": usage.get("submissions_per_month", {}).get("current", 0),
             "storage_used_gb": round(self._storage_bytes(org_id) / (1024 ** 3), 2),
         }
+
+    def get_analytics(self, org_id: UUID, days: int = 30, tz: str = "UTC") -> Dict[str, Any]:
+        """
+        What the organization did on each of the last `days` days, oldest first,
+        with days counted in the time zone `tz` (UTC when it is not known here): analyses run, findings they reported, what the model calls cost,
+        submissions created, files uploaded and their size. Counted from the
+        rows themselves, so deleted items still count on the day they were made.
+        """
+        from zoneinfo import ZoneInfo
+        try:
+            zone = ZoneInfo(tz)
+        except Exception:               # an unknown name, or no time zone data on this machine
+            zone, tz = timezone.utc, "UTC"
+        first = _now().astimezone(zone).date() - timedelta(days=days - 1)
+        start = datetime.combine(first, datetime.min.time(), tzinfo=zone).astimezone(timezone.utc)
+        series = {(first + timedelta(days=i)).isoformat(): {
+            "date": (first + timedelta(days=i)).isoformat(),
+            "analyses": 0, "findings": 0, "cost_usd": 0.0, "submissions": 0, "files": 0, "upload_mb": 0.0,
+        } for i in range(days)}
+
+        def day(moment) -> Optional[Dict[str, Any]]:
+            return series.get(moment.astimezone(zone).date().isoformat())
+
+        runs = self.db.query(AnalysisRun.created_at, AnalysisRun.total_findings, AnalysisRun.config).filter(
+            AnalysisRun.org_id == org_id, AnalysisRun.created_at >= start).all()
+        for created_at, findings, config in runs:
+            slot = day(created_at)
+            if slot is None:
+                continue
+            slot["analyses"] += 1
+            slot["findings"] += findings or 0
+            slot["cost_usd"] += float(((config or {}).get("usage") or {}).get("cost_usd") or 0)
+
+        created = self.db.query(Submission.created_at).join(Project, Submission.project_id == Project.id).filter(
+            Project.org_id == org_id, Submission.created_at >= start).all()
+        for (created_at,) in created:
+            slot = day(created_at)
+            if slot is not None:
+                slot["submissions"] += 1
+
+        uploads = self.db.query(File.created_at, File.size_bytes).filter(
+            File.org_id == org_id, File.created_at >= start).all()
+        for created_at, size in uploads:
+            slot = day(created_at)
+            if slot is not None:
+                slot["files"] += 1
+                slot["upload_mb"] += (size or 0) / (1024 * 1024)
+
+        listed = list(series.values())
+        for slot in listed:
+            slot["cost_usd"] = round(slot["cost_usd"], 4)
+            slot["upload_mb"] = round(slot["upload_mb"], 2)
+        totals = {key: round(sum(slot[key] for slot in listed), 4)
+                  for key in ("analyses", "findings", "cost_usd", "submissions", "files", "upload_mb")}
+        return {"days": days, "timezone": tz, "from": listed[0]["date"], "to": listed[-1]["date"], "series": listed, "totals": totals}
 
     def check_file_size_limit(
         self,

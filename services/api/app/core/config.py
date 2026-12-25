@@ -159,6 +159,11 @@ class Settings(BaseSettings):
     BILLING_PROVIDER: str = Field(default="mock", env="BILLING_PROVIDER")
     STRIPE_SECRET_KEY: Optional[str] = Field(default=None, env="STRIPE_SECRET_KEY")
     STRIPE_WEBHOOK_SECRET: Optional[str] = Field(default=None, env="STRIPE_WEBHOOK_SECRET")
+    # The recurring prices created in Stripe for each paid plan (price_...)
+    STRIPE_PRICE_PRO: Optional[str] = Field(default=None, env="STRIPE_PRICE_PRO")
+    STRIPE_PRICE_ENTERPRISE: Optional[str] = Field(default=None, env="STRIPE_PRICE_ENTERPRISE")
+    # After a failed payment, how long an organization can go on working before new work is refused
+    BILLING_GRACE_DAYS: int = Field(default=7, env="BILLING_GRACE_DAYS")
     DEFAULT_TRIAL_DAYS: int = Field(default=14, env="DEFAULT_TRIAL_DAYS")
     
     # Email
@@ -219,6 +224,13 @@ class Settings(BaseSettings):
             warnings.append("SMTP_ENABLED is false: invitations, email confirmation and password resets are not sent.")
         if self.BILLING_PROVIDER == "mock":
             warnings.append("BILLING_PROVIDER is mock: plans cannot be bought, and upgrades answer 501.")
+        if self.BILLING_PROVIDER == "stripe":
+            missing = [name for name in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_PRO")
+                       if not getattr(self, name)]
+            if missing:
+                warnings.append(f"BILLING_PROVIDER is stripe but {', '.join(missing)} is not set: plans cannot be bought.")
+            elif not str(self.STRIPE_SECRET_KEY).startswith(("sk_live_", "rk_live_")):
+                warnings.append("STRIPE_SECRET_KEY is not a live key: payments are test payments.")
         if not self.PURGE_DELETED_FILES:
             warnings.append("PURGE_DELETED_FILES is false: files of deleted items stay in storage indefinitely.")
         return warnings

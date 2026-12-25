@@ -23,6 +23,7 @@ import { EmptyScene } from '@/components/landing/brick-scene'
 import { useFormat, useMessages } from '@/lib/i18n'
 import { common, label } from '@/lib/i18n/common'
 import { messages } from './messages'
+import { messages as revisionMessages } from '@/components/run-revision.messages'
 
 const STATUS_STYLES: Record<string, string> = {
   reviewed: 'bg-success/10 text-success  ',
@@ -69,6 +70,7 @@ export default function SubmissionsPage() {
   const [sort, setSort] = useState<'newest' | 'oldest' | 'name'>('newest')
   const debouncedSearch = useDebounce(search, 250)
   const m = useMessages(messages)
+  const rm = useMessages(revisionMessages)
   const c = useMessages(common)
   const fmt = useFormat()
 
@@ -214,6 +216,11 @@ export default function SubmissionsPage() {
                             {statusIcon}
                             {label(m.status, submission.status)}
                           </span>
+                          {submission.review?.next && (
+                            <span className="inline-flex shrink-0 items-center rounded-[3px] bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                              {rm.listBadge}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 text-xs text-muted-foreground">
                           {submission.project_name && <span>{submission.project_name}</span>}

@@ -73,6 +73,7 @@ export function detailLines(entry: ActivityEntry, lang: Lang = 'en'): string[] {
   switch (entry.action) {
     case 'file.uploaded':
     case 'file.deleted':
+    case 'file.replaced':
     case 'report.generated':
       if (d.sha256) lines.push(t.fingerprint(String(d.sha256).slice(0, 12)))
       break

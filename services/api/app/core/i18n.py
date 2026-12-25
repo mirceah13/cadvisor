@@ -337,6 +337,30 @@ RO = {
     "{count} with a different severity": "{count} cu altă gravitate",
     "; {count} unchanged.": "; {count} neschimbate.",
 
+    # --- revised submissions (app.services.revision, and the report) ---
+    "Carried over from the review completed on {date}: the drawing has not changed.":
+        "Preluată din verificarea încheiată la {date}: planșa nu s-a schimbat.",
+    "{name} was replaced by its revision, {revision}.": "{name} a fost înlocuită de revizia ei, {revision}.",
+    "{revision} is a revision of {name}.": "{revision} este o revizie a planșei {name}.",
+    "Since the previous review": "Față de verificarea anterioară",
+    "The review completed on {date} by {name} asked for changes. This analysis is of the revised drawings.":
+        "Verificarea încheiată la {date} de {name} a cerut modificări. Această analiză este a planșelor revizuite.",
+    "The review completed on {date} by {name} approved the submission. This analysis was run afterwards.":
+        "Verificarea încheiată la {date} de {name} a aprobat documentația. Această analiză a fost rulată ulterior.",
+    "Drawing": "Planșă",
+    "Unchanged": "Neschimbată",
+    "Revised": "Revizuită",
+    "Revised, replaces {name}": "Revizuită, înlocuiește {name}",
+    "Added": "Adăugată",
+    "Removed": "Eliminată",
+    "Resolved: no longer reported ({count})": "Rezolvate: nu mai apar ({count})",
+    "Still open: confirmed before and reported again ({count})": "Încă deschise: confirmate anterior și semnalate din nou ({count})",
+    "New in this revision ({count})": "Noi în această revizie ({count})",
+    "on a drawing that was revised": "pe o planșă care a fost revizuită",
+    "on a drawing that has not changed": "pe o planșă care nu s-a schimbat",
+    "Earlier review:": "Verificarea anterioară:",
+    "reported again after the drawing was revised": "semnalată din nou după revizuirea planșei",
+
     # --- the PDF report (app.services.report) ---
     "Compliance Report - {name}": "Raport de conformitate - {name}",
     "Building Compliance Report": "Raport de conformitate a clădirii",

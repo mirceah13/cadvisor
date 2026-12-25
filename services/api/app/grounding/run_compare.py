@@ -54,12 +54,16 @@ def key(finding: Finding) -> Tuple:
     return (kind, drawing(finding), _words(evidence.get("title") or finding.get("statement") or ""))
 
 
-def _keyed(findings: List[Finding]) -> Dict[Tuple, Finding]:
+def _keyed(findings: List[Finding], renamed: Optional[Dict[str, str]] = None) -> Dict[Tuple, Finding]:
     """Findings by key; a second finding with the same key in one run gets its own slot."""
     seen: Counter = Counter()
     out = {}
     for finding in findings:
         k = key(finding)
+        name = drawing(finding)
+        if renamed and name in renamed:
+            # a revised drawing under a new file name is still the drawing it replaces
+            k = tuple(renamed[name] if part == name else part for part in k)
         out[k + (seen[k],)] = finding
         seen[k] += 1
     return out
@@ -89,16 +93,23 @@ def _shown(finding: Finding, why: str) -> Dict[str, Any]:
 def compare(
     earlier: List[Finding], later: List[Finding],
     earlier_inputs: Optional[Dict[str, Any]] = None, later_inputs: Optional[Dict[str, Any]] = None,
+    renamed: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     """
     {"same", "new", "gone", "severity_changed", "input_changes", "inputs_known", "summary"}.
     "new" and "gone" list findings with the reason each one differs.
+    `renamed` maps a later drawing's name to the name of the earlier drawing it is a revision of.
     """
-    before, after = _keyed(earlier), _keyed(later)
+    renamed = renamed or {}
+    revision_of = {old: new for new, old in renamed.items()}
+    before, after = _keyed(earlier), _keyed(later, renamed)
     drawings_before = _drawings(earlier_inputs, earlier)
     drawings_after = _drawings(later_inputs, later)
     inputs_known = bool(earlier_inputs and later_inputs)
-    kinds = changes(earlier_inputs, later_inputs, when="between the two runs") if inputs_known else []
+    # A revision under a new name is the same drawing, replaced: say that, not "one removed, one added"
+    as_before = later_inputs if not (renamed and later_inputs) else {
+        **later_inputs, "files": [{**f, "name": renamed.get(f.get("name"), f.get("name"))} for f in later_inputs.get("files", [])]}
+    kinds = changes(earlier_inputs, as_before, when="between the two runs") if inputs_known else []
     input_changes = [sentence for _, sentence in kinds]
     if not inputs_known and drawings_before is not None and drawings_after is not None:
         # An older run recorded nothing, but its findings still name the drawings it read
@@ -116,6 +127,10 @@ def compare(
 
     def why(finding: Finding, gone: bool) -> str:
         name = drawing(finding)
+        if name and gone and name in revision_of:
+            return tr("{name} was replaced by its revision, {revision}.", name=name, revision=revision_of[name])
+        if name and not gone and name in renamed:
+            return tr("{revision} is a revision of {name}.", name=renamed[name], revision=name)
         if name and gone and drawings_after is not None and name not in drawings_after:
             return tr("{name} was not part of this run.", name=name)
         if name and not gone and drawings_before is not None and name not in drawings_before:

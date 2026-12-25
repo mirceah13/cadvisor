@@ -226,6 +226,15 @@ class AnalysisEngine:
                 config["usage"] = used
             analysis_run.config = config
             analysis_run.total_findings = len(all_findings)
+            # A revision is measured against the last completed review; decisions made on unchanged drawings stand
+            against = {}
+            try:
+                from app.services import revision
+                self.db.flush()
+                against = revision.carry_over(self.db, analysis_run)
+                config = analysis_run.config.copy()
+            except Exception:
+                logger.exception(f"Could not compare run {analysis_run.id} with the review before it")
             analysis_run.status = "completed"
             audit.record(self.db, "analysis.completed", org_id=project.org_id, actor_email=started_by,
                          resource=("analysis_run", analysis_run.id),
@@ -236,6 +245,7 @@ class AnalysisEngine:
                              "files": [f["name"] for f in config.get("inputs", {}).get("files", [])],
                              "rulebooks": config.get("inputs", {}).get("rulebooks", []),
                              "cost_usd": (used or {}).get("cost_usd"),
+                             **({"against_review": against} if against else {}),
                          })
 
             self.db.commit()

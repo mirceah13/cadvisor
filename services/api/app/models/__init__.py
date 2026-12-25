@@ -265,6 +265,8 @@ class File(Base, TimestampMixin, SoftDeleteMixin):
     uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     # When the stored copy was removed for good (app.tasks.maintenance); the row stays
     purged_at = Column(DateTime(timezone=True), nullable=True)
+    # The earlier file of the same submission this one is a revision of
+    replaces_id = Column(UUID(as_uuid=True), ForeignKey("files.id", ondelete="SET NULL"), nullable=True, index=True)
     
     # Relationships
     submission = relationship("Submission", back_populates="files")

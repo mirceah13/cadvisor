@@ -342,6 +342,8 @@ class ReportService:
             story += self._summary(findings, styles, width)
         if options.get('include_metadata', True):
             story += self._checked(run, styles, width)
+        if options.get('include_metadata', True):
+            story += self._since(run, numbers, styles, width)
         if options.get('include_plan', True) and findings:
             story += self._plans(run, submission, findings, numbers, styles, width, page_size[1])
         if options.get('include_findings', True):
@@ -483,6 +485,53 @@ class ReportService:
             story += [Paragraph(f"&bull; {gap}", s.body) for gap in gaps]
         return story
 
+    def _since(self, run: AnalysisRun, numbers: Dict[Any, int], s: _Styles, width: float) -> List:
+        """For a revision: what it did to the findings of the review before it."""
+        try:
+            from app.services import revision
+            result = revision.report(self.db, run)
+        except Exception as e:
+            logger.warning("The report of run %s is made without the comparison with the earlier review: %s", run.id, e)
+            return []
+        if not result:
+            return []
+        base = result["baseline"]
+        when = _date(datetime.fromisoformat(base["at"])) if base.get("at") else "?"
+        lead = (tr("The review completed on {date} by {name} asked for changes. This analysis is of the revised drawings.",
+                   date=when, name=base.get("by") or "?")
+                if base.get("outcome") == "changes_requested" else
+                tr("The review completed on {date} by {name} approved the submission. This analysis was run afterwards.",
+                   date=when, name=base.get("by") or "?"))
+        story: List[Any] = [CondPageBreak(45 * mm), Paragraph(tr("Since the previous review"), s.section),
+                            Paragraph(_text(lead), s.body)]
+        change = {"unchanged": tr("Unchanged"), "revised": tr("Revised"), "added": tr("Added"), "removed": tr("Removed")}
+        rows = [[Paragraph(tr("Drawing"), s.head), Paragraph(tr("Result"), s.head)]]
+        for f in result["files"]:
+            said = tr("Revised, replaces {name}", name=f["was"]) if f["change"] == "revised" and f.get("was") else change[f["change"]]
+            rows.append([Paragraph(_text(f["name"]), s.cell), Paragraph(_text(said), s.cell)])
+        if len(rows) > 1:
+            story += [self._table(rows, [width * 0.6, width * 0.4]), Spacer(1, 4)]
+
+        def listed(heading: str, items: List[Dict[str, Any]], numbered: bool) -> List:
+            if not items:
+                return []
+            lines = []
+            for item in items:
+                number = numbers.get(UUID(item["id"])) if numbered else None
+                tail = ""
+                if "drawing_changed" in item:
+                    tail = " (" + (tr("on a drawing that was revised") if item["drawing_changed"]
+                                   else tr("on a drawing that has not changed")) + ")"
+                lines.append(f"&bull; {f'<b>{number}.</b> ' if number else ''}{_text(item['title'])}"
+                             f"{' · ' + _text(item['drawing']) if item.get('drawing') else ''}{tail}")
+            return [Paragraph(heading, s.group)] + [Paragraph(line, s.body) for line in lines]
+
+        story += listed(tr("Resolved: no longer reported ({count})", count=len(result["resolved"])), result["resolved"], False)
+        story += listed(tr("Still open: confirmed before and reported again ({count})", count=len(result["still_open"])),
+                        result["still_open"], True)
+        story += listed(tr("New in this revision ({count})", count=len(result["new"])), result["new"], True)
+        return story
+
     def _plans(self, run: AnalysisRun, submission: Submission, findings: List[Finding], numbers: Dict[Any, int],
                s: _Styles, width: float, page_height: float) -> List:
         """The drawings with the findings marked on them. Left out, quietly, when a plan cannot be drawn."""
@@ -587,6 +636,12 @@ class ReportService:
             if entry.final_statement:
                 decision += f"<br/><i>{_text(entry.final_statement)}</i>"
         parts.append(Paragraph(f"<b>{tr('Reviewer decision:')}</b> {decision}", s.body))
+        earlier = evidence.get("earlier") if isinstance(evidence.get("earlier"), dict) else None
+        if earlier and not earlier.get("carried") and earlier.get("status") in DECISION:
+            said = f"{tr('Earlier review:')} {tr(DECISION[earlier['status']])}"
+            if earlier.get("drawing_changed") and earlier["status"] in ("accepted", "modified", "rejected"):
+                said += ", " + tr("reported again after the drawing was revised")
+            parts.append(Paragraph(_text(said), s.small))
         for entry, person in entries:
             if _value(entry.action) == 'comment' and entry.notes:
                 parts.append(Paragraph(

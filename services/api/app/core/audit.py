@@ -52,6 +52,7 @@ ACTIONS: Dict[str, str] = {
     "submission.deleted": "Deleted a submission",
     "file.uploaded": "Uploaded a file",
     "file.deleted": "Removed a file",
+    "file.replaced": "Replaced a file with a revision",
     "file.reprocessed": "Read a drawing again",
     "file.purged": "Removed a deleted file from storage for good",
     "analysis.started": "Started an analysis",

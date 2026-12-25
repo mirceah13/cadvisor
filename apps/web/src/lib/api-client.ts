@@ -324,6 +324,8 @@ export interface SubmissionListItem {
   updated_at: string
   files_count: number
   findings_summary?: FindingsSummary | null
+  /** The latest completed review; `next` says what the submitter still has to do, if anything */
+  review?: { outcome: string; next: 'revise' | 'analyse' | null } | null
 }
 
 export interface SubmissionDetail extends SubmissionListItem {

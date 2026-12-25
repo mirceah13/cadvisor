@@ -214,3 +214,18 @@ def test_the_building_use_adds_a_search_for_its_own_chapter():
     assert len(queries) == 1 and "școală gimnazială" in queries[0] and "rampelor" in queries[0]
     assert use_queries("electrical_code", declared) == [] and use_queries("fire_safety", []) == []
     assert retrieval_queries("fire_safety", declared)[-1] == queries[0]
+
+
+def test_what_was_measured_on_the_plan_becomes_a_few_facts():
+    from app.grounding.evidence import _geometry_facts
+    geometry = {
+        "rooms": [{"name": "Birou 1"}, {"name": "Hol"}], "floor_area_m2": 60.4, "built_area_m2": 72.0, "ways_out": 2,
+        "longest_escape": {"room": "Birou 1", "length_m": 12.8, "inside_m": 4.8, "route": [[0, 0], [5, 5]]},
+        "exit_separation_m": {"min": 6.0, "max": 10.3},
+    }
+    facts = _geometry_facts("plan.dxf", geometry)
+    assert [f["measure"] for f in facts] == ["floor_area", "built_area", "escape_length", "exit_separation"]
+    walk = facts[2]
+    assert walk["value"] == 12.8 and walk["unit"] == "m" and "Birou 1" in walk["text"] and "12.8 m" in walk["text"]
+    assert walk["marks"] == [{"route": [[0, 0], [5, 5]]}]
+    assert _geometry_facts("plan.dxf", {"notes": ["no_room_outlines"]}) == [] and _geometry_facts("plan.dxf", None) == []

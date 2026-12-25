@@ -6,13 +6,24 @@ import { apiClient } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useMessages } from '@/lib/i18n'
+import { useFormat, useMessages } from '@/lib/i18n'
 import { messages } from './drawing-view.messages'
 
 interface Pin {
   finding_id: string
   points: [number, number][]
   more: number
+  routes?: [number, number][][]
+}
+
+interface Measured {
+  rooms: number
+  floor_area_m2: number | null
+  built_area_m2: number | null
+  ways_out: number
+  exits: [number, number][]
+  rooms_unreached: number
+  longest: { room: string | null; length_m: number; route: [number, number][] } | null
 }
 
 interface DrawingData {
@@ -21,6 +32,7 @@ interface DrawingData {
   aspect: number | null
   pins: Pin[]
   reason: string | null
+  measured?: Measured | null
 }
 
 export interface DrawingFinding {
@@ -68,6 +80,8 @@ export function DrawingView({
   const [fileId, setFileId] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [showRoute, setShowRoute] = useState(true)
+  const fmt = useFormat()
   const [box, setBox] = useState({ width: 0, height: HEIGHT })
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 })
   const frame = useRef<HTMLDivElement>(null)
@@ -200,6 +214,9 @@ export function DrawingView({
     return failed ? null : <Skeleton className="h-40 w-full" />
   }
 
+  const measured = data.measured ?? null
+  const selectedRoutes = (selectedId && pinsByFinding.get(selectedId)?.routes) || []
+
   const placed = findings.filter((f) => pinsByFinding.has(f.id)).length
   const numbered = findings.map((f, i) => ({ ...f, n: i + 1 })).filter((f) => pinsByFinding.has(f.id))
 
@@ -270,6 +287,46 @@ export function DrawingView({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={imageUrl} alt={m.planAlt} draggable={false} className="h-full w-full" />
                 )}
+                {imageUrl && (selectedRoutes.length > 0 || (showRoute && measured)) && (
+                  <svg
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox="0 0 1 1"
+                    preserveAspectRatio="none"
+                    aria-hidden
+                  >
+                    {showRoute && measured?.longest && (
+                      <polyline
+                        points={measured.longest.route.map(([u, v]) => `${u},${v}`).join(' ')}
+                        fill="none"
+                        stroke="#2563eb"
+                        strokeWidth={3}
+                        strokeDasharray="8 5"
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    )}
+                    {selectedRoutes.map((route, i) => (
+                      <polyline
+                        key={i}
+                        points={route.map(([u, v]) => `${u},${v}`).join(' ')}
+                        fill="none"
+                        stroke="#dc2626"
+                        strokeWidth={3}
+                        strokeLinejoin="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ))}
+                  </svg>
+                )}
+                {imageUrl &&
+                  showRoute &&
+                  measured?.exits.map(([u, v], i) => (
+                    <span
+                      key={`exit-${i}`}
+                      className="pointer-events-none absolute z-[5] h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-white bg-emerald-600 shadow"
+                      style={{ left: `${u * 100}%`, top: `${v * 100}%` }}
+                    />
+                  ))}
                 {imageUrl &&
                   numbered.map((f) =>
                     pinsByFinding.get(f.id)!.points.map(([u, v], i) => {
@@ -310,6 +367,28 @@ export function DrawingView({
                 </Button>
               </div>
             </div>
+            {measured && (
+              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border bg-muted/40 px-3 py-2 text-xs">
+                <span className="font-medium">
+                  {m.measured(measured.rooms, fmt.number(Math.round(measured.floor_area_m2 ?? 0)), measured.ways_out)}
+                </span>
+                {measured.longest && (
+                  <span className="text-muted-foreground">
+                    · {m.longest(fmt.number(measured.longest.length_m), measured.longest.room)}
+                  </span>
+                )}
+                {measured.rooms_unreached > 0 && (
+                  <span className="text-muted-foreground">· {m.unreached(measured.rooms_unreached)}</span>
+                )}
+                <div className="flex-1" />
+                {measured.longest && (
+                  <Button size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => setShowRoute((v) => !v)}>
+                    {showRoute ? m.hideRoute : m.showRoute}
+                  </Button>
+                )}
+                <p className="basis-full text-[11px] leading-relaxed text-muted-foreground">{m.measuredHint}</p>
+              </div>
+            )}
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
               {m.hint}
               {placed < findings.length && ` ${m.hintUnplaced}`}

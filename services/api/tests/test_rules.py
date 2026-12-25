@@ -220,3 +220,49 @@ def test_a_rating_is_read_as_written_and_a_room_number_is_not_a_legend():
     plan = lambda *texts: {"text_annotations": {"sample_texts": [{"content": t} for t in texts]}}
     assert detector.detect_legend(plan("Dormitor 2", "Birou 12", "Etaj 1")) is None
     assert detector.detect_legend(plan("Dormitor 2", "Pereti REI 120"))["found"]
+
+
+def _measured(rooms, ways_out=1, table=None):
+    table = table or {"Grad de rezistenta la foc": "II", "Destinatia": "Cladire de birouri"}   # Table 60: 45 m / 23 m
+    return _sheet(table, geometry={"ways_out": ways_out, "rooms": rooms})
+
+
+def test_measured_escape_lengths_are_held_against_the_table():
+    check = _analyzer()._check_measured_escape
+    ids = lambda declared, sheet: [f["rule"]["id"] for f in check(declared, sheet)]
+    near = {"name": "Birou 1", "doors": 1, "escape_m": 30.0, "inside_m": 6.0, "at": [1, 1]}
+    far = {"name": "Birou 9", "doors": 2, "escape_m": 52.0, "inside_m": 6.0, "at": [9, 9], "route": [[9, 9], [0, 0]]}
+
+    assert ids({"exits_floor": 2}, _measured([near, far], ways_out=2)) == ["RO-FIRE-125"]
+    assert ids({"exits_floor": 2}, _measured([near], ways_out=2)) == []
+    # counted from the room's door while the walk inside is within the dead-end length: 52 - 8 = 44 m
+    assert ids({"exits_floor": 2}, _measured([{**far, "inside_m": 8.0}], ways_out=2)) == []
+    # one exit: everything is one direction, 23 m
+    assert ids({"exits_floor": 1}, _measured([near])) == ["RO-FIRE-125"]
+    # an exit may have been missed, or the number of exits is not declared: the length to an exit is not judged
+    assert ids({"exits_floor": 2}, _measured([far], ways_out=1)) == []
+    assert ids({}, _measured([far], ways_out=2)) == []
+    # no known use or level, a tall building, a room that was not reached
+    assert ids({"exits_floor": 2}, _measured([far], 2, table={"Destinatia": "Birouri"})) == []
+    assert ids({"exits_floor": 2, "building_height_m": 30}, _measured([far], ways_out=2)) == []
+    assert ids({"exits_floor": 2}, _measured([{"name": "Arhiva", "doors": 0, "at": [1, 1]}], ways_out=2)) == []
+
+    finding = check({"exits_floor": 2}, _measured([near, far], ways_out=2))[0]
+    assert finding["rule"]["values"] == {
+        "room": "Birou 9", "total": "52", "inside": "6", "value": "46", "level": "II", "table": "Tabelul 60",
+        "two": 45, "one": 23, "exits": 2, "limit": 45, "count": 1, "found": 2}
+    assert finding["marks"] == [{"route": [[9, 9], [0, 0]]}]
+
+
+def test_a_room_with_one_way_out_and_a_long_walk_to_it():
+    check = _analyzer()._check_measured_escape
+    ids = lambda declared, sheet: [f["rule"]["id"] for f in check(declared, sheet)]
+    hall = {"name": "Sala", "doors": 1, "escape_m": 31.0, "inside_m": 30.0, "at": [5, 5]}
+
+    assert ids({}, _measured([hall])) == ["RO-FIRE-126"]                  # does not depend on the exits
+    assert ids({}, _measured([{**hall, "doors": 2}])) == []
+    assert ids({}, _measured([{**hall, "inside_m": 23.0}])) == []
+    assert ids({"exits_floor": 1}, _measured([hall])) == ["RO-FIRE-126", "RO-FIRE-125"]
+    finding = check({}, _measured([hall, {**hall, "name": "Depozit", "inside_m": 25.0}]))[0]
+    assert finding["rule"]["values"]["count"] == 2 and finding["rule"]["values"]["room"] == "Sala"
+    assert finding["marks"] == [{"at": [5, 5]}]

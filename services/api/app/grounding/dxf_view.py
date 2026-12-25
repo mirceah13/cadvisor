@@ -12,7 +12,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from app.grounding.dxf_measures import _STAIR_BLOCK, marker_of
 from app.grounding.evidence import clean_cad_text, strip_diacritics
 
-VIEW_VERSION = 1
+VIEW_VERSION = 3
 PAGE_WIDTH_MM = 420.0          # line weights are drawn as on an A3 sheet
 FILL_ALPHA = "38"              # opacity of solid fills, as two hex digits (about 22%)
 MAX_TEXTS = 20000
@@ -197,6 +197,7 @@ def locate(doc, window: Window) -> Dict[str, List[Dict[str, Any]]]:
     from ezdxf import bbox
 
     found: Dict[str, List[Dict[str, Any]]] = {"texts": [], "doors": [], "windows": [], "stairs": []}
+    found["window"] = [float(v) for v in window]     # so a place given in drawing units can be put on the image
     stair_centres: Dict[str, Any] = {}
 
     for entity, point, matrix in _walk(doc, doc.modelspace(), None, 0):
@@ -238,6 +239,37 @@ def build_view(doc) -> Optional[Dict[str, Any]]:
         "aspect": round((x1 - x0) / (y1 - y0), 5),
         "svg": render_svg(doc, window),
         "index": locate(doc, window),
+        "measured": measured(doc, window),
+    }
+
+
+def measured(doc, window: Window) -> Optional[Dict[str, Any]]:
+    """
+    What was measured on the plan's geometry, placed on the image: how many
+    rooms, their area, where the ways out are and the longest walk to one.
+    None when the plan has no room outlines to measure.
+    """
+    try:
+        from app.grounding.dxf_geometry import read_geometry
+        geometry = read_geometry(doc)
+    except Exception:
+        return None
+    if not geometry.get("rooms"):
+        return None
+
+    def line(points: Any) -> List[List[float]]:
+        return [at for at in (to_image(window, float(p[0]), float(p[1])) for p in points or []) if at]
+
+    longest = geometry.get("longest_escape") or {}
+    return {
+        "rooms": len(geometry["rooms"]),
+        "floor_area_m2": geometry.get("floor_area_m2"),
+        "built_area_m2": geometry.get("built_area_m2"),
+        "ways_out": geometry.get("ways_out") or 0,
+        "exits": line(e["at"] for e in geometry.get("exits") or []),
+        "rooms_unreached": geometry.get("rooms_unreached") or 0,
+        "longest": {"room": longest.get("room"), "length_m": longest.get("length_m"),
+                    "route": line(longest.get("route"))} if longest.get("length_m") is not None else None,
     }
 
 
@@ -259,8 +291,10 @@ def place(marks: List[Dict[str, Any]], index: Dict[str, List[Dict[str, Any]]]) -
 
     A mark is {"text": "..."} (an annotation, word for word), {"text": "...",
     "contains": True} (a label inside longer texts), {"door": "Ui4"},
-    {"window": "F2"} or {"stairs": True}.
+    {"window": "F2"}, {"stairs": True}, {"at": [x, y]} (a place in drawing
+    units) or {"route": [[x, y], ...]} (a walk, pinned where it starts).
     """
+    window = index.get("window")
     points: List[List[float]] = []
 
     def add(at: List[float]) -> None:
@@ -286,7 +320,26 @@ def place(marks: List[Dict[str, Any]], index: Dict[str, List[Dict[str, Any]]]) -
         if mark.get("stairs"):
             for item in index.get("stairs") or []:
                 add(item["at"])
+        spot = mark.get("at") or (mark.get("route") or [None])[0]
+        if spot and window:
+            at = to_image(tuple(window), float(spot[0]), float(spot[1]))
+            if at:
+                add(at)
     return points[:MAX_POINTS], max(0, len(points) - MAX_POINTS)
+
+
+def routes(marks: List[Dict[str, Any]], index: Dict[str, Any]) -> List[List[List[float]]]:
+    """The walks a finding refers to, as lines on the image."""
+    window = index.get("window")
+    lines: List[List[List[float]]] = []
+    for mark in marks or []:
+        if not window or not isinstance(mark, dict) or not mark.get("route"):
+            continue
+        line = [to_image(tuple(window), float(p[0]), float(p[1])) for p in mark["route"]]
+        line = [p for p in line if p]
+        if len(line) > 1 and len(lines) < 3:
+            lines.append(line)
+    return lines
 
 
 def drawing_name(file_name: Any) -> str:

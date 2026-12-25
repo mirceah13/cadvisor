@@ -60,6 +60,17 @@ def build(spec: Dict[str, Any], path: str) -> str:
             block.add_line((t * going, 0), ((t + 1) * going, 0))
         msp.add_blockref(block.name, (14000, 2000 + (i - 1) * 3000))
 
+    # Rooms: outlines on an area layer with the name inside, and door swings on a door layer.
+    # {"name", "x", "y", "w", "d"} and doors [x, y], all in metres.
+    for room in spec.get("rooms") or []:
+        x0, y0 = room["x"] * 1000, room["y"] * 1000
+        x1, y1 = x0 + room["w"] * 1000, y0 + room["d"] * 1000
+        msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": "A-AREA"})
+        msp.add_mtext(room["name"], dxfattribs={"insert": ((x0 + x1) / 2, (y0 + y1) / 2), "char_height": 200})
+    for x, y in spec.get("room_doors") or []:
+        cx, cy = x * 1000, y * 1000
+        msp.add_lwpolyline([(cx - 450, cy), (cx + 450, cy), (cx + 450, cy + 100)], dxfattribs={"layer": "A-DOOR"})
+
     # Room names and other notes, spread over the plan
     y = depth - 1500
     for text in spec.get("texts") or []:

@@ -1,0 +1,78 @@
+{
+  "id": "measured-long-walk",
+  "title": "An office whose walk to the only exit is too long, measured on the plan",
+  "about": "Two offices open onto a 30 m hall whose only exit is at its west end. Measured on the room outlines, the walk from the door of Birou 2 to the exit is about 27 m. With one exit declared everything is escape in one direction, and Table 60 allows 16 m for offices at fire stability level III. Nothing on the plan notes the length; only the geometry gives it.",
+  "building": {
+    "floors": 1,
+    "area": 240,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30"
+      ],
+      "doors": [],
+      "rooms": [
+        {
+          "name": "Birou 1",
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "d": 5
+        },
+        {
+          "name": "Birou 2",
+          "x": 24,
+          "y": 0,
+          "w": 6,
+          "d": 5
+        },
+        {
+          "name": "Hol",
+          "x": 0,
+          "y": 5.2,
+          "w": 30,
+          "d": 2
+        }
+      ],
+      "room_doors": [
+        [
+          3,
+          5.1
+        ],
+        [
+          27,
+          5.1
+        ],
+        [
+          0,
+          6.2
+        ]
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "III",
+        "Risc de incendiu": "mic",
+        "Destinatia": "Cladire de birouri"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 20,
+    "exits_floor": 1
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-102",
+      "RO-FIRE-125"
+    ]
+  }
+}

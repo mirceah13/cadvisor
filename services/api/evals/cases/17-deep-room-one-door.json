@@ -1,0 +1,66 @@
+{
+  "id": "deep-room-one-door",
+  "title": "A long hall with a single door at one end",
+  "about": "An exhibition space 30 m long has one door, at its east end, so the walk from its far corner to the door is about 30 m in a single direction. Table 60 sets the dead-end length at 23 m for offices at level II (Art. 2.5.14.1 (2)). The submitter declares two exits but only one is drawn, so the length to an exit is not judged.",
+  "building": {
+    "floors": 1,
+    "area": 300,
+    "room_count": 2
+  },
+  "drawings": [
+    {
+      "name": "plan.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30"
+      ],
+      "doors": [],
+      "rooms": [
+        {
+          "name": "Sala de sedinte",
+          "x": 0,
+          "y": 0,
+          "w": 30,
+          "d": 8
+        },
+        {
+          "name": "Hol",
+          "x": 30.2,
+          "y": 0,
+          "w": 4,
+          "d": 8
+        }
+      ],
+      "room_doors": [
+        [
+          30.1,
+          4
+        ],
+        [
+          34.2,
+          4
+        ]
+      ],
+      "table": {
+        "Grad de rezistenta la foc": "II",
+        "Risc de incendiu": "mic",
+        "Destinatia": "Sediu administrativ"
+      }
+    }
+  ],
+  "declared": {
+    "occupants_floor": 60,
+    "exits_floor": 2
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-126"
+    ]
+  }
+}

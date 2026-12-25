@@ -139,3 +139,14 @@ def test_a_drawing_in_both_formats_is_drawn_from_its_dxf(monkeypatch):
     # Without the converter a DWG cannot be drawn.
     monkeypatch.setattr(drawing_view.dwg_convert, "available", lambda: False)
     assert [f.filename for f in drawing_view.pick_drawings(files)] == ["A.05 PLAN.dxf"]
+
+
+def test_a_place_or_a_walk_given_in_drawing_units_is_put_on_the_image():
+    index = {**INDEX, "window": [0.0, 0.0, 100.0, 50.0]}
+    assert view.place([{"at": [25, 40]}], index)[0] == [[0.25, 0.2]]
+    walk = {"route": [[10, 10], [50, 10], [50, 45]]}
+    assert view.place([walk], index)[0] == [[0.1, 0.8]]                # pinned where the walk starts
+    assert view.routes([walk, {"at": [1, 1]}], index) == [[[0.1, 0.8], [0.5, 0.8], [0.5, 0.1]]]
+    # a view saved before places were known has no window: such marks are left out, not misplaced
+    assert view.place([{"at": [25, 40]}, walk], INDEX) == ([], 0) and view.routes([walk], INDEX) == []
+    assert view.place([{"at": [500, 500]}], index) == ([], 0)          # off the plan

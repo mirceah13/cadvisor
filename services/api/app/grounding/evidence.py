@@ -204,6 +204,39 @@ def _measure_facts(file_name: str, measures: Any) -> List[Dict[str, Any]]:
         if isinstance(row, dict) and row.get("label") and row.get("value"):
             facts.append(_fact("building", f"{row['label']}: {row['value']}", file_name, tr("building data table")))
 
+    facts.extend(_geometry_facts(file_name, measures.get("geometry")))
+    return facts
+
+
+def _geometry_facts(file_name: str, geometry: Any) -> List[Dict[str, Any]]:
+    """What was measured on the plan's own geometry (app.grounding.dxf_geometry), a few facts for the whole plan."""
+    if not isinstance(geometry, dict) or not geometry.get("rooms"):
+        return []
+    source = tr("plan geometry")
+    facts = [_fact("building", tr("{count} room outlines on the plan, {area:.0f} m² of floor area in all",
+                                  count=len(geometry["rooms"]), area=geometry.get("floor_area_m2") or 0),
+                   file_name, source, value=geometry.get("floor_area_m2"), unit="m²", measure="floor_area")]
+    if geometry.get("built_area_m2"):
+        facts.append(_fact("building", tr("Built area {area:.0f} m², measured from the building outline",
+                                          area=geometry["built_area_m2"]),
+                           file_name, source, value=geometry["built_area_m2"], unit="m²", measure="built_area"))
+    longest = geometry.get("longest_escape")
+    if isinstance(longest, dict) and longest.get("length_m") is not None:
+        facts.append(_fact(
+            "evacuation",
+            tr("Longest escape length measured on the plan: {length:.1f} m, from room {room} to the nearest of "
+               "{ways} way(s) out found; {inside:.1f} m of it is inside the room. Measured straight across empty "
+               "rooms, so the real route is not shorter",
+               length=longest["length_m"], room=longest.get("room") or "-", ways=geometry.get("ways_out") or 0,
+               inside=longest.get("inside_m") or 0),
+            file_name, source, value=longest["length_m"], unit="m", measure="escape_length",
+            marks=[{"route": longest["route"]}] if longest.get("route") else None,
+        ))
+    apart = geometry.get("exit_separation_m")
+    if isinstance(apart, dict) and apart.get("max") is not None:
+        facts.append(_fact("evacuation", tr("The ways out found on the plan are between {low:.1f} and {high:.1f} m apart",
+                                            low=apart["min"], high=apart["max"]),
+                           file_name, source, value=apart["max"], unit="m", measure="exit_separation"))
     return facts
 
 

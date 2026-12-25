@@ -93,6 +93,14 @@
         "fingerprint": "aa6a575b079373a6",
         "version": 1
       },
+      "RO-FIRE-125": {
+        "fingerprint": "6d2f5393274df85a",
+        "version": 1
+      },
+      "RO-FIRE-126": {
+        "fingerprint": "5101d984bd950552",
+        "version": 1
+      },
       "RO-FIRE-131": {
         "fingerprint": "0771859d20a55b24",
         "version": 1
@@ -102,6 +110,6 @@
         "version": 1
       }
     },
-    "version": "1.1.0"
+    "version": "1.2.0"
   }
 }

@@ -532,6 +532,7 @@ class FireSafetyAnalyzer:
 
         # 8. What the building data on the plan say, held against the regulation's tables
         analysis["findings"].extend(self._check_travel_distance(declared, cad_files_metadata))
+        analysis["findings"].extend(self._check_measured_escape(declared, cad_files_metadata))
         analysis["findings"].extend(self._check_compartment_area(submission_profile, declared, cad_files_metadata))
         analysis["checks_performed"].append("regulation_tables")
 
@@ -922,13 +923,10 @@ class FireSafetyAnalyzer:
         """
         findings: List[Dict[str, Any]] = []
         declared = declared or {}
-        rows = self._building_data(cad_files)
-        level = self._stability_level(rows)
-        use = " ".join([str(declared.get("building_use") or ""),
-                        *(value for label, (value, _) in rows.items() if label.startswith("destinatia"))])
-        use = _plain_label(use)
-        if not level or not use.strip():
+        table = self._distance_table(declared, cad_files)
+        if not table:
             return findings
+        rule_id, level, two, one, _ = table
 
         noted = []
         for file_meta in cad_files:
@@ -945,23 +943,98 @@ class FireSafetyAnalyzer:
         if not noted:
             return findings
 
-        exits, height = declared.get("exits_floor"), declared.get("building_height_m")
+        exits = declared.get("exits_floor")
+        # One exit means one direction. With the number of exits unknown, only a
+        # distance over the larger limit is certainly too long.
+        limit = one if exits == 1 else two
+        for metres, text, file_name in noted:
+            if metres > limit + 1e-9:
+                self._emit(findings, rule_id, file_name, value=_metres(metres), level=level, two=two, one=one,
+                           limit=limit, exits=exits if isinstance(exits, int) else "?",
+                           marks=[{"text": text}])
+        return findings
+
+    def _distance_table(self, declared: Dict[str, Any],
+                        cad_files: List[Dict[str, Any]]) -> Optional[Tuple[str, str, float, float, str]]:
+        """
+        The travel distance table that applies: (rule id, stability level, limit in
+        two directions, limit in one direction, the table's name). None when the
+        use or the level is not known, or the building is a tall one.
+        """
+        rows = self._building_data(cad_files)
+        level = self._stability_level(rows)
+        use = _plain_label(" ".join([str(declared.get("building_use") or ""),
+                                     *(value for label, (value, _) in rows.items() if label.startswith("destinatia"))]))
+        if not level or not use:
+            return None
+        height = declared.get("building_height_m")
         for rule_id in ("RO-FIRE-120", "RO-FIRE-121", "RO-FIRE-122", "RO-FIRE-123"):
             params = self._params(rule_id)
             if not params or not any(word in use for word in params["use"]):
                 continue
             if isinstance(height, (int, float)) and height > params["not_over_height_m"]:
-                break       # tall buildings have their own table
+                return None     # tall buildings have their own table
             two, one = params["limits_m"][level]
-            # One exit means one direction. With the number of exits unknown, only a
-            # distance over the larger limit is certainly too long.
+            clause = (self.rules[rule_id].citation or {}).get("clause", "")
+            named = re.search(r"Tabelul \d+", clause)
+            return rule_id, level, two, one, named.group(0) if named else clause
+        return None
+
+    def _check_measured_escape(self, declared: Optional[Dict[str, Any]],
+                               cad_files: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        RO-FIRE-125 and 126: escape lengths measured on the plan's geometry
+        (app.grounding.dxf_geometry), against the table for the building's use.
+
+        The measured walk is the shortest one through empty rooms, so it is
+        never longer than the real route, as long as no exit was missed. The
+        length to an exit is therefore judged only when the plan shows at least
+        as many ways out as the submitter declares. The walk inside a room to
+        its only door does not depend on the exits and is judged regardless.
+        """
+        findings: List[Dict[str, Any]] = []
+        declared = declared or {}
+        table = self._distance_table(declared, cad_files)
+        if not table:
+            return findings
+        _, level, two, one, name = table
+        exits = declared.get("exits_floor")
+
+        for file_meta in cad_files:
+            geometry = ((file_meta.get("data") or {}).get("measures") or {}).get("geometry") or {}
+            rooms = [r for r in geometry.get("rooms") or []
+                     if isinstance(r, dict) and r.get("escape_m") is not None and r.get("inside_m") is not None]
+            if not rooms:
+                continue
+            file_name = file_meta.get("file_name")
+
+            def mark(room: Dict[str, Any]) -> List[Dict[str, Any]]:
+                return [{"route": room["route"]}] if room.get("route") else [{"at": room.get("at")}]
+
+            if self._params("RO-FIRE-126"):
+                deep = sorted((r for r in rooms if r.get("doors") == 1 and r["inside_m"] > one + 1e-9),
+                              key=lambda r: -r["inside_m"])
+                if deep:
+                    self._emit(findings, "RO-FIRE-126", file_name, room=deep[0].get("name") or "-",
+                               inside=_metres(deep[0]["inside_m"]), table=name, one=one, level=level,
+                               count=len(deep), marks=[{"at": deep[0].get("at")}])
+
+            ways = geometry.get("ways_out") or 0
+            if not self._params("RO-FIRE-125") or not isinstance(exits, int) or exits < 1 or ways < exits:
+                continue
             limit = one if exits == 1 else two
-            for metres, text, file_name in noted:
-                if metres > limit + 1e-9:
-                    self._emit(findings, rule_id, file_name, value=_metres(metres), level=level, two=two, one=one,
-                               limit=limit, exits=exits if isinstance(exits, int) else "?",
-                               marks=[{"text": text}])
-            break
+
+            def counted(room: Dict[str, Any]) -> float:
+                inside = room["inside_m"]
+                return room["escape_m"] if inside > one else round(room["escape_m"] - inside, 1)
+
+            over = sorted((r for r in rooms if counted(r) > limit + 1e-9), key=counted, reverse=True)
+            if over:
+                worst = over[0]
+                self._emit(findings, "RO-FIRE-125", file_name, room=worst.get("name") or "-",
+                           total=_metres(worst["escape_m"]), inside=_metres(worst["inside_m"]),
+                           value=_metres(counted(worst)), level=level, table=name, two=two, one=one,
+                           exits=exits, limit=limit, count=len(over), found=ways, marks=mark(worst))
         return findings
 
     def _check_compartment_area(self, profile: Dict[str, Any], declared: Optional[Dict[str, Any]],

@@ -1,0 +1,79 @@
+{
+  "id": "access-housing-allowances",
+  "title": "A dwelling: 1.05 m stair, 0.95 m corridor, an ordinary bathroom",
+  "about": "The same sizes that fail in a public building pass in a dwelling. V.2.2.2 (4) accepts a stair 1.00 m wide in housing, V.1.2 (1) asks 1.20 m of corridors only in buildings of public interest and the shared spaces of collective housing, and V.6.1 (2) asks for an adapted toilet only in buildings of public interest. The accessibility rules must stay silent.",
+  "building": {
+    "floors": 2,
+    "area": 180,
+    "room_count": 5
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30",
+        "Baie",
+        "WC serviciu"
+      ],
+      "doors": [
+        {
+          "tag": "U1",
+          "width": 0.9,
+          "height": 2.1,
+          "count": 4
+        }
+      ],
+      "stairs": [
+        {
+          "width": 1.05,
+          "tread": 0.28
+        }
+      ],
+      "rooms": [
+        {
+          "name": "Coridor",
+          "x": 2,
+          "y": 5,
+          "w": 6,
+          "d": 0.95
+        },
+        {
+          "name": "Living",
+          "x": 2,
+          "y": 6.2,
+          "w": 6,
+          "d": 4
+        }
+      ],
+      "room_doors": [
+        [
+          4,
+          6.2
+        ],
+        [
+          2,
+          5.5
+        ]
+      ],
+      "table": {
+        "Destinatia": "Locuinta unifamiliala",
+        "Grad de rezistenta la foc": "II"
+      }
+    }
+  ],
+  "declared": {
+    "building_use": "locuință unifamilială"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-FIRE-040"
+    ]
+  }
+}

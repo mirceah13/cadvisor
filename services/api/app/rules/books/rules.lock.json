@@ -1,4 +1,41 @@
 {
+  "ro-access-np051": {
+    "rules": {
+      "RO-ACC-100": {
+        "fingerprint": "5d2b2bf59fa2ed5a",
+        "version": 1
+      },
+      "RO-ACC-101": {
+        "fingerprint": "b6bfdff4ea98a19e",
+        "version": 1
+      },
+      "RO-ACC-120": {
+        "fingerprint": "0f3d230a9d18d657",
+        "version": 1
+      },
+      "RO-ACC-121": {
+        "fingerprint": "7e4eb32966ef159c",
+        "version": 1
+      },
+      "RO-ACC-130": {
+        "fingerprint": "38e0a94b2ce6e0a3",
+        "version": 1
+      },
+      "RO-ACC-140": {
+        "fingerprint": "14094445e7988d48",
+        "version": 1
+      },
+      "RO-ACC-141": {
+        "fingerprint": "ed803bc2545e6b33",
+        "version": 1
+      },
+      "RO-ACC-150": {
+        "fingerprint": "fa5a6972791d355d",
+        "version": 1
+      }
+    },
+    "version": "1.0.0"
+  },
   "ro-fire-p118": {
     "rules": {
       "RO-FIRE-001": {

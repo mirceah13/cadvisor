@@ -1,0 +1,226 @@
+{
+  "id": "ro-access-np051",
+  "title": "Accessibility, Romania",
+  "jurisdiction": "RO",
+  "regulation": "NP 051-2012",
+  "version": "1.0.0",
+  "released": "2026-12-25",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-25",
+      "changes": [
+        "First version: eight rules, each quoting a clause of NP 051-2012.",
+        "Doors: clear width and height (RO-ACC-100, RO-ACC-101). Stairs: width between handrails and tread depth (RO-ACC-120, RO-ACC-121).",
+        "Corridors measured on the room outline (RO-ACC-130). Access ramps by the slope noted on the plan (RO-ACC-140, RO-ACC-141).",
+        "A building of public interest with toilets and none marked as adapted (RO-ACC-150)."
+      ]
+    }
+  ],
+  "topics": [
+    {
+      "id": "doors",
+      "title": "Doors",
+      "rules": [
+        "RO-ACC-100",
+        "RO-ACC-101"
+      ]
+    },
+    {
+      "id": "stairs",
+      "title": "Stairs",
+      "rules": [
+        "RO-ACC-120",
+        "RO-ACC-121"
+      ]
+    },
+    {
+      "id": "corridors",
+      "title": "Corridors",
+      "rules": [
+        "RO-ACC-130"
+      ]
+    },
+    {
+      "id": "ramps",
+      "title": "Access ramps",
+      "rules": [
+        "RO-ACC-140",
+        "RO-ACC-141"
+      ]
+    },
+    {
+      "id": "toilets",
+      "title": "Toilets",
+      "rules": [
+        "RO-ACC-150"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "RO-ACC-100",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "door_under_accessible_width",
+      "title": "Doors narrower than {limit} m: {doors}",
+      "severity": "warning",
+      "confidence": 0.7,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.4.1. (1)",
+        "quote": "Deschiderea liberă a ușii (lumina ușii) trebuie să fie minim 80 cm"
+      },
+      "params": {
+        "min_width_m": 0.8
+      },
+      "description": "{count} door type(s) in {file} are narrower than the {limit} m clear opening a wheelchair needs: {doors}. The width is the one given by the door tag or block, which is the size of the leaf; the clear opening is a little less.",
+      "recommendation": "Widen these doors to a clear opening of at least 80 cm (85 cm is recommended), or confirm that none of them is on a route a person with a disability has to use.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-101",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "door_under_accessible_height",
+      "title": "Doors lower than {limit} m: {doors}",
+      "severity": "warning",
+      "confidence": 0.7,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.4.1. (2)",
+        "quote": "Înălțimea liberă a ușii trebuie să fie minim 2.00 m"
+      },
+      "params": {
+        "min_height_m": 2.0
+      },
+      "description": "{count} door type(s) in {file} are lower than the {limit} m clear height asked for: {doors}.",
+      "recommendation": "Raise these doors to a clear height of at least 2.00 m.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-120",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "no_stair_wide_enough",
+      "title": "No stair is {limit} m wide between handrails",
+      "severity": "warning",
+      "confidence": 0.7,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.2.2.2. (4)",
+        "quote": "Lățimea liberă minimă, între cele două mâini curente va fi 1.20 m, fiind acceptabilă și o lățime de 1.00 m în clădirile de locuit"
+      },
+      "params": {
+        "min_width_m": 1.2,
+        "min_width_housing_m": 1.0
+      },
+      "description": "The widest of the {count} stair flight(s) measured in {file} is {found} m. A stair that people with disabilities can use needs {limit} m clear between its two handrails ({kind}). At least one stair has to meet this, and it is required where the stair is the only way between floors.",
+      "recommendation": "Widen one stair to the clear width asked for, or show the lift that serves every floor.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-121",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "stair_tread_too_deep",
+      "title": "Stair treads deeper than {limit} cm",
+      "severity": "info",
+      "confidence": 0.6,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.2.2.1. (1)",
+        "quote": "treptele vor fi configurate având lățimea treptei maxim 34 cm și înălțimea contratreptei maxim 16 cm"
+      },
+      "params": {
+        "max_tread_m": 0.34
+      },
+      "description": "A stair in {file} has treads {found} cm deep. For use by people with disabilities a tread is at most {limit} cm deep and a riser at most 16 cm high. Riser heights cannot be read from a plan.",
+      "recommendation": "Check the tread and riser of this stair against the section drawing.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-130",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "corridor_under_accessible_width",
+      "title": "Corridors narrower than {limit} m: {rooms}",
+      "severity": "warning",
+      "confidence": 0.65,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.1.2. (1)",
+        "quote": "Lățimea liberă a coridoarelor va fi: - minim 1.20 m – în clădirile de interes și utilitate publică și spațiile comune din locuințele colective"
+      },
+      "params": {
+        "min_width_m": 1.2,
+        "names": [
+          "coridor",
+          "culoar"
+        ]
+      },
+      "description": "{count} corridor(s) in {file} are narrower than {limit} m, measured on the room outline: {rooms}. This is the least clear width of a corridor in a building of public interest and in the shared spaces of collective housing. Only rooms named as corridors and drawn as plain rectangles are measured.",
+      "recommendation": "Widen these corridors to at least 1.20 m clear, or confirm that the building is a single dwelling, where 90 cm is allowed.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-140",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "ramp_steeper_than_8",
+      "title": "Access ramp at {found}%, over {limit}%",
+      "severity": "warning",
+      "confidence": 0.7,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.5.2. (3)",
+        "quote": "Panta maximă a rampei de acces într-o clădire va fi cuprinsă între 5 – 8% pentru denivelări mai mari de 20 cm"
+      },
+      "params": {
+        "max_slope_pct": 8,
+        "small_step_slope_pct": 15
+      },
+      "description": "A note in {file} gives a ramp slope of {found}% (\"{note}\"). An access ramp may be at most {limit}% where it takes up more than 20 cm; up to {steep}% is allowed only for a level difference under 20 cm.",
+      "recommendation": "Lengthen the ramp to bring its slope to 8% or less, or confirm that it takes up less than 20 cm.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-141",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "ramp_steeper_than_15",
+      "title": "Access ramp at {found}%, over the {limit}% allowed in any case",
+      "severity": "critical",
+      "confidence": 0.75,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.5.2. (4)",
+        "quote": "Pentru denivelări mai mici de 20 cm panta maximă a rampei de acces poate fi 15%"
+      },
+      "params": {
+        "max_slope_pct": 15
+      },
+      "description": "A note in {file} gives a ramp slope of {found}% (\"{note}\"). No access ramp may be steeper than {limit}%, and that much only for a level difference under 20 cm.",
+      "recommendation": "Redesign the ramp: 8% at most for a level difference over 20 cm.",
+      "status": "active"
+    },
+    {
+      "id": "RO-ACC-150",
+      "version": 1,
+      "check": "accessibility",
+      "evaluator": "no_accessible_toilet_shown",
+      "title": "No toilet for people with disabilities is shown",
+      "severity": "warning",
+      "confidence": 0.6,
+      "basis": "regulation",
+      "citation": {
+        "clause": "V.6.1. (2)",
+        "quote": "În clădirile de interes și utilitate publică se va prevedea cel puțin un grup sanitar adaptat și echipat corespunzător utilizării sale de către persoanele cu handicap"
+      },
+      "params": {},
+      "description": "The drawings show {count} toilet room(s) or label(s) ({examples}), and none is marked as adapted for people with disabilities. A building of public interest needs at least one. The toilet may be on a floor that was not uploaded, or drawn without a label saying so.",
+      "recommendation": "Show the adapted toilet and label it, or confirm that the building is not one of public interest.",
+      "status": "active"
+    }
+  ]
+}

@@ -48,4 +48,25 @@ docker compose exec api python scripts/regulation_pack.py remove <regulation id>
 - After changing the embedding model, `scripts/reembed_kb.py` re-embeds shared
   excerpts along with everyone else's.
 
+The pack holds P 118-1/2025 (fire safety) and NP 051-2012 (accessibility).
+
+How a PDF regulation is read:
+
+- Its text is kept paragraph by paragraph, so excerpts break between
+  paragraphs. A paragraph longer than one excerpt (a table of contents, a
+  table) is cut at its lines, then at its sentences.
+- A figure put through character recognition gives mostly strokes. Only its
+  lines that are mostly words are kept.
+- `load` also indexes the file's figures: each is stored and sent to the image
+  embedding service (Jina). `--no-images` leaves them out. `share` does not
+  copy images.
+- `images <regulation id> <file>` indexes the figures of a regulation already
+  in the pack. `images <regulation id>` alone sends only the stored figures
+  that still have no embedding, for instance after the service refused part
+  of a run.
+
+A PDF whose fonts do not name ă, ș and ț is repaired as it is read: the letters
+are worked out from the words they appear in. The reading log of the file says
+how many were restored.
+
 Only put a regulation in the pack if you may redistribute it to every customer.

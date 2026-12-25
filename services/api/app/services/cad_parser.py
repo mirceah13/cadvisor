@@ -1652,9 +1652,18 @@ class PDFParser:
             doc = fitz.open(file_path)
             total_pages = len(doc)
             parsing_log.append(f"PDF contains {total_pages} pages")
+
+            # Fonts that do not name some of their glyphs (ă, ș, ț in many Romanian PDFs):
+            # work out the letters once, then put them back on every page
+            from app.grounding import pdf_letters
+            letters = pdf_letters.learn(doc) if pdf_letters.has_unknown(doc) else {}
+            if letters:
+                parsing_log.append(f"Restored {len(letters)} letters the PDF's fonts do not name: "
+                                   + ", ".join(sorted(set(letters.values()))))
             
             # Initialize extraction results
             all_text = []
+            reading = []     # The same text in paragraphs, for a document that is read (a regulation)
             all_blocks = []  # Text blocks with position
             tables = []
             images_extracted = []
@@ -1679,11 +1688,16 @@ class PDFParser:
                 }
                 
                 # Extract text with position information
-                blocks = page.get_text("dict")["blocks"]
+                blocks = pdf_letters.blocks(page, letters)
                 page_has_text = False
                 
                 for block in blocks:
                     if block.get("type") == 0:  # Text block
+                        lines_of_block = [" ".join(sp.get("text", "").strip() for sp in ln.get("spans", [])
+                                                   if sp.get("text", "").strip()) for ln in block.get("lines", [])]
+                        paragraph = "\n".join(ln for ln in lines_of_block if ln)
+                        if paragraph:
+                            reading.append(paragraph)
                         for line in block.get("lines", []):
                             for span in line.get("spans", []):
                                 text_content = span.get("text", "").strip()
@@ -1711,6 +1725,7 @@ class PDFParser:
                         
                         if ocr_text.strip():
                             all_text.append(ocr_text)
+                            reading.extend(p.strip() for p in re.split(r"\n\s*\n", ocr_text) if p.strip())
                             parsing_log.append(f"Page {page_num + 1}: Performed full-page OCR (scanned/low text)")
                     except Exception as ocr_error:
                         logger.debug(f"Full-page OCR failed for page {page_num + 1}: {ocr_error}")
@@ -1740,6 +1755,9 @@ class PDFParser:
                         
                         if ocr_text.strip():
                             all_text.append(ocr_text)
+                            words = pdf_letters.figure_words(ocr_text)
+                            if words:
+                                reading.append(words)
                             images_extracted.append({
                                 'page': page_num + 1,
                                 'index': img_index,
@@ -1827,6 +1845,8 @@ class PDFParser:
                 'pages': total_pages,
                 'text': full_text,  # For backward compatibility
                 'text_content': full_text,
+                # Paragraph by paragraph, figures reduced to the words that can be read in them
+                'reading_text': "\n\n".join(reading),
                 'char_count': len(full_text),
                 'text_blocks': all_blocks[:1000],  # Limit for performance
                 'tables': tables,

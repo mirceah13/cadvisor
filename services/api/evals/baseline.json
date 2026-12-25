@@ -1,6 +1,11 @@
 {
   "rulebooks": [
     {
+      "id": "ro-access-np051",
+      "version": "1.0.0",
+      "regulation": "NP 051-2012"
+    },
+    {
       "id": "ro-fire-p118",
       "version": "1.2.0",
       "regulation": "P 118-1/2025"
@@ -20,8 +25,8 @@
     {
       "id": "no-legend",
       "rules": {
-        "expected": 2,
-        "reported": 2,
+        "expected": 3,
+        "reported": 3,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -80,8 +85,8 @@
     {
       "id": "narrow-low-escape-door",
       "rules": {
-        "expected": 5,
-        "reported": 5,
+        "expected": 6,
+        "reported": 6,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -100,8 +105,8 @@
     {
       "id": "narrow-stair",
       "rules": {
-        "expected": 3,
-        "reported": 3,
+        "expected": 4,
+        "reported": 4,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -110,8 +115,8 @@
     {
       "id": "school-narrow-routes",
       "rules": {
-        "expected": 3,
-        "reported": 3,
+        "expected": 4,
+        "reported": 4,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -150,8 +155,8 @@
     {
       "id": "escape-stair-narrow",
       "rules": {
-        "expected": 3,
-        "reported": 3,
+        "expected": 4,
+        "reported": 4,
         "missed": [],
         "unexpected": [],
         "passed": true
@@ -186,14 +191,54 @@
         "unexpected": [],
         "passed": true
       }
+    },
+    {
+      "id": "access-steep-ramps",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "access-narrow-corridor",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "access-housing-allowances",
+      "rules": {
+        "expected": 2,
+        "reported": 2,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
+    },
+    {
+      "id": "access-doors-too-small",
+      "rules": {
+        "expected": 3,
+        "reported": 3,
+        "missed": [],
+        "unexpected": [],
+        "passed": true
+      }
     }
   ],
   "summary": {
-    "cases": 18,
+    "cases": 22,
     "rules": {
-      "cases_passed": 18,
-      "cases": 18,
-      "expected": 52,
+      "cases_passed": 22,
+      "cases": 22,
+      "expected": 68,
       "missed": 0,
       "unexpected": 0
     }

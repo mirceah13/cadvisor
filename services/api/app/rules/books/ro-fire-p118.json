@@ -37,6 +37,77 @@
       ]
     }
   ],
+  "topics": [
+    {
+      "id": "legend",
+      "title": "Fire resistance legend",
+      "rules": [
+        "RO-FIRE-001",
+        "RO-FIRE-002",
+        "RO-FIRE-004",
+        "RO-FIRE-005"
+      ]
+    },
+    {
+      "id": "ratings",
+      "title": "Fire resistance ratings",
+      "rules": [
+        "RO-FIRE-030",
+        "RO-FIRE-031",
+        "RO-FIRE-032"
+      ]
+    },
+    {
+      "id": "compartments",
+      "title": "Compartments and separation",
+      "rules": [
+        "RO-FIRE-010",
+        "RO-FIRE-040",
+        "RO-FIRE-140"
+      ]
+    },
+    {
+      "id": "routes",
+      "title": "Number of escape routes",
+      "rules": [
+        "RO-FIRE-020",
+        "RO-FIRE-101",
+        "RO-FIRE-102",
+        "RO-FIRE-103"
+      ]
+    },
+    {
+      "id": "doors-stairs",
+      "title": "Escape doors and stairs",
+      "rules": [
+        "RO-FIRE-110",
+        "RO-FIRE-111",
+        "RO-FIRE-112",
+        "RO-FIRE-113",
+        "RO-FIRE-114"
+      ]
+    },
+    {
+      "id": "travel",
+      "title": "Length of escape routes",
+      "rules": [
+        "RO-FIRE-003",
+        "RO-FIRE-120",
+        "RO-FIRE-121",
+        "RO-FIRE-122",
+        "RO-FIRE-123",
+        "RO-FIRE-125",
+        "RO-FIRE-126"
+      ]
+    },
+    {
+      "id": "building",
+      "title": "Building classification",
+      "rules": [
+        "RO-FIRE-131"
+      ]
+    }
+  ],
   "rules": [
     {
       "id": "RO-FIRE-001",

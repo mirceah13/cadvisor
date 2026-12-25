@@ -114,3 +114,6 @@ backups/
 
 # Evaluation cases and drawings of your own, kept off the shared repository
 services/api/evals/private/
+
+# Regulation PDFs are large; fetch them from their publisher (see docs/accessibility.md)
+docs/regulations/*.pdf

@@ -51,7 +51,8 @@
     "rules": [
       "RO-FIRE-032",
       "RO-FIRE-040",
-      "RO-FIRE-114"
+      "RO-FIRE-114",
+      "RO-ACC-120"
     ]
   }
 }

@@ -66,8 +66,8 @@ class ChunkingService:
         # Clean text
         text = self._clean_text(text)
         
-        # Split by paragraphs first
-        paragraphs = self._split_paragraphs(text)
+        # Split by paragraphs first; a paragraph too long for one chunk is cut at its lines or sentences
+        paragraphs = [piece for para in self._split_paragraphs(text) for piece in self._fit(para)]
         
         current_chunk = ""
         current_start = 0
@@ -191,6 +191,37 @@ class ChunkingService:
         
         return paragraphs
     
+    def _fit(self, paragraph: str) -> List[str]:
+        """
+        A paragraph as pieces no longer than a chunk. Text without blank lines (a table of
+        contents, a table, a PDF page) would otherwise become one chunk of any length.
+        """
+        if len(paragraph) <= self.chunk_size:
+            return [paragraph]
+        units: List[str] = []
+        for line in paragraph.strip().split("\n"):
+            if len(line) <= self.chunk_size:
+                units.append(line + "\n")
+                continue
+            for sentence in re.split(r"(?<=[.;!?])\s+", line):
+                while len(sentence) > self.chunk_size:
+                    cut = sentence.rfind(" ", 0, self.chunk_size)
+                    cut = cut if cut > 0 else self.chunk_size
+                    units.append(sentence[:cut] + " ")
+                    sentence = sentence[cut:].lstrip()
+                if sentence:
+                    units.append(sentence + " ")
+        pieces, current = [], ""
+        for unit in units:
+            if current and len(current) + len(unit) > self.chunk_size:
+                pieces.append(current)
+                current = ""
+            current += unit
+        if current:
+            pieces.append(current)
+        pieces[-1] = pieces[-1].rstrip() + "\n\n"
+        return pieces
+
     def _get_overlap(self, text: str) -> str:
         """Get overlap text from end of chunk"""
         if len(text) <= self.chunk_overlap:

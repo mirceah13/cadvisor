@@ -1,0 +1,98 @@
+{
+  "id": "access-narrow-corridor",
+  "title": "A 1.00 m corridor and toilets with none adapted, in an office building",
+  "about": "The corridor is drawn as a room 12 m long and 1.00 m wide. V.1.2 (1) asks for 1.20 m clear in a building of public interest (RO-ACC-130). The plan labels two toilets and neither is marked as adapted, which V.6.1 (2) asks for in such a building (RO-ACC-150). The hall, 2.50 m wide, is fine.",
+  "building": {
+    "floors": 1,
+    "area": 240,
+    "room_count": 3
+  },
+  "drawings": [
+    {
+      "name": "plan-parter.dxf",
+      "layers": [
+        "A-FOC-REI60",
+        "A-FOC-EI30"
+      ],
+      "texts": [
+        "LEGENDA REZISTENTA LA FOC",
+        "Pereti portanti REI 60",
+        "Pereti despartitori EI 30"
+      ],
+      "doors": [],
+      "rooms": [
+        {
+          "name": "Coridor",
+          "x": 2,
+          "y": 5,
+          "w": 12,
+          "d": 1.0
+        },
+        {
+          "name": "Hol",
+          "x": 2,
+          "y": 6.2,
+          "w": 6,
+          "d": 2.5
+        },
+        {
+          "name": "Grup sanitar F",
+          "x": 8.5,
+          "y": 6.2,
+          "w": 2,
+          "d": 2.5
+        },
+        {
+          "name": "Grup sanitar B",
+          "x": 11,
+          "y": 6.2,
+          "w": 2,
+          "d": 2.5
+        },
+        {
+          "name": "Birou 1",
+          "x": 2,
+          "y": 1,
+          "w": 6,
+          "d": 3.8
+        }
+      ],
+      "room_doors": [
+        [
+          3,
+          6.2
+        ],
+        [
+          9.5,
+          6.2
+        ],
+        [
+          12,
+          6.2
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          2,
+          5.5
+        ]
+      ],
+      "table": {
+        "Destinatia": "Birouri",
+        "Grad de rezistenta la foc": "II"
+      }
+    }
+  ],
+  "declared": {
+    "building_use": "birouri"
+  },
+  "expect": {
+    "rules": [
+      "RO-FIRE-032",
+      "RO-ACC-130",
+      "RO-ACC-150"
+    ]
+  }
+}

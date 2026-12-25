@@ -25,6 +25,10 @@ _SIZE = re.compile(_NUMBER + r"\s*[xX×]\s*" + _NUMBER)
 _TRAVEL = re.compile(
     r"(?:lungime[a]?(?: maxima)?(?: a caii)? de evacuare|distanta(?: maxima)? de evacuare|travel distance)"
     r"\s*[=:]?\s*" + _NUMBER + r"\s*(mm|cm|ml|m)?\b", re.I)
+# "Rampa p = 8%", "panta rampei 10 %", "ramp 1:12 (8.3%)": a ramp named with its slope in percent
+_RAMP = re.compile(r"\b(?:ramp[aei]|rampa|ramp)\w*\b[^%]{0,60}?" + _NUMBER + r"\s*%|"
+                   r"\b(?:panta|slope|p)\s*[=:]?\s*" + _NUMBER + r"\s*%[^%]{0,40}?\bramp", re.I)
+_NOT_FOR_PEOPLE = re.compile(r"\b(auto|garaj|carosabil|parcare|parking|vehicul|car ramp|acoperis|invelitoare|roof)", re.I)
 _SILL = re.compile(r"\bhp\s*=?\s*" + _NUMBER, re.I)
 
 # Labels of a building data table, without diacritics, as a row starts.
@@ -254,6 +258,24 @@ def read_travel_distances(doc) -> List[Dict[str, Any]]:
     return notes
 
 
+def read_ramps(doc) -> List[Dict[str, Any]]:
+    """
+    Ramp slopes as the designer noted them: {"slope_pct": 8.0, "text": "Rampa acces p=8%"}.
+    Only a note that names a ramp counts, and not one for cars or a roof slope.
+    """
+    notes, seen = [], set()
+    for e in doc.modelspace().query("MTEXT TEXT"):
+        text = _text_of(e)
+        if not text or _NOT_FOR_PEOPLE.search(text):
+            continue
+        for found in _RAMP.finditer(text):
+            slope = _num(found.group(1) or found.group(2))
+            if 0 < slope <= 100 and (slope, text) not in seen:
+                seen.add((slope, text))
+                notes.append({"slope_pct": round(slope, 2), "text": text[:120]})
+    return notes
+
+
 def _geometry(doc) -> Dict[str, Any]:
     """Room areas, exits and escape lengths (app.grounding.dxf_geometry); never fails a reading."""
     try:
@@ -275,5 +297,6 @@ def read_measures(doc) -> Dict[str, Any]:
         "stairs": read_stairs(doc, uses),
         "building_data": read_table(doc),
         "travel_distances": read_travel_distances(doc),
+        "ramps": read_ramps(doc),
         "geometry": _geometry(doc),
     }

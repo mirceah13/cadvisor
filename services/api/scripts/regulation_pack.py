@@ -10,7 +10,13 @@ The regulation pack: regulations every organization can search without uploading
 It sends nothing to the embedding model and costs nothing.
 
 `load` indexes a file from disk (.docx, .pdf, .txt). It calls the embedding
-model once per excerpt, which the provider bills.
+model once per excerpt, which the provider bills, and sends each figure of the
+file to the image embedding service (leave that out with --no-images).
+
+    docker compose exec api python scripts/regulation_pack.py images <regulation id> <file>
+
+`images` indexes, or indexes again, the figures of a shared regulation from its file.
+Without a file it only sends the stored figures that still have no embedding.
 
 An organization that has its own regulation with the same title keeps using
 its own; the shared one is left out for it.
@@ -47,6 +53,10 @@ def main(argv=None) -> int:
     load.add_argument("--category", default="fire_safety")
     load.add_argument("--language", default="ro")
     load.add_argument("--code", default=None)
+    load.add_argument("--no-images", action="store_true")
+    images = commands.add_parser("images")
+    images.add_argument("source_id", type=UUID)
+    images.add_argument("file", type=Path, nargs="?")
     args = parser.parse_args(argv)
 
     db = SessionLocal()
@@ -60,6 +70,13 @@ def main(argv=None) -> int:
             source = asyncio.run(regulation_pack.load_file(
                 db, args.file, args.title, args.category, args.language, args.code))
             print("Loaded:", _line(db, source))
+            if not args.no_images and args.file.suffix.lower() in (".pdf", ".docx"):
+                print("Figures indexed:", regulation_pack.index_images(db, source.id, args.file))
+        elif args.command == "images" and args.file:
+            print("Figures indexed:", regulation_pack.index_images(db, args.source_id, args.file))
+        elif args.command == "images":
+            result = regulation_pack.finish_images(db, args.source_id)
+            print(f"Figures given an embedding: {result['done']}; still without one: {result['left']}")
         elif args.command == "remove":
             if not regulation_pack.remove(db, args.source_id):
                 print("No shared regulation has that id.", file=sys.stderr)

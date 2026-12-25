@@ -70,7 +70,8 @@ def read_text(path: Path) -> str:
     if suffix == ".docx":
         return DOCXParser().parse(str(path)).get("text", "")
     if suffix == ".pdf":
-        return PDFParser().parse(str(path)).get("text", "")
+        read = PDFParser().parse(str(path))
+        return read.get("reading_text") or read.get("text", "")
     if suffix in (".txt", ".md"):
         return path.read_text(encoding="utf-8")
     raise ValueError(f"Unsupported file type: {suffix}")
@@ -104,6 +105,107 @@ async def load_file(db: Session, path: Path, title: str, category: str = "fire_s
     source.status = KBSourceStatus.INDEXED
     db.commit()
     return source
+
+
+_MIME = {".pdf": "application/pdf",
+         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+
+
+def index_images(db: Session, source_id: UUID, path: Path) -> int:
+    """
+    Index the figures of a shared regulation from its file, replacing any it had.
+    Each figure is sent to the image embedding service and stored; returns how many were kept.
+    """
+    from types import SimpleNamespace
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import KBImage
+    from app.tasks.kb import _process_document_images
+
+    source = db.query(KnowledgeSource).filter(KnowledgeSource.id == source_id, KnowledgeSource.org_id.is_(None)).first()
+    if not source:
+        raise ValueError("No shared regulation has that id")
+    mime = _MIME.get(path.suffix.lower())
+    if not mime or not path.exists():
+        raise ValueError("Figures can be read from a .pdf or .docx file")
+    _remove_images(db, source.id)
+    stored = _process_document_images(source, SimpleNamespace(filename=path.name, mime_type=mime), db, str(path))
+    embedded = db.query(func.count(KBImage.id)).filter(
+        KBImage.knowledge_source_id == source.id, KBImage.visual_embedding.isnot(None)).scalar() or 0
+    source.meta_data = {**(source.meta_data or {}), "images_count": stored, "images_embedded": embedded}
+    flag_modified(source, "meta_data")
+    db.commit()
+    return stored
+
+
+def finish_images(db: Session, source_id: UUID, embed=None, fetch=None) -> Dict[str, int]:
+    """
+    Give an embedding to the stored figures of a shared regulation that have none, for
+    instance after the embedding service refused part of a run. Figures that have one are
+    not sent again. Stops after three refusals in a row. Returns {"done", "left"}.
+    """
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import KBImage
+
+    source = db.query(KnowledgeSource).filter(KnowledgeSource.id == source_id, KnowledgeSource.org_id.is_(None)).first()
+    if not source:
+        raise ValueError("No shared regulation has that id")
+    if embed is None or fetch is None:
+        from app.services.storage import StorageService
+        from app.services.visual_embeddings import VisualEmbeddingService
+        storage = StorageService()
+        embed = embed or VisualEmbeddingService().generate_image_embedding
+
+        def fetch(key, _client=storage.client, _bucket=storage.bucket_name):      # noqa: F811
+            response = _client.get_object(_bucket, key)
+            try:
+                return response.read()
+            finally:
+                response.close()
+    waiting = (db.query(KBImage)
+               .filter(KBImage.knowledge_source_id == source.id, KBImage.visual_embedding.is_(None),
+                       KBImage.format.notin_([".emf", ".wmf", ".svg"]))
+               .order_by(KBImage.image_index).all())
+    done = refused = 0
+    for image in waiting:
+        vector = embed(fetch(image.storage_key))
+        if vector is None:
+            refused += 1
+            if refused >= 3:
+                break
+            continue
+        refused = 0
+        image.visual_embedding = vector
+        done += 1
+        if done % 10 == 0:
+            db.commit()
+    db.commit()         # save the last ones before counting
+    embedded = db.query(func.count(KBImage.id)).filter(
+        KBImage.knowledge_source_id == source.id, KBImage.visual_embedding.isnot(None)).scalar() or 0
+    source.meta_data = {**(source.meta_data or {}), "images_embedded": embedded}
+    flag_modified(source, "meta_data")
+    db.commit()
+    return {"done": done, "left": len(waiting) - done}
+
+
+def _remove_images(db: Session, source_id: UUID) -> None:
+    """A regulation's figures, out of the index and out of storage."""
+    from app.models import KBImage
+    images = db.query(KBImage).filter(KBImage.knowledge_source_id == source_id).all()
+    if not images:
+        return
+    try:
+        from app.services.storage import StorageService
+        storage = StorageService()
+        for image in images:
+            try:
+                storage.client.remove_object(storage.bucket_name, image.storage_key)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    for image in images:
+        db.delete(image)
+    db.commit()
 
 
 def share_copy(db: Session, source_id: UUID) -> KnowledgeSource:
@@ -142,6 +244,7 @@ def remove(db: Session, source_id: UUID) -> bool:
     source = db.query(KnowledgeSource).filter(KnowledgeSource.id == source_id, KnowledgeSource.org_id.is_(None)).first()
     if not source:
         return False
+    _remove_images(db, source.id)
     db.delete(source)
     db.commit()
     return True

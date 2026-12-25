@@ -355,6 +355,28 @@ def _open_stretches(a: Sequence[Point], b: Sequence[Point], gap: float, width: f
     return found
 
 
+def box_of(polygon: List[Point]) -> Optional[Tuple[float, float]]:
+    """
+    (long side, short side) of a room drawn as a plain rectangle, at any angle; None for any other shape.
+    The rectangle is the tightest box along one of the outline's own edges that the room fills.
+    """
+    size = abs(area_of(polygon))
+    best = None
+    for a, b in _edges(polygon):
+        length = _dist(a, b)
+        if length <= 0:
+            continue
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        along = [p[0] * ux + p[1] * uy for p in polygon]
+        across = [-p[0] * uy + p[1] * ux for p in polygon]
+        w, h = max(along) - min(along), max(across) - min(across)
+        if best is None or w * h < best[0] * best[1]:
+            best = (w, h)
+    if not best or best[0] * best[1] <= 0 or size / (best[0] * best[1]) < 0.97:
+        return None
+    return max(best), min(best)
+
+
 def _round(points: Iterable[Point]) -> List[List[float]]:
     return [[round(p[0], 3), round(p[1], 3)] for p in points]
 
@@ -448,6 +470,9 @@ def read_geometry(doc) -> Dict[str, Any]:
             "name": name, "area_m2": round(size, 1), "at": [round(cx, 3), round(cy, 3)], "doors": 0,
             "stair": has_stair or any(_STAIR_WORD.search(t) for t in texts),
         })
+        box = box_of(polygon)
+        if box:     # a plain rectangle: its two sides, long then short
+            rooms[-1]["size_m"] = [round(box[0] * scale, 2), round(box[1] * scale, 2)]
         shapes.append(_Room(polygon, tol))
     result["rooms"] = rooms
     result["floor_area_m2"] = round(sum(r["area_m2"] for r in rooms), 1)

@@ -229,7 +229,7 @@ def _extract_text_from_file(file: File):
         if file.mime_type == "application/pdf":
             parser = PDFParser()
             result = parser.parse(file_path)
-            text = result.get("text", "")
+            text = result.get("reading_text") or result.get("text", "")
 
         elif "word" in file.mime_type.lower() or file.filename.endswith('.docx'):
             parser = DOCXParser()
@@ -382,7 +382,8 @@ def _process_document_images(source: 'KnowledgeSource', file: 'File', db, predow
                         visual_embedding = visual_embedder.generate_image_embedding(img_data['data'])
                     
                     # Upload image to MinIO
-                    image_storage_key = f"orgs/{source.org_id}/kb/{source.id}/images/{img_data['hash']}{img_data['format']}"
+                    owner = f"orgs/{source.org_id}" if source.org_id else "shared"     # a shared regulation has no organization
+                    image_storage_key = f"{owner}/kb/{source.id}/images/{img_data['hash']}{img_data['format']}"
                     
                     from io import BytesIO
                     storage.client.put_object(

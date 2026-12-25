@@ -34,7 +34,8 @@
   "expect": {
     "rules": [
       "RO-FIRE-001",
-      "RO-FIRE-040"
+      "RO-FIRE-040",
+      "RO-ACC-120"
     ]
   }
 }

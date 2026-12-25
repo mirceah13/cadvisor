@@ -22,6 +22,15 @@
       "Reguli noi bazate pe articole din P 118-1/2025, care folosesc dimensiunile citite din planșă și datele declarate ale clădirii: RO-FIRE-101, 102, 110, 111 și 112."
     ]
   },
+  "topics": {
+    "legend": "Legenda rezistenței la foc",
+    "ratings": "Clase de rezistență la foc",
+    "compartments": "Compartimentare și separare",
+    "routes": "Numărul căilor de evacuare",
+    "doors-stairs": "Uși și scări de evacuare",
+    "travel": "Lungimea căilor de evacuare",
+    "building": "Încadrarea clădirii"
+  },
   "rules": {
     "RO-FIRE-001": {
       "title": "Lipsește legenda rezistenței la foc",

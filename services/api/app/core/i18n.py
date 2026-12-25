@@ -150,6 +150,18 @@ def of_run(config: Optional[dict]) -> str:
 
 # English sentence → Romanian. Grouped by where the sentence is written.
 RO = {
+    # --- the sample project (app.services.sample_project) ---
+    "Sample project: small office": "Proiect exemplu: birouri mici",
+    "A made-up office floor with a few deliberate problems, to try a review from start to finish. "
+    "Delete it whenever you like.":
+        "Un etaj de birouri inventat, cu câteva probleme lăsate intenționat, ca să încerci o verificare de la "
+        "început până la sfârșit. Îl poți șterge oricând.",
+    "Ground floor plan": "Plan parter",
+    "Door U2 is on the escape route and is narrower and lower than the regulation asks. "
+    "Run the analysis to see how that is reported.":
+        "Ușa U2 este pe calea de evacuare și este mai îngustă și mai joasă decât cere normativul. "
+        "Rulează analiza ca să vezi cum este semnalat acest lucru.",
+
     # --- facts read from a drawing (app.grounding.evidence) ---
     # Sizes keep the decimal point and the unit they have on the plan: the
     # numbers are compared in code with the limits quoted from the regulation.

@@ -1,7 +1,7 @@
 """
 Projects endpoints - CRUD operations for projects
 """
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, Response, status, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func, desc, asc
 from typing import List, Optional
@@ -181,6 +181,32 @@ async def create_project(
     db.commit()
     db.refresh(project)
     return project
+
+
+@router.post("/sample", dependencies=[Depends(require("project:create"))], status_code=status.HTTP_201_CREATED)
+def create_sample_project(
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    A ready-made project to try a review on: a small office plan with building
+    details declared and a few deliberate problems. An organization has one at
+    a time; asking again returns the one it has (200).
+    """
+    from app.core.rbac import enforce_limit, enforce_upload_limits
+    from app import sample
+    from app.services import sample_project
+
+    org_id = _get_org_or_404(current_user, db)
+    if not sample_project.existing(db, org_id):
+        enforce_limit(db, org_id, "projects")
+        enforce_limit(db, org_id, "submissions_per_month")
+        enforce_upload_limits(db, org_id, sample.DRAWING.stat().st_size)
+    submission, created = sample_project.create(db, org_id, current_user)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return {"project_id": submission.project_id, "submission_id": submission.id, "created": created}
 
 
 @router.get("/{project_id}")

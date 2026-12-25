@@ -6,6 +6,8 @@ import { apiClient } from '@/lib/api-client'
 import { Button } from '@/components/ui/button'
 import { LoadingLink } from '@/components/loading-link'
 import { useMessages } from '@/lib/i18n'
+import { useLoadingRouter } from '@/hooks/use-loading-router'
+import { useToast } from '@/hooks/use-toast'
 import { messages } from './onboarding-checklist.messages'
 
 interface Onboarding {
@@ -45,6 +47,9 @@ export function OnboardingChecklist() {
   const m = useMessages(messages)
   const [state, setState] = useState<Onboarding | null>(null)
   const [hidden, setHidden] = useState(true)
+  const [making, setMaking] = useState(false)
+  const router = useLoadingRouter()
+  const { toast } = useToast()
 
   useEffect(() => {
     setHidden(window.localStorage.getItem(HIDDEN_KEY) === '1')
@@ -56,6 +61,17 @@ export function OnboardingChecklist() {
 
   if (!state || state.complete || hidden) return null
   const done = state.steps.filter((s) => s.done).length
+
+  const makeSample = async () => {
+    setMaking(true)
+    try {
+      const made = await apiClient.post<{ submission_id: string }>('/projects/sample', {})
+      router.push(`/submissions/${made.submission_id}`)
+    } catch (err: any) {
+      toast({ title: m.sampleFailed, description: err?.response?.data?.detail, variant: 'destructive' })
+      setMaking(false)
+    }
+  }
 
   const hide = () => {
     window.localStorage.setItem(HIDDEN_KEY, '1')
@@ -89,6 +105,19 @@ export function OnboardingChecklist() {
                   {text?.title ?? step.key}
                 </p>
                 {isNext && <p className="mt-0.5 text-sm text-muted-foreground">{text?.text}</p>}
+                {step.key === 'project' && !step.done && (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {m.sampleHint}{' '}
+                    <button
+                      type="button"
+                      onClick={makeSample}
+                      disabled={making}
+                      className="font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-60"
+                    >
+                      {m.sample}
+                    </button>
+                  </p>
+                )}
               </div>
               {isNext && (
                 <Button size="sm" asChild>

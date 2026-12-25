@@ -48,7 +48,21 @@ really has: an indexed regulation, a project, a drawing, a completed analysis,
 a decided finding. The dashboard shows them as a checklist with a button for
 the next step, until all are done or the person hides it (per browser).
 
+## Sample project
+
+While an organization has no project, the checklist offers **Use a sample
+project**. `POST /api/v1/projects/sample` creates a project, a submission with
+its building details declared, and uploads the bundled drawing, which is read
+like any upload. The text is in the caller's language. An organization has one
+sample at a time: asking again returns it, and a deleted one can be made again.
+It counts against the plan like any project.
+
+The drawing is an invented office floor (`app/sample/plan-parter.dxf`), drawn
+by `scripts/build_sample.py` from the description in `app/sample/__init__.py`.
+It has deliberate problems, so the first analysis has something to review: door
+U2 is on the escape route and is too narrow and too low (RO-FIRE-110, 111), and
+60 people share one exit (RO-FIRE-102).
+
 ## Not built yet
 
-- A sample project with a sample drawing.
 - A reviewer per finding, mentions, and notifications for comments.

@@ -6,6 +6,9 @@ export const messages = defineMessages({
     progress: (done: number, total: number) => `${done} of ${total} done`,
     hide: 'Hide',
     go: 'Do this',
+    sample: 'Use a sample project',
+    sampleHint: 'No drawing at hand? Start with a made-up office plan that has a few deliberate problems.',
+    sampleFailed: 'The sample project could not be created',
     steps: {
       regulation: {
         title: 'Add a regulation',
@@ -28,6 +31,9 @@ export const messages = defineMessages({
     progress: (done: number, total: number) => `${done} din ${total} făcute`,
     hide: 'Ascunde',
     go: 'Fă acest pas',
+    sample: 'Folosește un proiect exemplu',
+    sampleHint: 'Nu ai o planșă la îndemână? Începe cu un plan de birouri inventat, cu câteva probleme lăsate intenționat.',
+    sampleFailed: 'Proiectul exemplu nu a putut fi creat',
     steps: {
       regulation: {
         title: 'Adaugă un normativ',

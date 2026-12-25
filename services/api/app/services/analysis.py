@@ -481,7 +481,7 @@ class AnalysisEngine:
             return not_assessed(
                 tr("The knowledge base has no regulations for this topic{category}. "
                    "Add the relevant regulation to the knowledge base and run the analysis again.",
-                   category=tr(" (category: {category})", category=category) if category else ""),
+                   category=tr(" (category: {category})", category=tr(category)) if category else ""),
                 action="add_regulation",
                 facts_read=len(facts),
             )

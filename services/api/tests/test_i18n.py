@@ -261,3 +261,128 @@ def test_a_whole_analysis_and_its_report_are_in_the_organizations_language(world
     again = world.owner.get(f"/api/v1/analysis/submissions/{world.submission_id}/runs").json()
     assert next(r for r in again if r["id"] == run["id"])["outdated"] == [
         "The language of the findings changed after this run"]
+
+
+# --- a rule's finding in the reader's language ------------------------------------
+
+def test_a_rule_finding_is_worded_again_in_the_readers_language():
+    from app.rules.library import reword, rule_index
+    rule = rule_index()["RO-FIRE-110"]
+    english = rule.finding(tag="Ui2", width=0.8, minimum=0.9)
+    with use("ro"):
+        romanian = rule.finding(tag="Ui2", width=0.8, minimum=0.9)
+    parts = ("title", "description", "recommendation")
+
+    assert english["rule"]["values"] == {"tag": "Ui2", "width": 0.8, "minimum": 0.9}
+    with use("ro"):
+        shown = reword(english)
+    assert {p: shown[p] for p in parts} == {p: romanian[p] for p in parts}
+    assert shown["rule"]["title"] == romanian["rule"]["title"]
+    assert reword(romanian) == {**english, "rule": {**english["rule"]}}       # and back again
+    assert english["title"].startswith("Escape door")                          # the stored finding is untouched
+
+
+def test_findings_written_before_values_were_kept_are_read_back_from_their_text():
+    from app.rules.library import reword, rule_index
+    for rule_id, values in (("RO-FIRE-110", dict(tag="Ui2", width=0.8, minimum=0.9)),
+                            ("RO-FIRE-003", dict(value=21.0, unit="m")),
+                            ("RO-FIRE-001", {})):
+        rule = rule_index()[rule_id]
+        old = rule.finding(**values)
+        old["rule"] = {k: v for k, v in old["rule"].items() if k != "values"}   # as stored by an earlier release
+        with use("ro"):
+            expected = rule.finding(**values)
+            shown = reword(old)
+        assert shown["title"] == expected["title"], rule_id
+        assert shown["description"] == expected["description"], rule_id
+        assert shown["recommendation"] == expected["recommendation"], rule_id
+
+
+def test_a_finding_that_no_longer_matches_its_rule_is_left_as_it_is():
+    from app.rules.library import reword, rule_index
+    rule = rule_index()["RO-FIRE-110"]
+    finding = rule.finding(tag="Ui2", width=0.8, minimum=0.9)
+    with use("ro"):
+        edited = {**finding, "description": "A reviewer rewrote this."}
+        assert reword(edited) == edited
+        older = {**finding, "rule": {**finding["rule"], "version": finding["rule"]["version"] + 1}}
+        assert reword(older) == older
+        model = {"title": "Stair too steep", "description": "…", "method": "model"}
+        assert reword(model) == model
+        assert reword(None) == {}
+
+
+def test_findings_and_the_comparison_reach_the_reader_in_their_language(world, outside, regulation):
+    run, findings = analyse(world, outside)
+    english = [f for f in findings if (f["metadata"].get("rule") or {}).get("id")]
+    assert english and not any(re.search("[ăâîșț]", f["title"]) for f in english)
+
+    romanian = world.owner.client.get(
+        f"/api/v1/analysis/submissions/{world.submission_id}/findings", params={"analysis_run_id": run["id"]},
+        headers={**world.owner.headers, "Accept-Language": "ro"}).json()
+    by_id = {f["id"]: f for f in romanian}
+    for finding in english:
+        shown = by_id[finding["id"]]
+        assert shown["title"] != finding["title"] and shown["metadata"]["title"] == shown["title"]
+        assert shown["metadata"]["rule"]["id"] == finding["metadata"]["rule"]["id"]
+    # reading in Romanian changed nothing that is stored
+    again = world.owner.get(f"/api/v1/analysis/submissions/{world.submission_id}/findings",
+                            params={"analysis_run_id": run["id"]}).json()
+    assert [f["title"] for f in again] == [f["title"] for f in findings]
+
+
+# --- sentences the server wrote earlier, in the reader's language -----------------
+
+def test_a_stored_reason_is_written_again_in_the_readers_language():
+    with use("en"):
+        english = tr("The knowledge base has no regulations for this topic{category}. "
+                     "Add the relevant regulation to the knowledge base and run the analysis again.",
+                     category=tr(" (category: {category})", category="accessibility"))
+        bare = tr("The knowledge base has no regulations for this topic{category}. "
+                  "Add the relevant regulation to the knowledge base and run the analysis again.", category="")
+        quoted = tr("The quoted words are not in the regulation it cites ({title})", title="P 118-1/2025")
+        limit = tr("The drawing value ({measured:g} m) meets the quoted {kind} ({limit:g} m), so there is nothing to report",
+                   measured=0.9, kind=tr("minimum"), limit=0.8)
+    romanian = i18n.said_in("ro", english)
+    assert romanian == ("Baza de normative nu conține niciun normativ pentru acest subiect (categoria: accesibilitate). "
+                        "Adaugă normativul potrivit în baza de normative și rulează din nou analiza.")
+    assert i18n.said_in("en", romanian) == english and i18n.said_in("en", english) == english
+    assert "(categoria" not in i18n.said_in("ro", bare) and i18n.said_in("ro", bare).startswith("Baza de normative")
+    assert i18n.said_in("ro", quoted) == "Cuvintele citate nu se regăsesc în normativul indicat (P 118-1/2025)"
+    assert i18n.said_in("ro", limit) == ("Valoarea din planșă (0.9 m) respectă minimul citat (0.8 m), "
+                                         "deci nu este nimic de semnalat")
+
+
+def test_what_a_person_or_the_model_wrote_is_not_touched():
+    for text in ("The facts do not give door and window swing envelopes.", "Service stair is not an evacuation route",
+                 "A reviewer's note about page 3", "", None):
+        assert i18n.said_in("ro", text) == text
+
+
+def test_a_runs_reasons_reach_the_reader_in_their_language(world, db):
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import AnalysisRun
+    reason = ("The knowledge base has no regulations for this topic (category: accessibility). "
+              "Add the relevant regulation to the knowledge base and run the analysis again.")
+    model_wrote = [{"topic": "Door swing", "reason": "The drawing does not say which way doors open."}]
+    run = db.query(AnalysisRun).filter(AnalysisRun.id == world.run_id).one()
+    run.config = {**(run.config or {}), "coverage": {
+        "accessibility": {"status": "not_assessed", "reason": reason, "findings": 0},
+        "fire_safety": {"status": "assessed", "not_assessed": model_wrote,
+                        "discarded": [{"title": "Stair too steep", "reason": "Duplicate of another finding"}]}}}
+    flag_modified(run, "config")
+    db.commit()
+
+    url = f"/api/v1/analysis/submissions/{world.submission_id}/runs"
+    pick = lambda runs: next(r for r in runs if r["id"] == str(world.run_id))["coverage"]   # noqa: E731
+    stored = pick(world.owner.get(url).json())
+    assert stored["accessibility"]["reason"] == reason                 # no language asked for: as stored
+
+    romanian = {**world.owner.headers, "Accept-Language": "ro"}
+    shown = pick(world.owner.client.get(url, headers=romanian).json())
+    assert shown["accessibility"]["reason"].startswith("Baza de normative nu conține niciun normativ")
+    assert shown["fire_safety"]["discarded"] == [{"title": "Stair too steep", "reason": "Dublură a altei constatări"}]
+    assert shown["fire_safety"]["not_assessed"] == model_wrote          # the model's words are not ours to reword
+    one = world.owner.client.get(f"/api/v1/analysis/runs/{world.run_id}", headers=romanian)
+    if one.status_code == 200:
+        assert one.json()["coverage"]["accessibility"]["reason"].startswith("Baza de normative")

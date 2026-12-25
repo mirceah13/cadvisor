@@ -65,6 +65,7 @@ def test_a_finding_carries_its_rule():
         "id": "RO-FIRE-110", "version": 1, "title": rules["RO-FIRE-110"].title,
         "rulebook": "ro-fire-p118", "rulebook_version": book.version, "basis": "regulation",
         "citation": {"clause": "Art. 2.5.11.1. (1) a)", "quote": "80 cm pentru o unitate de trecere (flux) de evacuare"},
+        "values": {"tag": "Ui2", "width": "0.70", "minimum": "0.80"},   # kept so it can be worded in another language
     }
     house = rules["RO-FIRE-001"].finding(location="All drawings")
     assert house["references"] == [] and house["rule"]["basis"] == "practice" and house["rule"]["citation"] is None

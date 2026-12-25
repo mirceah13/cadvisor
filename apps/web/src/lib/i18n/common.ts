@@ -83,6 +83,7 @@ export const common = defineMessages({
       not_assessed: 'Not assessed',
     },
     findingStatus: {
+      pending: 'Pending',
       open: 'Open',
       accepted: 'Accepted',
       rejected: 'Rejected',
@@ -172,6 +173,7 @@ export const common = defineMessages({
       not_assessed: 'Neevaluat',
     },
     findingStatus: {
+      pending: 'În așteptare',
       open: 'Deschisă',
       accepted: 'Acceptată',
       rejected: 'Respinsă',

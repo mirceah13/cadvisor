@@ -48,6 +48,11 @@ _SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
 _RULE_ID = re.compile(r"^[A-Z]{2}-[A-Z]+-\d{3}$")
 
 
+def _plain(value: Any) -> Any:
+    """A template value as JSON keeps it: numbers stay numbers so they format the same again."""
+    return value if isinstance(value, (str, int, float, bool)) or value is None else str(value)
+
+
 class _Blank(dict):
     def __missing__(self, key):  # a template may name a value the evaluator did not give
         return "?"
@@ -105,8 +110,65 @@ class Rule:
             "location": location,
             "references": references,
             "confidence": self.confidence,
-            "rule": self.reference(),
+            # The values are kept so the finding can be worded again in a reader's language
+            "rule": {**self.reference(), "values": {k: _plain(v) for k, v in values.items()}},
         }
+
+    def reworded(self, evidence: Dict[str, Any], language: Optional[str] = None) -> Dict[str, Any]:
+        """
+        A stored finding of this rule, worded in a language (default: the current one).
+
+        The values come from the finding if it kept them, else they are read back
+        out of its text. Anything that does not fit this rule's wording (another
+        version of the rule, text a reviewer edited) is returned as it is.
+        """
+        language = i18n.normalise(language) if language else i18n.current()
+        stored = evidence.get("rule") or {}
+        if stored.get("version") != self.version:
+            return evidence
+        values = stored.get("values")
+        if values is None:
+            values = self._values_of(evidence)
+            if values is None:
+                return evidence
+        elif not self._same_text(evidence, values):
+            return evidence                      # edited since it was written
+        values = _Blank(values)
+        try:
+            worded = {part: self.text(part, language).format_map(values) for part in WORDED}
+        except (ValueError, TypeError):
+            return evidence
+        return {**evidence, **worded, "rule": {**stored, "title": self.text("title", language)}}
+
+    def _languages(self) -> List[Optional[str]]:
+        return [None, *self.wording]
+
+    def _template(self, part: str, language: Optional[str]) -> str:
+        return getattr(self, part) if language is None else (self.wording[language].get(part) or getattr(self, part))
+
+    def _same_text(self, evidence: Dict[str, Any], values: Dict[str, Any]) -> bool:
+        """Is the finding's text still what this rule writes for these values, in some language?"""
+        for language in self._languages():
+            try:
+                if all((evidence.get(part) or "") == self._template(part, language).format_map(_Blank(values))
+                       for part in WORDED):
+                    return True
+            except (ValueError, TypeError):
+                continue
+        return False
+
+    def _values_of(self, evidence: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The values a finding was written with, read back out of its text."""
+        for language in self._languages():
+            values: Dict[str, Any] = {}
+            for part in WORDED:
+                found = i18n.read_back(self._template(part, language), evidence.get(part) or "")
+                if found is None:
+                    break
+                values.update(found)
+            else:
+                return values
+        return None
 
 
 @dataclass(frozen=True)
@@ -271,6 +333,13 @@ def rule_index(check: Optional[str] = None) -> Dict[str, Rule]:
         for book in load_rulebooks().values() for rule in book.rules.values()
         if rule.active and (check is None or rule.check == check)
     }
+
+
+def reword(evidence: Optional[Dict[str, Any]], language: Optional[str] = None) -> Dict[str, Any]:
+    """A stored finding's evidence, with a rule finding worded in a language (default: the current one)."""
+    evidence = evidence or {}
+    rule = rule_index().get((evidence.get("rule") or {}).get("id"))
+    return rule.reworded(evidence, language) if rule else evidence
 
 
 def lock_state(books: List[Dict[str, Any]]) -> Dict[str, Any]:

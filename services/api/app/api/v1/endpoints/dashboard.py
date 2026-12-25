@@ -265,6 +265,7 @@ def get_onboarding(
     decided finding. The dashboard shows it as a checklist until all are done.
     """
     from app.models import FindingStatus, KBSourceStatus, KnowledgeSource
+    from app.services.regulation_pack import readable_by
     membership = get_current_membership(current_user, db)
     if not membership:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not a member of any organization")
@@ -275,7 +276,7 @@ def get_onboarding(
             Project.org_id == org_id, Project.is_deleted == False, Submission.is_deleted == False)  # noqa: E712
 
     regulation = db.query(KnowledgeSource.id).filter(
-        KnowledgeSource.org_id == org_id, KnowledgeSource.is_deleted == False,  # noqa: E712
+        readable_by(org_id), KnowledgeSource.is_deleted == False,  # noqa: E712
         KnowledgeSource.status == KBSourceStatus.INDEXED).first() is not None
     project = db.query(Project.id).filter(Project.org_id == org_id, Project.is_deleted == False).first()  # noqa: E712
     latest = submissions().order_by(desc(Submission.created_at)).first()

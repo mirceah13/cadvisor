@@ -8,6 +8,7 @@ const de = (n: number) => {
 
 export const messages = defineMessages({
   en: {
+    includedNote: 'This regulation comes with CADVisor. It is shared by every organization, so it cannot be reprocessed or deleted here. Upload your own copy with the same title to use that instead.',
     loadFailed: 'Failed to load knowledge source',
     deleteFailed: 'Failed to delete knowledge source',
     reingestFailed: 'Failed to trigger re-ingestion',
@@ -68,6 +69,7 @@ export const messages = defineMessages({
     processingFailedHint: 'There was an error processing this document. Click "Re-process" to try again.',
   },
   ro: {
+    includedNote: 'Acest normativ vine cu CADVisor. Este comun tuturor organizațiilor, așa că nu poate fi reprocesat sau șters de aici. Încarcă propriul exemplar cu același titlu ca să-l folosești pe acela.',
     loadFailed: 'Documentul nu a putut fi deschis',
     deleteFailed: 'Documentul nu a putut fi șters',
     reingestFailed: 'Reprelucrarea nu a putut fi pornită',

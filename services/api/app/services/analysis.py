@@ -262,6 +262,7 @@ class AnalysisEngine:
     def current_inputs(self, submission: Submission, org_id: UUID) -> Dict[str, Any]:
         """What an analysis of this submission would be given right now (see app.grounding.run_record)."""
         from sqlalchemy import func
+        from app.services.regulation_pack import readable_by
         from app.grounding.findings import SYSTEM_PROMPT
         from app.models import KBChunk, KnowledgeSource
 
@@ -272,7 +273,7 @@ class AnalysisEngine:
         regulations = self.db.query(
             KnowledgeSource.id, KnowledgeSource.title, func.count(KBChunk.id)
         ).outerjoin(KBChunk, KBChunk.knowledge_source_id == KnowledgeSource.id).filter(
-            KnowledgeSource.org_id == org_id,
+            readable_by(org_id),
             KnowledgeSource.is_deleted == False,  # noqa: E712
         ).group_by(KnowledgeSource.id, KnowledgeSource.title).all()
         return run_record.inputs(

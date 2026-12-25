@@ -50,8 +50,5 @@ the next step, until all are done or the person hides it (per browser).
 
 ## Not built yet
 
-- A regulation pack loaded for every new organization. Regulations are stored
-  per organization, so this needs either shared sources the search can read, or
-  an indexing run (paid embedding calls) per organization.
 - A sample project with a sample drawing.
 - A reviewer per finding, mentions, and notifications for comments.

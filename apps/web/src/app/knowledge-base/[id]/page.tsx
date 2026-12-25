@@ -57,6 +57,7 @@ interface KnowledgeSource {
   images_with_embeddings?: number
   text_length?: number
   processing_time?: number
+  shared?: boolean
   created_at: string
   meta_data?: {
     progress?: {
@@ -224,7 +225,7 @@ export default function KnowledgeBaseDetailPage() {
         <PageHeader
           title={source.title}
           description={`${label(shared.categories, source.category)} · ${source.status === 'indexed' || source.status === 'ready' ? shared.sourceStatus.ready : label(shared.sourceStatus, source.status)}`}
-          actions={
+          actions={source.shared ? undefined : (
             <div className="flex gap-2">
               {source.status === 'processing' && (
                 <Button variant="outline" size="sm" onClick={handleCancel}>
@@ -259,8 +260,12 @@ export default function KnowledgeBaseDetailPage() {
                 </AlertDialogContent>
               </AlertDialog>
             </div>
-          }
+          )}
         />
+
+        {source.shared && (
+          <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">{m.includedNote}</p>
+        )}
 
         <div className="space-y-6">
           {/* Processing Progress */}

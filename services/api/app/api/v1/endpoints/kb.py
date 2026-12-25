@@ -53,6 +53,7 @@ class KnowledgeSourceResponse(BaseModel):
     text_length: Optional[int] = None
     processing_time: Optional[float] = None
     meta_data: Optional[Dict[str, Any]] = None
+    shared: bool = False      # from the pack every organization can read; cannot be changed here
     created_at: str
     
     class Config:
@@ -244,6 +245,7 @@ def list_knowledge_sources(
             file_id=s.file_id,
             url=s.url,
             chunks_count=kb_service.get_chunks_count(s.id),
+            shared=s.org_id is None,
             created_at=s.created_at.isoformat()
         )
         for s in sources
@@ -266,7 +268,7 @@ def get_knowledge_source(
     org_id = get_current_org_id(current_user, db)
     
     kb_service = KnowledgeBaseService(db)
-    source = kb_service.get_source(source_id, org_id)
+    source = kb_service.get_source(source_id, org_id, shared=True)
     
     if not source:
         raise HTTPException(
@@ -321,7 +323,8 @@ def get_knowledge_source(
         images_with_embeddings=images_with_embeddings,
         text_length=text_length,
         processing_time=processing_time,
-        meta_data=source.meta_data,
+        meta_data=None if source.org_id is None else source.meta_data,
+        shared=source.org_id is None,
         created_at=source.created_at.isoformat()
     )
 

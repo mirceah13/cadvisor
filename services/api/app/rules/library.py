@@ -29,7 +29,6 @@ language set around the analysis (app.core.i18n).
 import hashlib
 import json
 import re
-import string
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -52,32 +51,6 @@ _RULE_ID = re.compile(r"^[A-Z]{2}-[A-Z]+-\d{3}$")
 def _plain(value: Any) -> Any:
     """A template value as JSON keeps it: numbers stay numbers so they format the same again."""
     return value if isinstance(value, (str, int, float, bool)) or value is None else str(value)
-
-
-def _read_back(template: str, text: str) -> Optional[Dict[str, Any]]:
-    """The values that turn a template into this text, or None if it is not this template's text."""
-    pattern, numeric, seen = "", {}, set()
-    for literal, name, spec, _ in string.Formatter().parse(template):
-        pattern += re.escape(literal)
-        if name is None:
-            continue
-        if name in seen:
-            pattern += f"(?P={name})"
-        else:
-            seen.add(name)
-            pattern += f"(?P<{name}>.+?)"
-        if spec and spec[-1] in "fFgGeEd%n":
-            numeric[name] = int if spec[-1] == "d" else float
-    match = re.fullmatch(pattern, text, flags=re.DOTALL)
-    if not match:
-        return None
-    values: Dict[str, Any] = dict(match.groupdict())
-    for name, kind in numeric.items():
-        try:
-            values[name] = kind(values[name])
-        except ValueError:
-            return None
-    return values
 
 
 class _Blank(dict):
@@ -189,7 +162,7 @@ class Rule:
         for language in self._languages():
             values: Dict[str, Any] = {}
             for part in WORDED:
-                found = _read_back(self._template(part, language), evidence.get(part) or "")
+                found = i18n.read_back(self._template(part, language), evidence.get(part) or "")
                 if found is None:
                     break
                 values.update(found)

@@ -20,7 +20,9 @@ A new organization starts in the language its owner signed up in. Organizations 
 
 A finding written by a rule is shown in the reader's language, whatever language its run was in: the rule's wording exists in both languages, so the same finding is simply worded again when it is read. This also covers runs made before Romanian existed. Nothing stored changes, and a finding a reviewer has edited is shown as edited.
 
-A finding written by the model is shown as the model wrote it, in the language of its run. To get those in another language, change the organization's language and run the analysis again. The PDF report is always in the language of its run.
+The reasons the server itself wrote on a run (why a check was not assessed, why a model finding was dropped) are shown in the reader's language in the same way.
+
+A finding written by the model is shown as the model wrote it, in the language of its run. The same holds for the requirements the model said it could not assess. To get those in another language, change the organization's language and run the analysis again. The PDF report is always in the language of its run.
 
 ## What stays as it is
 

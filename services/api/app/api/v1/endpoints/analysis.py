@@ -38,6 +38,34 @@ def _shown_to_reader(accept_language: Optional[str] = Header(None)):
     return lambda evidence: reword(evidence, language)
 
 
+def _coverage_for_reader(accept_language: Optional[str] = Header(None)):
+    """
+    A run's coverage with the reasons this server wrote (why a check was not
+    assessed, why a model finding was dropped) in the reader's language. What
+    the model wrote about the requirements it could not assess stays as written.
+    """
+    def plain(config):
+        return (config or {}).get("coverage") or {}
+    if not accept_language:
+        return plain
+    language = i18n.normalise(accept_language)
+
+    def reworded(config):
+        out = {}
+        for check, entry in plain(config).items():
+            if isinstance(entry, dict):
+                entry = dict(entry)
+                if entry.get("reason"):
+                    entry["reason"] = i18n.said_in(language, entry["reason"])
+                if isinstance(entry.get("discarded"), list):
+                    entry["discarded"] = [
+                        {**d, "reason": i18n.said_in(language, d.get("reason"))} if isinstance(d, dict) else d
+                        for d in entry["discarded"]]
+            out[check] = entry
+        return out
+    return reworded
+
+
 
 # Request/Response Models
 class StartAnalysisRequest(BaseModel):
@@ -172,7 +200,8 @@ def get_analysis_runs(
     submission_id: UUID,
     limit: int = 10,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    coverage=Depends(_coverage_for_reader),
 ):
     """
     Get analysis runs for a submission
@@ -217,7 +246,7 @@ def get_analysis_runs(
                 if run.config and isinstance(run.config.get("checks_completed"), list)
                 else []
             ),
-            coverage=(run.config or {}).get("coverage") or {},
+            coverage=coverage(run.config),
             inputs=(run.config or {}).get("inputs"),
             started_by=(run.config or {}).get("started_by"),
             outdated=run_record.outdated((run.config or {}).get("inputs"), now) if run.status == "completed" else [],
@@ -232,7 +261,8 @@ def get_analysis_runs(
 def get_analysis_run_detail(
     run_id: UUID,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    coverage=Depends(_coverage_for_reader),
 ):
     """
     Get detailed information about a specific analysis run
@@ -271,7 +301,7 @@ def get_analysis_run_detail(
         status=analysis_run.status,
         findings_count=analysis_run.total_findings,
         checks_completed=analysis_run.config.get("checks_completed", []) if analysis_run.config else [],
-        coverage=(analysis_run.config or {}).get("coverage") or {},
+        coverage=coverage(analysis_run.config),
         inputs=(analysis_run.config or {}).get("inputs"),
         started_by=(analysis_run.config or {}).get("started_by"),
         outdated=(

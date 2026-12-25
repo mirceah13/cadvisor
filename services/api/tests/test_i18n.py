@@ -329,3 +329,60 @@ def test_findings_and_the_comparison_reach_the_reader_in_their_language(world, o
     again = world.owner.get(f"/api/v1/analysis/submissions/{world.submission_id}/findings",
                             params={"analysis_run_id": run["id"]}).json()
     assert [f["title"] for f in again] == [f["title"] for f in findings]
+
+
+# --- sentences the server wrote earlier, in the reader's language -----------------
+
+def test_a_stored_reason_is_written_again_in_the_readers_language():
+    with use("en"):
+        english = tr("The knowledge base has no regulations for this topic{category}. "
+                     "Add the relevant regulation to the knowledge base and run the analysis again.",
+                     category=tr(" (category: {category})", category="accessibility"))
+        bare = tr("The knowledge base has no regulations for this topic{category}. "
+                  "Add the relevant regulation to the knowledge base and run the analysis again.", category="")
+        quoted = tr("The quoted words are not in the regulation it cites ({title})", title="P 118-1/2025")
+        limit = tr("The drawing value ({measured:g} m) meets the quoted {kind} ({limit:g} m), so there is nothing to report",
+                   measured=0.9, kind=tr("minimum"), limit=0.8)
+    romanian = i18n.said_in("ro", english)
+    assert romanian == ("Baza de normative nu conține niciun normativ pentru acest subiect (categoria: accesibilitate). "
+                        "Adaugă normativul potrivit în baza de normative și rulează din nou analiza.")
+    assert i18n.said_in("en", romanian) == english and i18n.said_in("en", english) == english
+    assert "(categoria" not in i18n.said_in("ro", bare) and i18n.said_in("ro", bare).startswith("Baza de normative")
+    assert i18n.said_in("ro", quoted) == "Cuvintele citate nu se regăsesc în normativul indicat (P 118-1/2025)"
+    assert i18n.said_in("ro", limit) == ("Valoarea din planșă (0.9 m) respectă minimul citat (0.8 m), "
+                                         "deci nu este nimic de semnalat")
+
+
+def test_what_a_person_or_the_model_wrote_is_not_touched():
+    for text in ("The facts do not give door and window swing envelopes.", "Service stair is not an evacuation route",
+                 "A reviewer's note about page 3", "", None):
+        assert i18n.said_in("ro", text) == text
+
+
+def test_a_runs_reasons_reach_the_reader_in_their_language(world, db):
+    from sqlalchemy.orm.attributes import flag_modified
+    from app.models import AnalysisRun
+    reason = ("The knowledge base has no regulations for this topic (category: accessibility). "
+              "Add the relevant regulation to the knowledge base and run the analysis again.")
+    model_wrote = [{"topic": "Door swing", "reason": "The drawing does not say which way doors open."}]
+    run = db.query(AnalysisRun).filter(AnalysisRun.id == world.run_id).one()
+    run.config = {**(run.config or {}), "coverage": {
+        "accessibility": {"status": "not_assessed", "reason": reason, "findings": 0},
+        "fire_safety": {"status": "assessed", "not_assessed": model_wrote,
+                        "discarded": [{"title": "Stair too steep", "reason": "Duplicate of another finding"}]}}}
+    flag_modified(run, "config")
+    db.commit()
+
+    url = f"/api/v1/analysis/submissions/{world.submission_id}/runs"
+    pick = lambda runs: next(r for r in runs if r["id"] == str(world.run_id))["coverage"]   # noqa: E731
+    stored = pick(world.owner.get(url).json())
+    assert stored["accessibility"]["reason"] == reason                 # no language asked for: as stored
+
+    romanian = {**world.owner.headers, "Accept-Language": "ro"}
+    shown = pick(world.owner.client.get(url, headers=romanian).json())
+    assert shown["accessibility"]["reason"].startswith("Baza de normative nu conține niciun normativ")
+    assert shown["fire_safety"]["discarded"] == [{"title": "Stair too steep", "reason": "Dublură a altei constatări"}]
+    assert shown["fire_safety"]["not_assessed"] == model_wrote          # the model's words are not ours to reword
+    one = world.owner.client.get(f"/api/v1/analysis/runs/{world.run_id}", headers=romanian)
+    if one.status_code == 200:
+        assert one.json()["coverage"]["accessibility"]["reason"].startswith("Baza de normative")

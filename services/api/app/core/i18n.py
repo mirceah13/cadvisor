@@ -15,6 +15,8 @@ The language is set once around a piece of work (`with use("ro"): ...`) and
 read wherever text is written, so it does not have to be passed through every
 function. Outside any `use`, it is English.
 """
+import re
+import string
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any, Iterator, Optional
@@ -62,6 +64,83 @@ def tr(text: str, /, **values: Any) -> str:
 def tr_in(language: Optional[str], text: str, /, **values: Any) -> str:
     template = RO.get(text, text) if normalise(language) == "ro" else text
     return template.format(**values) if values else template
+
+
+def read_back(template: str, text: str, empty: bool = False) -> Optional[dict]:
+    """The values that turn a template into this text, or None if it is not this template's text."""
+    pattern, numeric, seen = "", {}, set()
+    for literal, name, spec, _ in string.Formatter().parse(template):
+        pattern += re.escape(literal)
+        if name is None:
+            continue
+        if name in seen:
+            pattern += f"(?P={name})"
+        else:
+            seen.add(name)
+            pattern += f"(?P<{name}>.{'*' if empty else '+'}?)"
+        if spec and spec[-1] in "fFgGeEd%n":
+            numeric[name] = int if spec[-1] == "d" else float
+    match = re.fullmatch(pattern, text, flags=re.DOTALL)
+    if not match:
+        return None
+    values: dict = dict(match.groupdict())
+    for name, kind in numeric.items():
+        try:
+            values[name] = kind(values[name])
+        except ValueError:
+            return None
+    return values
+
+
+def _literal(template: str) -> int:
+    return sum(len(literal) for literal, _, _, _ in string.Formatter().parse(template))
+
+
+def said_in(language: Optional[str], text: Optional[str]) -> Optional[str]:
+    """
+    A sentence this server wrote earlier, in another language.
+
+    Reasons are stored as sentences in the language of their run. One that is a
+    sentence of ours is taken apart and written again; anything else (what a
+    person or the model wrote) comes back as it is.
+    """
+    if not text or not isinstance(text, str):
+        return text
+    language = normalise(language)
+    if text in RO:                                   # a word or sentence with nothing filled in
+        return RO[text] if language == "ro" else text
+    if text in _english():
+        return text if language == "ro" else _english()[text]
+    for english, romanian in _SENTENCES():
+        for source in (english, romanian):
+            values = read_back(source, text, empty=True)
+            if values is None:
+                continue
+            values = {k: said_in(language, v) if isinstance(v, str) else v for k, v in values.items()}
+            try:
+                return (romanian if language == "ro" else english).format(**values)
+            except (KeyError, ValueError, IndexError):
+                return text
+    return text
+
+
+_sentences: list = []
+_back: dict = {}
+
+
+def _english() -> dict:
+    """Romanian → English, for the entries that read differently in the two."""
+    if not _back:
+        _back.update({r: e for e, r in RO.items() if r != e})
+    return _back
+
+
+def _SENTENCES() -> list:
+    """Whole sentences first: the longer its fixed words, the less a template can match by accident."""
+    if not _sentences:
+        _sentences.extend(sorted(((e, r) for e, r in RO.items() if _literal(e) >= 12),
+                                 key=lambda pair: -_literal(pair[0])))
+    return _sentences
 
 
 def of_run(config: Optional[dict]) -> str:
@@ -142,6 +221,13 @@ RO = {
         "Baza de normative nu conține niciun normativ pentru acest subiect{category}. "
         "Adaugă normativul potrivit în baza de normative și rulează din nou analiza.",
     " (category: {category})": " (categoria: {category})",
+    # knowledge base categories, as named in a reason
+    "fire_safety": "securitate la incendiu",
+    "accessibility": "accesibilitate",
+    "building_code": "reglementări de construcții",
+    "electrical": "instalații electrice",
+    "plumbing": "instalații sanitare",
+    "mechanical": "instalații mecanice",
     "The analysis did not complete.": "Analiza nu s-a încheiat.",
 
     # --- the model service (app.services.llm) ---

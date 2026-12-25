@@ -16,6 +16,12 @@ A new organization starts in the language its owner signed up in. Organizations 
 - A report is written in the language of the run it reports on. Romanian reports default to A4.
 - The change is recorded in the audit trail (`org.language_changed`).
 
+## Findings on screen
+
+A finding written by a rule is shown in the reader's language, whatever language its run was in: the rule's wording exists in both languages, so the same finding is simply worded again when it is read. This also covers runs made before Romanian existed. Nothing stored changes, and a finding a reviewer has edited is shown as edited.
+
+A finding written by the model is shown as the model wrote it, in the language of its run. To get those in another language, change the organization's language and run the analysis again. The PDF report is always in the language of its run.
+
 ## What stays as it is
 
 - Quotes from a regulation are never translated: a finding must quote the regulation word for word.

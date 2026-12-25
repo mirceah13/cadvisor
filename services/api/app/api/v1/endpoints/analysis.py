@@ -3,7 +3,7 @@ Analysis API Endpoints
 Handles compliance analysis and findings
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from uuid import UUID
@@ -20,7 +20,23 @@ from app.models import User, Submission, AnalysisRun, Finding, FindingStatus
 from app.services.analysis import AnalysisEngine
 from app.tasks.analysis import run_compliance_analysis, reanalyze_submission
 
+from app.core import i18n
+from app.rules.library import reword
+
 router = APIRouter()
+
+
+def _shown_to_reader(accept_language: Optional[str] = Header(None)):
+    """
+    How a stored finding is shown to whoever asked. A reader who states a
+    language (the web app always does) gets a rule's finding worded in it; what
+    the model wrote, and anything asked for without a language, stays as stored.
+    """
+    if not accept_language:
+        return lambda evidence: evidence or {}
+    language = i18n.normalise(accept_language)
+    return lambda evidence: reword(evidence, language)
+
 
 
 # Request/Response Models
@@ -340,6 +356,7 @@ def get_run_changes(
     against: Optional[UUID] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    shown=Depends(_shown_to_reader),
 ):
     """
     What this run found differently from an earlier run of the same submission, and why.
@@ -366,7 +383,7 @@ def get_run_changes(
 
     def findings(of: AnalysisRun):
         rows = db.query(Finding).filter(Finding.analysis_run_id == of.id).order_by(Finding.created_at).all()
-        return [{"id": str(f.id), "severity": f.severity.value, "evidence": f.evidence or {}, "statement": f.statement}
+        return [{"id": str(f.id), "severity": f.severity.value, "evidence": shown(f.evidence), "statement": f.statement}
                 for f in rows]
 
     result = run_compare.compare(
@@ -389,7 +406,8 @@ def get_findings(
     # Named status_filter so it does not shadow fastapi.status used below
     status_filter: Optional[str] = Query(None, alias="status"),
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    shown=Depends(_shown_to_reader),
 ):
     """
     Get findings for a submission
@@ -427,20 +445,21 @@ def get_findings(
         status=status_filter
     )
     
+    # A rule's finding is shown in the reader's language; what the model wrote stays as written
     return [
         FindingResponse(
             id=f.id,
             severity=f.severity,
             category=f.category,
-            title=f.evidence.get('title', '') if f.evidence else '',
-            description=f.evidence.get('description', f.statement) if f.evidence else f.statement,
-            location=f.evidence.get('location') if f.evidence else None,
-            recommendation=f.evidence.get('recommendation') if f.evidence else None,
+            title=evidence.get('title', ''),
+            description=evidence.get('description', f.statement),
+            location=evidence.get('location'),
+            recommendation=evidence.get('recommendation'),
             status=f.status,
-            metadata=f.evidence if f.evidence else {},
+            metadata=evidence,
             created_at=f.created_at.isoformat()
         )
-        for f in findings
+        for f, evidence in ((f, shown(f.evidence)) for f in findings)
     ]
 
 
@@ -487,7 +506,8 @@ def update_finding(
     finding_id: UUID,
     request: UpdateFindingRequest,
     current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    shown=Depends(_shown_to_reader),
 ):
     """
     Update a finding
@@ -516,7 +536,7 @@ def update_finding(
     db.commit()
     db.refresh(finding)
 
-    evidence = finding.evidence or {}
+    evidence = shown(finding.evidence)
     return FindingResponse(
         id=finding.id,
         severity=finding.severity,

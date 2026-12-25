@@ -37,10 +37,11 @@ def lookup(db: Any, org_id: Any, quotes: Iterable[str]) -> Dict[str, Dict[str, A
         return {}
     try:
         from app.models import KBChunk, KnowledgeSource
+        from app.services.regulation_pack import readable_by
         rows = (
             db.query(KnowledgeSource.title, KBChunk.chunk_text)
             .join(KBChunk, KBChunk.knowledge_source_id == KnowledgeSource.id)
-            .filter(KBChunk.org_id == org_id)
+            .filter(readable_by(org_id), KnowledgeSource.is_deleted == False)  # noqa: E712  own and shared
             .order_by(KBChunk.knowledge_source_id, KBChunk.chunk_index)
             .all()
         )

@@ -11,6 +11,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import KnowledgeSource, KBChunk
+from app.services.regulation_pack import readable_by
 from app.services.storage import StorageService
 from app.services.chunking import ChunkingService, ChunkingStrategy
 from app.services.embeddings import EmbeddingService
@@ -208,7 +209,7 @@ class KnowledgeBaseService:
             KnowledgeSource,
             KBChunk.knowledge_source_id == KnowledgeSource.id
         ).filter(
-            KnowledgeSource.org_id == org_id,
+            readable_by(org_id),
             KnowledgeSource.status == "indexed",
             similarity_expr >= min_similarity
         )
@@ -287,7 +288,7 @@ class KnowledgeBaseService:
             )
             .join(KnowledgeSource, KBImage.knowledge_source_id == KnowledgeSource.id)
             .filter(
-                KnowledgeSource.org_id == org_id,
+                readable_by(org_id),
                 KnowledgeSource.status == "indexed",
                 KBImage.visual_embedding.isnot(None),
                 similarity_expr >= min_similarity,
@@ -387,11 +388,14 @@ class KnowledgeBaseService:
         logger.info(f"Created knowledge source {source.id}: {title}")
         return source
     
-    def get_source(self, source_id: UUID, org_id: UUID) -> Optional[KnowledgeSource]:
-        """Get knowledge source by ID"""
+    def get_source(self, source_id: UUID, org_id: UUID, shared: bool = False) -> Optional[KnowledgeSource]:
+        """
+        A regulation of this organization. With `shared`, also one from the
+        shared pack: for reading only, never for changing it.
+        """
         return self.db.query(KnowledgeSource).filter(
             KnowledgeSource.id == source_id,
-            KnowledgeSource.org_id == org_id
+            readable_by(org_id) if shared else KnowledgeSource.org_id == org_id
         ).first()
     
     def list_sources(
@@ -403,9 +407,7 @@ class KnowledgeBaseService:
         offset: int = 0
     ) -> List[KnowledgeSource]:
         """List knowledge sources"""
-        query = self.db.query(KnowledgeSource).filter(
-            KnowledgeSource.org_id == org_id
-        )
+        query = self.db.query(KnowledgeSource).filter(readable_by(org_id))
         
         if category:
             query = query.filter(KnowledgeSource.category == category)
@@ -499,7 +501,7 @@ class KnowledgeBaseService:
             KnowledgeSource,
             KBImage.knowledge_source_id == KnowledgeSource.id
         ).filter(
-            KnowledgeSource.org_id == org_id,
+            readable_by(org_id),
             KnowledgeSource.status == "indexed",
             similarity_expr >= min_similarity
         )
@@ -599,7 +601,7 @@ class KnowledgeBaseService:
                     KnowledgeSource,
                     KBImage.knowledge_source_id == KnowledgeSource.id
                 ).filter(
-                    KnowledgeSource.org_id == org_id,
+                    readable_by(org_id),
                     KnowledgeSource.status == "indexed",
                     similarity_expr >= min_visual_similarity
                 )

@@ -299,7 +299,7 @@ class KnowledgeSource(Base, TimestampMixin, SoftDeleteMixin):
     
     status = Column(Enum(KBSourceStatus, values_callable=lambda x: [e.value for e in x]), nullable=False, default=KBSourceStatus.UPLOADED)
     
-    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    uploaded_by = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)   # nobody, for a shared regulation
     
     # Relationships
     organization = relationship("Organization", back_populates="knowledge_sources")

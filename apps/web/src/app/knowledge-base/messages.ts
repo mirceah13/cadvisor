@@ -6,6 +6,8 @@ import { defineMessages, plural, pluralRo } from '@/lib/i18n/core'
  */
 export const messages = defineMessages({
   en: {
+    included: 'Included',
+    includedHint: 'Comes with CADVisor. Every organization can search it; it does not count against your plan.',
     title: 'Knowledge Base',
     description: 'Manage compliance documents and standards for AI analysis',
     viewStats: 'View Stats',
@@ -40,6 +42,8 @@ export const messages = defineMessages({
     sourceType: { document: 'Document', url: 'URL', text: 'Text' } as Record<string, string>,
   },
   ro: {
+    included: 'Inclus',
+    includedHint: 'Vine cu CADVisor. Orice organizație îl poate căuta; nu se scade din planul tău.',
     title: 'Normative',
     description: 'Gestionează normativele și standardele pe care se bazează analiza',
     viewStats: 'Vezi statisticile',

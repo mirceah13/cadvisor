@@ -27,6 +27,7 @@ interface KnowledgeSource {
   document_count?: number
   chunks_count?: number
   category?: string
+  shared?: boolean
 }
 
 export default function KnowledgeBasePage() {
@@ -140,7 +141,12 @@ export default function KnowledgeBasePage() {
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="font-medium line-clamp-2 flex-1 min-w-0">{source.title}</h3>
-                      <Badge variant="outline" className="font-normal flex-shrink-0 text-xs">{label(m.sourceType, source.source_type || source.type)}</Badge>
+                      <div className="flex flex-shrink-0 flex-col items-end gap-1">
+                        <Badge variant="outline" className="font-normal text-xs">{label(m.sourceType, source.source_type || source.type)}</Badge>
+                        {source.shared && (
+                          <Badge variant="secondary" className="font-normal text-xs" title={m.includedHint}>{m.included}</Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>{m.chunks(source.chunks_count || source.document_count || 0)}</span>

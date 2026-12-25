@@ -7,20 +7,22 @@ Every route is scoped to the caller's organization.
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core import audit
 from app.core.database import get_db
-from app.core.org import get_current_org_id, get_finding_for_org
+from app.core.org import get_current_org_id, get_finding_for_org, get_run_for_org
 from app.core.security import get_current_user
 from app.core.rbac import require
 from app.models import (
     AnalysisRun, FeedbackAction, Finding, FindingFeedback, FindingSeverity,
     FindingStatus, Project, Submission, User,
 )
+from app.services import review
 from app.services.feedback import ACTION_TO_STATUS, FeedbackService
+from app.services.notifications import finding_discussed
 
 router = APIRouter()
 
@@ -84,6 +86,15 @@ def _feedback_response(fb: FindingFeedback, reviewer: Optional[User], finding: O
     )
 
 
+def _open(*findings) -> None:
+    """Refuse a decision on a finding whose review is complete."""
+    try:
+        for finding in findings:
+            review.ensure_open(finding.analysis_run)
+    except review.ReviewError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+
+
 def _record_review(db: Session, org_id: UUID, user: User, findings, status=None, severity=None,
                    notes=None, final_statement=None) -> None:
     """
@@ -108,6 +119,7 @@ def _record_review(db: Session, org_id: UUID, user: User, findings, status=None,
 @router.post("/feedback", dependencies=[Depends(require("finding:review"))], response_model=FeedbackResponse, status_code=201)
 def submit_feedback(
     feedback: FeedbackCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
@@ -117,6 +129,8 @@ def submit_feedback(
     accept -> accepted, reject -> rejected, modify -> modified, needs_info -> needs_info.
     """
     finding = get_finding_for_org(db, feedback.finding_id, org_id)
+    if feedback.action != FeedbackAction.COMMENT:
+        _open(finding)
     _record_review(db, org_id, current_user, [finding], status=ACTION_TO_STATUS.get(feedback.action),
                    notes=feedback.notes, final_statement=feedback.final_statement)
     try:
@@ -130,6 +144,8 @@ def submit_feedback(
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if feedback.action in (FeedbackAction.NEEDS_INFO, FeedbackAction.COMMENT):
+        background_tasks.add_task(finding_discussed, str(feedback_obj.id))
     return _feedback_response(feedback_obj, current_user, finding)
 
 
@@ -142,6 +158,7 @@ class CommentCreate(BaseModel):
 def comment_on_finding(
     finding_id: UUID,
     body: CommentCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
@@ -158,6 +175,7 @@ def comment_on_finding(
                  details={**audit.finding_details(finding), "comment": text})
     comment = FeedbackService(db).create_feedback(
         finding=finding, reviewer_id=current_user.id, action=FeedbackAction.COMMENT, notes=text)
+    background_tasks.add_task(finding_discussed, str(comment.id))
     return _feedback_response(comment, current_user, finding)
 
 
@@ -200,6 +218,7 @@ def update_finding_status(
 ):
     """Set a finding's status; anything other than 'pending' is recorded as review feedback."""
     finding = get_finding_for_org(db, finding_id, org_id)
+    _open(finding)
     _record_review(db, org_id, current_user, [finding], status=update.status,
                    notes=update.comment, final_statement=update.final_statement)
     try:
@@ -243,6 +262,7 @@ def bulk_update_findings(
         # Missing and other-organization findings look the same on purpose
         raise HTTPException(status_code=404, detail="One or more findings not found")
 
+    _open(*findings)
     _record_review(db, org_id, current_user, findings, status=update.status,
                    severity=update.severity, notes=update.comment)
     count = FeedbackService(db).bulk_update_findings(
@@ -254,6 +274,67 @@ def bulk_update_findings(
         "finding_ids": [f.id for f in findings],
         "message": f"Successfully updated {count} findings",
     }
+
+
+class ReviewOutcome(BaseModel):
+    outcome: str = Field(..., description="approved or changes_requested")
+    note: Optional[str] = Field(None, max_length=4000)
+
+
+@router.get("/runs/{run_id}/review")
+def get_review(run_id: UUID, org_id: UUID = Depends(get_current_org_id), db: Session = Depends(get_db)):
+    """How far the review of an analysis run is, and its outcome once complete."""
+    return review.state(db, get_run_for_org(db, run_id, org_id))
+
+
+@router.post("/runs/{run_id}/review", dependencies=[Depends(require("finding:review"))])
+def complete_review(
+    run_id: UUID,
+    body: ReviewOutcome,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
+    db: Session = Depends(get_db)
+):
+    """
+    Complete the review of a run: the documentation is approved, or needs changes.
+    Every finding must have a decision first. The people who prepared the
+    submission are told by email, and decisions are closed until it is reopened.
+    """
+    from app.services.notifications import review_completed
+
+    run = get_run_for_org(db, run_id, org_id)
+    try:
+        done = review.complete(db, run, current_user, body.outcome, body.note)
+    except review.ReviewError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    counts = review.progress(db, run.id)
+    audit.record(db, "review.completed", org_id=org_id, user=current_user, resource=("analysis_run", run.id),
+                 details={"submission": run.submission.name, "submission_id": run.submission_id,
+                          "outcome": done["outcome"], "note": done["note"],
+                          "accepted": counts["accepted"], "rejected": counts["rejected"], "needs_info": counts["needs_info"]})
+    db.commit()
+    background_tasks.add_task(review_completed, str(run.id))
+    return review.state(db, run)
+
+
+@router.delete("/runs/{run_id}/review", dependencies=[Depends(require("finding:review"))])
+def reopen_review(
+    run_id: UUID,
+    current_user: User = Depends(get_current_user),
+    org_id: UUID = Depends(get_current_org_id),
+    db: Session = Depends(get_db)
+):
+    """Reopen a completed review, so its decisions can be changed."""
+    run = get_run_for_org(db, run_id, org_id)
+    try:
+        was = review.reopen(run)
+    except review.ReviewError as error:
+        raise HTTPException(status_code=409, detail=str(error))
+    audit.record(db, "review.reopened", org_id=org_id, user=current_user, resource=("analysis_run", run.id),
+                 details={"submission": run.submission.name, "submission_id": run.submission_id, "outcome": was["outcome"]})
+    db.commit()
+    return review.state(db, run)
 
 
 @router.get("/feedback/statistics", response_model=ReviewStatistics)

@@ -309,6 +309,42 @@ def get_onboarding(
     }
 
 
+@router.get("/reviews")
+def get_my_reviews(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    The submissions the caller is asked to review, each with how far the review
+    of its latest completed analysis is. Those still waiting come first.
+    """
+    from app.services import review
+    membership = get_current_membership(current_user, db)
+    if not membership:
+        return {"waiting": 0, "reviews": []}
+    rows = db.query(Submission, Project).join(Project, Submission.project_id == Project.id).filter(
+        Project.org_id == membership.org_id, Submission.reviewer_id == current_user.id,
+        Submission.is_deleted == False,  # noqa: E712
+    ).order_by(desc(Submission.updated_at)).limit(50).all()
+    out = []
+    for submission, project in rows:
+        run = db.query(AnalysisRun).filter(
+            AnalysisRun.submission_id == submission.id, AnalysisRun.status == "completed",
+        ).order_by(desc(AnalysisRun.created_at)).first()
+        state = review.state(db, run) if run else None
+        out.append({
+            "submission_id": submission.id, "submission": submission.name, "project": project.name,
+            "run_id": run.id if run else None,
+            "run_at": run.created_at.isoformat() if run else None,
+            "review": state,
+            # nothing to decide yet, still deciding, or done
+            "status": "no_analysis" if not run else "complete" if state["complete"] else "waiting",
+        })
+    order = {"waiting": 0, "no_analysis": 1, "complete": 2}
+    out.sort(key=lambda r: order[r["status"]])
+    return {"waiting": sum(1 for r in out if r["status"] == "waiting"), "reviews": out}
+
+
 @router.get("/activity", response_model=RecentActivityResponse)
 async def get_recent_activity(
     limit: int = 10,

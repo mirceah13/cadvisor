@@ -71,7 +71,7 @@ def test_the_language_is_english_unless_set_and_goes_back_afterwards():
         assert i18n.current() == "ro" and tr("Floor plans") == "Planuri de nivel"
         with use("de"):                            # a language we do not have
             assert tr("Floor plans") == "Floor plans"
-        assert tr("Page {number}", number=3) == "Pagina 3"
+        assert tr("Page {number} of {total}", number=3, total=7) == "Pagina 3 din 7"
     assert i18n.current() == "en"
     assert i18n.normalise(None) == "en" and i18n.normalise("RO") == "ro"
     assert tr("a sentence nobody translated") == "a sentence nobody translated"

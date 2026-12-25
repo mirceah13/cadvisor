@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, Info, FileText } from 'lucide-react'
+import { PdfViewer, type PdfDocument } from '@/components/pdf-viewer'
 import { RunRecord } from '@/components/run-record'
 import { RunChanges } from '@/components/run-changes'
 import { FindingReview, ReviewBar, useReviewTeam, type Review, type ReviewState } from '@/components/finding-review'
@@ -60,6 +61,7 @@ export default function AnalysisDetailPage() {
   const [findings, setFindings] = useState<Finding[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [report, setReport] = useState<PdfDocument | null>(null)
 
   useEffect(() => {
     fetchAnalysisRun()
@@ -191,12 +193,30 @@ export default function AnalysisDetailPage() {
               {m.runAgo(fmt.ago(analysisRun.created_at))}
             </p>
           </div>
-          <Badge
-            variant={analysisRun.status === 'completed' ? 'default' : 'destructive'}
-            className="text-lg px-4 py-2"
-          >
-            {label(c.status, analysisRun.status)}
-          </Badge>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {analysisRun.status === 'completed' && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setReport({
+                    src: `/reports/${analysisRun.id}/download?inline=true`,
+                    title: m.report,
+                    subtitle: analysisRun.review?.complete ? undefined : m.reportDraft,
+                    filename: `compliance_report_${analysisRun.id.slice(0, 8)}.pdf`,
+                  })
+                }
+              >
+                <FileText className="mr-2 h-4 w-4" />
+                {m.viewReport}
+              </Button>
+            )}
+            <Badge
+              variant={analysisRun.status === 'completed' ? 'default' : 'destructive'}
+              className="text-lg px-4 py-2"
+            >
+              {label(c.status, analysisRun.status)}
+            </Badge>
+          </div>
         </div>
 
         <div className="mb-6">
@@ -455,6 +475,7 @@ export default function AnalysisDetailPage() {
           </Card>
         )}
       </div>
+      <PdfViewer document={report} onClose={() => setReport(null)} />
     </>
   )
 }

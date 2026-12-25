@@ -1,5 +1,6 @@
 'use client'
 
+import { PdfViewer, type PdfDocument } from '@/components/pdf-viewer'
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { useLoadingRouter } from '@/hooks/use-loading-router'
@@ -112,6 +113,7 @@ export default function SubmissionDetailPage() {
   
   const [submission, setSubmission] = useState<Submission | null>(null)
   const [files, setFiles] = useState<any[]>([])
+  const [viewing, setViewing] = useState<PdfDocument | null>(null)
   const [analysisRuns, setAnalysisRuns] = useState<AnalysisRun[]>([])
   const [findings, setFindings] = useState<Finding[]>([])
   const [findingsRunId, setFindingsRunId] = useState<string | undefined>(undefined)
@@ -733,7 +735,12 @@ export default function SubmissionDetailPage() {
     }
   }
 
-  const handleOpenFile = async (fileId: string) => {
+  const handleOpenFile = async (fileId: string, filename: string = '') => {
+    // A PDF is read here, in the app; anything else opens the way the browser handles it
+    if (filename.toLowerCase().endsWith('.pdf')) {
+      setViewing({ src: `/files/${fileId}/download`, title: filename, subtitle: submission?.name, filename })
+      return
+    }
     try {
       await apiClient.openFileInNewTab(`/files/${fileId}/download`)
     } catch (err: any) {
@@ -1182,8 +1189,8 @@ export default function SubmissionDetailPage() {
                             variant="ghost" 
                             size="icon"
                             className="hover:bg-primary/20 hover:text-primary"
-                            onClick={() => handleOpenFile(file.id)}
-                            title={m.openFile}
+                            onClick={() => handleOpenFile(file.id, file.filename)}
+                            title={file.filename?.toLowerCase().endsWith('.pdf') ? m.viewFile : m.openFile}
                           >
                             <ExternalLink className="h-4 w-4" />
                           </Button>
@@ -1675,6 +1682,7 @@ export default function SubmissionDetailPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <PdfViewer document={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

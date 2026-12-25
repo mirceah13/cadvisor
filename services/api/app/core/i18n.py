@@ -345,46 +345,69 @@ RO = {
     "Submission:": "Documentație:",
     "Analysis Date:": "Data analizei:",
     "Report Generated:": "Raport generat:",
+    "Page {number} of {total}": "Pagina {number} din {total}",
+    "DRAFT: the review is not complete": "CIORNĂ: verificarea nu este încheiată",
+    "Review outcome: approved": "Rezultatul verificării: aprobat",
+    "Review outcome: changes needed": "Rezultatul verificării: sunt necesare modificări",
+    "Reviewed by {name} on {date}": "Verificat de {name} la {date}",
+    "Review not complete": "Verificare neîncheiată",
+    "This report is a draft: a reviewer has not yet completed the review of this analysis.":
+        "Acest raport este o ciornă: un verificator nu a încheiat încă verificarea acestei analize.",
+    "{accepted} confirmed · {rejected} dismissed · {needs_info} waiting for information · {pending} not decided":
+        "{accepted} confirmate · {rejected} respinse · {needs_info} așteaptă informații · {pending} fără decizie",
+    "Confirmed": "Confirmată",
+    "Dismissed": "Respinsă",
+    "Waiting for information": "Așteaptă informații",
+    "Not decided": "Fără decizie",
     "Executive Summary": "Rezumat",
-    "This compliance analysis identified <b>{total}</b> findings across various compliance categories. "
-    "Of these, <b>{urgent}</b> findings are classified as critical or high severity and require "
-    "immediate attention.":
-        "Analiza de conformitate a identificat <b>{total}</b> constatări, în mai multe categorii. "
-        "Dintre acestea, <b>{urgent}</b> sunt de gravitate critică sau ridicată și trebuie tratate cu prioritate.",
+    "The analysis reported no findings.": "Analiza nu a semnalat nicio constatare.",
     "Severity": "Gravitate",
-    "Count": "Număr",
-    "Percentage": "Procent",
-    "Compliance Statistics": "Statistici de conformitate",
-    "Check Type": "Tipul verificării",
     "Findings": "Constatări",
-    "Submission Details": "Detaliile documentației",
-    "Analyzed Files": "Fișiere analizate",
-    "File Name": "Nume fișier",
-    "Type": "Tip",
-    "Size": "Mărime",
-    "file": "fișier",
+    "Total": "Total",
+    "What was checked": "Ce s-a verificat",
+    "Check": "Verificare",
+    "Result": "Rezultat",
+    "Checked": "Verificat",
+    "Not checked": "Neverificat",
+    "Fixed rules": "Reguli fixe",
+    "Fixed rules, then a language model": "Reguli fixe, apoi un model de limbaj",
+    "A language model, on the regulation's text": "Un model de limbaj, pe textul normativului",
+    "Could not be judged from the drawings": "Nu s-a putut aprecia din planșe",
+    "Findings on the plan": "Constatările pe plan",
+    "The numbers are those of the findings below.": "Numerele sunt cele ale constatărilor de mai jos.",
     "Detailed Findings": "Constatări în detaliu",
     "{severity} severity findings ({count})": "Constatări de gravitate: {severity} ({count})",
-    "Finding {number}: {title}": "Constatarea {number}: {title}",
-    "Category:": "Categorie:",
-    "Status:": "Stare:",
-    "Confidence:": "Încredere:",
-    "Location:": "Loc:",
-    "General": "General",
-    "Description:": "Descriere:",
+    "Dismissed by the reviewer ({count})": "Respinse de verificator ({count})",
+    "The reviewer judged that these do not apply. They are kept here for the record.":
+        "Verificatorul a apreciat că acestea nu se aplică. Sunt păstrate aici pentru evidență.",
+    "Rule {id}, version {version}": "Regula {id}, versiunea {version}",
     "On the drawing:": "Pe planșă:",
     "Regulation:": "Normativ:",
     "&ldquo;{quote}&rdquo;": "&bdquo;{quote}&rdquo;",
+    "A house rule of the rule library: it does not rest on a clause of the regulation.":
+        "O regulă proprie a bibliotecii de reguli: nu se sprijină pe un articol din normativ.",
     "Recommendation:": "Recomandare:",
-    "Recommendations Summary": "Recomandări",
-    "The following high-priority recommendations should be addressed immediately "
-    "to ensure compliance and building safety:":
-        "Recomandările de mai jos au prioritate ridicată și trebuie tratate imediat, "
-        "pentru conformitatea și siguranța clădirii:",
-    "No high-priority recommendations at this time.": "Nu există recomandări cu prioritate ridicată.",
-    "{organization} | Decision support only, not a certified review | Generated on {date}":
-        "{organization} | Doar sprijin pentru decizie, nu o verificare atestată | Generat la {date}",
-    "Page {number}": "Pagina {number}",
+    "Reviewer decision:": "Decizia verificatorului:",
+    "by {name} on {date}": "de {name}, la {date}",
+    "Submission Details": "Detaliile documentației",
+    "Analyzed Files": "Fișiere analizate",
+    "File Name": "Nume fișier",
+    "Size": "Mărime",
+    "Fingerprint (SHA-256)": "Amprentă (SHA-256)",
+    "Rules and regulations used": "Reguli și normative folosite",
+    "Version": "Versiune",
+    "{count} excerpts": "{count} fragmente",
+    "What this report is": "Ce este acest raport",
+    "CADVisor reads the drawings and compares what it finds with fixed rules and with the text of the "
+    "regulations. It supports the decision of a qualified person; it is not a certified review and "
+    "does not replace one. A check marked as not checked, and anything listed as not judged, was "
+    "not examined at all: the absence of a finding there says nothing about compliance.":
+        "CADVisor citește planșele și compară ce găsește cu reguli fixe și cu textul normativelor. "
+        "Sprijină decizia unei persoane calificate; nu este o verificare atestată și nu o înlocuiește. "
+        "O verificare marcată ca neverificată și tot ce apare ca neapreciat nu au fost examinate deloc: "
+        "lipsa unei constatări acolo nu spune nimic despre conformitate.",
+    "Reviewer": "Verificator",
+    "Date and signature": "Data și semnătura",
 
     # --- values from the database shown in the report (app.services.report._label) ---
     "Critical": "Critică",

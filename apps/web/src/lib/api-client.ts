@@ -116,6 +116,12 @@ class ApiClient {
     return response.data
   }
 
+  // Fetch a document to show on screen; `type` is used when the server names none
+  async fetchBlob(url: string, type?: string): Promise<Blob> {
+    const response = await this.client.get(url, { responseType: 'blob' })
+    return new Blob([response.data], { type: String(response.headers['content-type'] || type || 'application/octet-stream') })
+  }
+
   // Download file as blob (for authenticated file downloads)
   async downloadFile(url: string, filename: string) {
     const response = await this.client.get(url, {

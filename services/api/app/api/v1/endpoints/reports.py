@@ -24,6 +24,7 @@ from app.models import (
     AnalysisRun, AnalysisRunStatus, FindingSeverity, FindingStatus,
     Project, Submission, User,
 )
+from app.services import review
 from app.services.report import ReportService
 from app.tasks.report import generate_batch_reports, generate_compliance_report
 
@@ -76,7 +77,8 @@ def _completed_run(db: Session, analysis_run_id: UUID, org_id: UUID) -> Analysis
     return run
 
 
-def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict, user: User) -> StreamingResponse:
+def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict, user: User,
+                  inline: bool = False) -> StreamingResponse:
     try:
         pdf_bytes = ReportService(db).generate_compliance_report(
             analysis_run_id=run.id, org_id=org_id, options=options
@@ -88,6 +90,7 @@ def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict, us
     # A report is what leaves the product: who took it, of which run, and exactly which document
     audit.record(db, "report.generated", org_id=org_id, user=user, resource=("analysis_run", run.id),
                  details={"submission": run.submission.name, "submission_id": run.submission_id,
+                          "how": "viewed" if inline else "downloaded",
                           "size_bytes": len(pdf_bytes), "sha256": hashlib.sha256(pdf_bytes).hexdigest()})
     db.commit()
 
@@ -97,7 +100,7 @@ def _pdf_response(db: Session, run: AnalysisRun, org_id: UUID, options: dict, us
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{filename}"',
             "Content-Length": str(len(pdf_bytes)),
         },
     )
@@ -118,6 +121,7 @@ def _list_reports(db: Session, org_id: UUID, project_id: Optional[UUID], limit: 
         query = query.filter(Project.id == project_id)
 
     rows = query.order_by(AnalysisRun.created_at.desc()).limit(limit).all()
+    outcomes = {run.id: review.outcome(run) for run, _, _ in rows}
     return [
         {
             "id": run.id,
@@ -128,6 +132,8 @@ def _list_reports(db: Session, org_id: UUID, project_id: Optional[UUID], limit: 
             "created_at": (run.finished_at or run.created_at).isoformat(),
             "total_findings": run.total_findings or 0,
             "critical_findings": run.critical_findings or 0,
+            # how the review of this run ended, if it has: approved, changes_requested or None
+            "review_outcome": (outcomes[run.id] or {}).get("outcome"),
             "project": {"id": project.id, "name": project.name},
             "submission": {"id": submission.id, "name": submission.name},
             "download_url": f"/api/v1/reports/{run.id}/download",
@@ -252,10 +258,11 @@ def batch_generate_reports(
 def download_report(
     analysis_run_id: UUID,
     page_size: str = Query(default="a4", pattern="^(letter|a4)$"),
+    inline: bool = Query(default=False, description="Serve the PDF to be shown on screen instead of saved"),
     current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(get_current_org_id),
     db: Session = Depends(get_db)
 ):
-    """Download the compliance report PDF for a completed analysis run (rendered on request)."""
+    """The compliance report PDF of a completed analysis run, made on request: to save, or to show on screen."""
     run = _completed_run(db, analysis_run_id, org_id)
-    return _pdf_response(db, run, org_id, {"page_size": page_size}, current_user)
+    return _pdf_response(db, run, org_id, {"page_size": page_size}, current_user, inline=inline)

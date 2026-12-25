@@ -82,6 +82,7 @@ export const messages = defineMessages({
     uploadFirstFile: 'Upload Your First File',
     downloadFile: 'Download file',
     openFile: 'Open file in new tab',
+    viewFile: 'View the document',
     deleteFileTooltip: 'Delete file',
 
     // Analysis tab
@@ -225,6 +226,7 @@ export const messages = defineMessages({
     uploadFirstFile: 'Încarcă primul fișier',
     downloadFile: 'Descarcă fișierul',
     openFile: 'Deschide fișierul într-o filă nouă',
+    viewFile: 'Vezi documentul',
     deleteFileTooltip: 'Șterge fișierul',
 
     analysisInProgress: 'Analiză în curs',

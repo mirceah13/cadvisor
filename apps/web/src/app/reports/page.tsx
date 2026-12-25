@@ -7,11 +7,12 @@ import { DashboardNav } from '@/components/dashboard-nav'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Plus, FileText, Download, Calendar } from 'lucide-react'
+import { Plus, FileText, Download, Calendar, Eye, CheckCircle2, FileWarning, Clock } from 'lucide-react'
+import { PdfViewer, type PdfDocument } from '@/components/pdf-viewer'
 import { useAuth } from '@/hooks/use-auth'
 import { apiClient } from '@/lib/api-client'
 import { useFormat, useMessages } from '@/lib/i18n'
-import { common, label } from '@/lib/i18n/common'
+import { common } from '@/lib/i18n/common'
 import { messages } from './messages'
 
 interface Report {
@@ -21,6 +22,7 @@ interface Report {
   status: string
   created_at: string
   total_findings?: number
+  review_outcome?: 'approved' | 'changes_requested' | null
   project?: {
     id: string
     name: string
@@ -60,29 +62,20 @@ export default function ReportsPage() {
   }, [accessToken])
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<PdfDocument | null>(null)
+
+  const fileName = (report: Report) =>
+    `compliance_report_${(report.submission?.name || 'submission').replace(/[^A-Za-z0-9_-]+/g, '_')}.pdf`
+  const titleOf = (report: Report) => m.title(report.submission?.name ?? '')
 
   const downloadReport = async (report: Report) => {
     setDownloadingId(report.id)
     try {
-      const name = (report.submission?.name || 'submission').replace(/[^A-Za-z0-9_-]+/g, '_')
-      await apiClient.downloadFile(`/reports/${report.id}/download`, `compliance_report_${name}.pdf`)
+      await apiClient.downloadFile(`/reports/${report.id}/download`, fileName(report))
     } catch (error) {
       console.error('Failed to download report:', error)
     } finally {
       setDownloadingId(null)
-    }
-  }
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-success/10 text-success  '
-      case 'generating':
-        return 'bg-info/10 text-info  '
-      case 'failed':
-        return 'bg-destructive/10 text-destructive  '
-      default:
-        return 'bg-muted text-foreground  '
     }
   }
 
@@ -139,7 +132,7 @@ export default function ReportsPage() {
                     <div className="flex items-start gap-3">
                       <FileText className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" />
                       <div className="min-w-0">
-                        <h3 className="font-semibold text-lg">{report.title}</h3>
+                        <h3 className="font-semibold text-lg">{titleOf(report)}</h3>
                         {report.project && (
                           <p className="text-sm text-muted-foreground">
                             {m.project(report.project.name)}
@@ -153,10 +146,38 @@ export default function ReportsPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <Badge className={getStatusColor(report.status)}>
-                      {label(m.status, report.status)}
-                    </Badge>
-                    <Badge variant="outline">{label(m.type, report.type)}</Badge>
+                    {report.review_outcome === 'approved' ? (
+                      <Badge className="bg-success/10 text-success">
+                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+                        {m.outcome.approved}
+                      </Badge>
+                    ) : report.review_outcome === 'changes_requested' ? (
+                      <Badge className="bg-warning/10 text-warning">
+                        <FileWarning className="mr-1 h-3.5 w-3.5" />
+                        {m.outcome.changes_requested}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" title={m.draftHint}>
+                        <Clock className="mr-1 h-3.5 w-3.5" />
+                        {m.outcome.draft}
+                      </Badge>
+                    )}
+                    {report.status === 'completed' && (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          setViewing({
+                            src: `/reports/${report.id}/download?inline=true`,
+                            title: titleOf(report),
+                            subtitle: report.project?.name,
+                            filename: fileName(report),
+                          })
+                        }
+                      >
+                        <Eye className="h-4 w-4 mr-2" />
+                        {m.view}
+                      </Button>
+                    )}
                     {report.status === 'completed' && (
                       <Button
                         size="sm"
@@ -175,6 +196,7 @@ export default function ReportsPage() {
           </div>
         )}
       </div>
+      <PdfViewer document={viewing} onClose={() => setViewing(null)} />
     </>
   )
 }

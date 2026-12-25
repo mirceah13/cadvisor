@@ -106,4 +106,4 @@ U2 is on the escape route and is too narrow and too low (RO-FIRE-110, 111), and
 
 - A reviewer per finding, and mentions.
 - A way to turn these emails off per person.
-- The outcome of a review does not move the submission's own status, and is not yet in the PDF report.
+- The outcome of a review does not move the submission's own status. (It is in the report: see [report.md](report.md).)

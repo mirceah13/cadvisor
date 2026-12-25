@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { History, MailPlus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
+import { Database, History, MailPlus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
 import { DashboardNav } from '@/components/dashboard-nav'
 import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -220,12 +220,20 @@ export default function TeamPage() {
           description={t.description}
           actions={
             canManage && (
-              <Button variant="outline" asChild>
-                <Link href="/settings/activity">
-                  <History className="h-4 w-4" />
-                  {t.activity}
-                </Link>
-              </Button>
+              <>
+                <Button variant="outline" asChild>
+                  <Link href="/settings/organization">
+                    <Database className="h-4 w-4" />
+                    {t.organizationData}
+                  </Link>
+                </Button>
+                <Button variant="outline" asChild>
+                  <Link href="/settings/activity">
+                    <History className="h-4 w-4" />
+                    {t.activity}
+                  </Link>
+                </Button>
+              </>
             )
           }
         />

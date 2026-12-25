@@ -128,7 +128,15 @@ class User(Base, TimestampMixin):
     # Password reset
     password_reset_token = Column(String(255), unique=True, nullable=True, index=True)
     password_reset_token_expires_at = Column(DateTime(timezone=True), nullable=True)
-    
+
+    # Which notification emails they want: {kind: bool}. A kind not named is wanted.
+    notifications = Column(JSONB, nullable=True)
+    # When they agreed to the terms and the privacy notice at sign-up
+    terms_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    # Set when the person deleted their account: the row stays, without their name or address,
+    # so that records of what they did still point at something
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
     # Relationships
     org_memberships = relationship("OrgMember", back_populates="user", cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="user")
@@ -136,6 +144,22 @@ class User(Base, TimestampMixin):
     __table_args__ = (
         Index('ix_users_email_active', email, is_active),
     )
+
+
+class UserSession(Base):
+    """
+    One sign-in on one device. Its id travels in the tokens (`sid`); ending the
+    session stops both the access token and the refresh token that carry it.
+    """
+    __tablename__ = "user_sessions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_seen_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    ip_address = Column(String(45), nullable=True)
+    user_agent = Column(String(500), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class Organization(Base, TimestampMixin, SoftDeleteMixin):
@@ -148,7 +172,11 @@ class Organization(Base, TimestampMixin, SoftDeleteMixin):
     description = Column(Text, nullable=True)
     # The language findings, reports and invitations are written in ("en" or "ro")
     language = Column(String(5), nullable=False, default="en", server_default="en")
-    
+    # Days a deleted submission or file is kept before its stored copy is removed. None: the installation's default.
+    retention_days = Column(Integer, nullable=True)
+    # A deleted organization (is_deleted) is removed for good after this moment; until then an owner can restore it
+    purge_after = Column(DateTime(timezone=True), nullable=True)
+
     # Relationships
     members = relationship("OrgMember", back_populates="organization", cascade="all, delete-orphan")
     projects = relationship("Project", back_populates="organization", cascade="all, delete-orphan")

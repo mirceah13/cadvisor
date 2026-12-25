@@ -182,6 +182,8 @@ class Settings(BaseSettings):
     # SOFT_DELETE_RETENTION_DAYS ago is removed for good by a daily job.
     PURGE_DELETED_FILES: bool = Field(default=False, env="PURGE_DELETED_FILES")
     AUDIT_LOG_RETENTION_DAYS: int = Field(default=365, env="AUDIT_LOG_RETENTION_DAYS")
+    # How long a deleted organization can still be restored by an owner before it is removed for good
+    ORG_DELETION_GRACE_DAYS: int = Field(default=30, env="ORG_DELETION_GRACE_DAYS")
     
     @model_validator(mode="after")
     def refuse_insecure_production(self):

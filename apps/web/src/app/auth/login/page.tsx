@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { LoadingLink } from '@/components/loading-link'
 import { Button } from '@/components/ui/button'
 import { AuthShell } from '@/components/auth-shell'
-import { useMessages } from '@/lib/i18n'
+import { useFormat, useMessages } from '@/lib/i18n'
 import { messages } from '../messages'
 
 function LoginPageInner() {
@@ -25,11 +25,15 @@ function LoginPageInner() {
   const [rememberMe, setRememberMe] = useState(false)
   const [loading, setLoading] = useState(false)
   const [authError, setAuthError] = useState('')
+  // Set when the password was right but the organization was deleted and is waiting to be removed
+  const [deleted, setDeleted] = useState<{ organization: string; removed_after: string | null; can_restore: boolean } | null>(null)
+  const fmt = useFormat()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
     setAuthError('')
+    setDeleted(null)
 
     try {
       const result = await signIn('credentials', {
@@ -41,9 +45,17 @@ function LoginPageInner() {
       })
 
       if (result?.error) {
-        // Show user-friendly error message
-        setAuthError(m.invalid)
-        console.error('Login failed:', result.error)
+        let detail: any = null
+        try {
+          detail = JSON.parse(result.error)
+        } catch {
+          detail = null
+        }
+        if (detail?.code === 'organization_deleted') {
+          setDeleted(detail)
+        } else {
+          setAuthError(m.invalid)
+        }
       } else if (result?.ok) {
         router.push(callbackUrl)
       } else {
@@ -51,6 +63,31 @@ function LoginPageInner() {
       }
     } catch (error) {
       console.error('Login error:', error)
+      setAuthError(m.unexpected)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const restore = async () => {
+    setLoading(true)
+    setAuthError('')
+    try {
+      const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
+      const response = await fetch(`${api}/api/v1/auth/restore-organization`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      })
+      if (!response.ok) {
+        setAuthError(m.restoreFailed)
+        return
+      }
+      setDeleted(null)
+      const result = await signIn('credentials', { email, password, redirect: false, callbackUrl })
+      if (result?.ok) router.push(callbackUrl)
+      else setAuthError(m.failed)
+    } catch {
       setAuthError(m.unexpected)
     } finally {
       setLoading(false)
@@ -82,6 +119,21 @@ function LoginPageInner() {
             <p className="text-sm text-destructive">
               {authError || m.authFailed}
             </p>
+          </div>
+        )}
+
+        {deleted && (
+          <div role="alert" className="notice border-destructive/40 bg-destructive/10 space-y-2">
+            <p className="text-sm font-semibold">{m.orgDeleted(deleted.organization)}</p>
+            <p className="text-sm">
+              {deleted.removed_after ? m.orgDeletedUntil(fmt.date(deleted.removed_after)) : null}{' '}
+              {deleted.can_restore ? m.orgDeletedOwner : m.orgDeletedMember}
+            </p>
+            {deleted.can_restore && (
+              <Button type="button" onClick={restore} disabled={loading}>
+                {m.restore}
+              </Button>
+            )}
           </div>
         )}
 

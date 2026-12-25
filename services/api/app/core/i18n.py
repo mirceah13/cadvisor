@@ -344,6 +344,19 @@ RO = {
     "The payment service did not accept the request: {reason}": "Serviciul de plăți nu a acceptat cererea: {reason}",
     "This plan cannot be bought online.": "Acest plan nu poate fi cumpărat online.",
     "The organization is already on this plan.": "Organizația are deja acest plan.",
+    # account lifecycle
+    "The password is not correct.": "Parola nu este corectă.",
+    "This organization was deleted and is waiting to be removed for good.":
+        "Această organizație a fost ștearsă și așteaptă eliminarea definitivă.",
+    "You are the only owner of {organizations}. Make someone else an owner, or delete the organization, before "
+    "deleting your account.":
+        "Ești singurul proprietar al {organizations}. Numește un alt proprietar sau șterge organizația înainte de "
+        "a-ți șterge contul.",
+    "The name typed does not match the organization's name.": "Numele introdus nu se potrivește cu numele organizației.",
+    "The paid plan could not be stopped automatically. Cancel it from the payment provider's page, or contact us.":
+        "Planul plătit nu a putut fi oprit automat. Anulează-l din pagina procesatorului de plăți sau contactează-ne.",
+    "There is no deleted organization that you can restore.": "Nu există nicio organizație ștearsă pe care o poți restaura.",
+    "You already own this organization.": "Ești deja proprietarul acestei organizații.",
     "This organization already has a paid plan: change it from \"Manage subscription\".":
         "Organizația are deja un plan plătit: schimbă-l din „Gestionează abonamentul”.",
 

@@ -69,12 +69,14 @@ def leaked(response, world):
 
 
 def test_an_outsider_reaches_nothing_by_id(world, signup, db, outside):
+    from app.models import UserSession
     outsider = signup("Atelier Beta")
     invitation = world.owner.post("/api/v1/organizations/invitations", json={"email": "guest@example.com", "role": "viewer"})
     assert invitation.status_code == 201, invitation.text
     ids = {"project_id": world.project_id, "submission_id": world.submission_id, "file_id": world.file_id,
            "run_id": world.run_id, "analysis_run_id": world.run_id, "finding_id": world.finding_id,
-           "source_id": world.source_id, "member_id": world.member_id, "invitation_id": invitation.json()["id"]}
+           "source_id": world.source_id, "member_id": world.member_id, "invitation_id": invitation.json()["id"],
+           "session_id": str(db.query(UserSession).filter(UserSession.user_id == world.owner.user["id"]).first().id)}
     before = snapshot(db, world)
     stored = dict(outside.bucket.objects)
     tasks_before = len(outside.tasks)

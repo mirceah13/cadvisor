@@ -142,6 +142,23 @@ _TEXT = {
             "note": "You are receiving this because you started the analysis, prepared the submission, review it or "
                     "wrote on this finding.",
         },
+        "account_deleted": {
+            "subject": "Your CADVisor account was deleted",
+            "lead": "Your CADVisor account (<strong>{email}</strong>) was deleted, as you asked.",
+            "fine": "Your name, address and password were removed and you were signed out everywhere. What you did "
+                    "in your organizations stays in their records, without your name.",
+            "note": "If you did not ask for this, reply to this message straight away.",
+        },
+        "org_deleted": {
+            "subject": "{org} was deleted on CADVisor",
+            "lead": "<strong>{by}</strong> deleted the organization <strong>{org}</strong> on CADVisor.",
+            "when": "Nobody can sign in to it any more. Its projects, drawings and findings are kept until "
+                    "<strong>{date}</strong> and are then removed for good.",
+            "owner": "As an owner you can undo this until then: sign in with your email and password and choose "
+                     "to restore the organization.",
+            "member": "Only an owner of the organization can undo this, until that date.",
+            "button": "Sign in",
+        },
         "payment": {
             "subject": "A payment for {org} failed",
             "lead": "The payment for the <strong>{plan}</strong> plan of <strong>{org}</strong> on CADVisor did not go through.",
@@ -221,6 +238,23 @@ _TEXT = {
             "button": "Deschide constatarea",
             "note": "Primești acest e-mail pentru că ai pornit analiza, ai pregătit documentația, o verifici sau ai scris "
                     "la această constatare.",
+        },
+        "account_deleted": {
+            "subject": "Contul tău CADVisor a fost șters",
+            "lead": "Contul tău CADVisor (<strong>{email}</strong>) a fost șters, așa cum ai cerut.",
+            "fine": "Numele, adresa și parola ta au fost eliminate și ai fost deconectat de peste tot. Ce ai lucrat "
+                    "în organizațiile tale rămâne în evidențele lor, fără numele tău.",
+            "note": "Dacă nu tu ai cerut acest lucru, răspunde imediat la acest mesaj.",
+        },
+        "org_deleted": {
+            "subject": "{org} a fost ștearsă de pe CADVisor",
+            "lead": "<strong>{by}</strong> a șters organizația <strong>{org}</strong> de pe CADVisor.",
+            "when": "Nimeni nu se mai poate autentifica în ea. Proiectele, planșele și constatările ei se păstrează "
+                    "până la <strong>{date}</strong>, apoi sunt eliminate definitiv.",
+            "owner": "Ca proprietar, poți anula ștergerea până atunci: autentifică-te cu e-mailul și parola și alege "
+                     "restaurarea organizației.",
+            "member": "Doar un proprietar al organizației poate anula ștergerea, până la acea dată.",
+            "button": "Autentificare",
         },
         "payment": {
             "subject": "O plată pentru {org} nu a reușit",
@@ -402,5 +436,35 @@ async def send_payment_failed_email(email: str, link: str, org: str, plan: str, 
       <a href="{link}" class="btn">{part["button"]}</a>
       <hr class="divider" />
       <p class="small">{part["note"].format(org=escape(org))}</p>
+    """
+    await send_email(email, subject, _render(escape(subject), content, language))
+
+
+# ---------------------------------------------------------------------------
+# Account lifecycle emails
+# ---------------------------------------------------------------------------
+
+async def send_account_deleted_email(email: str, language: Optional[str] = None) -> None:
+    part = _text(language)["account_deleted"]
+    subject = part["subject"]
+    content = f"""
+      <p>{part["lead"].format(email=escape(email))}</p>
+      <p>{part["fine"]}</p>
+      <hr class="divider" />
+      <p class="small">{part["note"]}</p>
+    """
+    await send_email(email, subject, _render(subject, content, language))
+
+
+async def send_organization_deleted_email(email: str, org: str, by: str, removed_on: str, owner: bool,
+                                          language: Optional[str] = None) -> None:
+    """`removed_on` is a date already written for the reader."""
+    part = _text(language)["org_deleted"]
+    subject = part["subject"].format(org=org)
+    content = f"""
+      <p>{part["lead"].format(by=escape(by), org=escape(org))}</p>
+      <p>{part["when"].format(date=escape(removed_on))}</p>
+      <p>{part["owner"] if owner else part["member"]}</p>
+      {f'<a href="{settings.FRONTEND_URL}/auth/login" class="btn">{part["button"]}</a>' if owner else ""}
     """
     await send_email(email, subject, _render(escape(subject), content, language))

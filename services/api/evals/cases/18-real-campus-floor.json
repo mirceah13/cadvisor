@@ -1,0 +1,56 @@
+{
+  "id": "real-campus-floor",
+  "title": "A real floor plan: 71 rooms drawn in AutoCAD layers, no fire data on it",
+  "about": "A real drawing (evals/drawings/campus-floor-1.dwg), not one built for the test: the ground floor of a campus building, drawn in inches, with a closed outline and a printed area for every room and an outline of the whole floor. It carries no fire resistance legend, no ratings and no building data, so the two rules about a plan that says nothing on fire are right to speak and nothing else can be known. The printed room areas add up to 1,663.3 m², which is what the reader has to measure. A critical finding from the model would be an alarm with nothing behind it.",
+  "building": {
+    "floors": 1,
+    "area": 1845,
+    "room_count": 71
+  },
+  "drawings": [
+    {
+      "name": "campus-floor-1.dwg",
+      "file": "campus-floor-1.dwg"
+    }
+  ],
+  "expect": {
+    "rules": [
+      "RO-FIRE-001",
+      "RO-FIRE-010"
+    ],
+    "read": [
+      {
+        "id": "every-room-outline-is-read",
+        "path": "measures.geometry.rooms",
+        "count": true,
+        "is": 71
+      },
+      {
+        "id": "room-areas-add-up-to-the-printed-total",
+        "path": "measures.geometry.floor_area_m2",
+        "near": 1663.3,
+        "within": 5
+      },
+      {
+        "id": "floor-outline-is-larger-than-its-rooms",
+        "path": "measures.geometry.built_area_m2",
+        "at_least": 1700,
+        "at_most": 2000
+      },
+      {
+        "id": "ways-out-are-found",
+        "path": "measures.geometry.ways_out",
+        "at_least": 2
+      },
+      {
+        "id": "no-door-size-is-made-up",
+        "path": "measures.doors",
+        "count": true,
+        "is": 0
+      }
+    ],
+    "model": {
+      "max_critical": 0
+    }
+  }
+}

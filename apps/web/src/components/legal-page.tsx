@@ -11,7 +11,20 @@ export interface Section {
 }
 
 /** A public page of plain text: the privacy notice and the terms of use. */
-export function LegalPage({ title, updated, intro, sections }: { title: string; updated: string; intro: string; sections: Section[] }) {
+export function LegalPage({
+  title,
+  updated,
+  intro,
+  sections,
+  draft = true,
+}: {
+  title: string
+  updated?: string
+  intro: string
+  sections: Section[]
+  /** The privacy notice and the terms are drafts until a lawyer has read them; the help page is not. */
+  draft?: boolean
+}) {
   const m = useMessages(legal)
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
@@ -21,10 +34,12 @@ export function LegalPage({ title, updated, intro, sections }: { title: string; 
         </Link>
       </p>
       <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{updated}</p>
-      <p role="note" className="mt-6 rounded-md border bg-card px-4 py-3 text-sm">
-        {m.draft}
-      </p>
+      {updated && <p className="mt-2 text-sm text-muted-foreground">{updated}</p>}
+      {draft && (
+        <p role="note" className="mt-6 rounded-md border bg-card px-4 py-3 text-sm">
+          {m.draft}
+        </p>
+      )}
       <p className="mt-6 text-sm leading-6">{intro}</p>
       {sections.map((section) => (
         <section key={section.title} className="mt-8">
@@ -51,6 +66,10 @@ export function LegalPage({ title, updated, intro, sections }: { title: string; 
         {' · '}
         <Link href="/terms" className="underline underline-offset-2">
           {m.termsTitle}
+        </Link>
+        {' · '}
+        <Link href="/help" className="underline underline-offset-2">
+          {m.helpTitle}
         </Link>
         {' · '}
         <Link href="/auth/login" className="underline underline-offset-2">

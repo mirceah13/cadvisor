@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
+from app.core.hardening import BodyLimit, SecurityHeaders
 from slowapi.errors import RateLimitExceeded
 import logging
 import time
@@ -115,6 +116,9 @@ class AuditRequestInfo:
 
 
 app.add_middleware(AuditRequestInfo)
+app.add_middleware(BodyLimit)
+# Added last, so it is outermost: refusals from the layers above carry the headers too
+app.add_middleware(SecurityHeaders)
 
 
 # Request ID and timing middleware
@@ -159,7 +163,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     request_id = getattr(request.state, "request_id", "unknown")
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    from app.core import errors
+    # The path with its ids taken out: nothing that names anyone's data goes into the announcement
+    errors.report(exc, f"{request.method} {errors.without_ids(request.url.path)}", request_id)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -223,6 +229,37 @@ def readiness_check():
     return JSONResponse(
         status_code=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE,
         content={"status": "ready" if ready else "not ready", "checks": checks},
+    )
+
+
+def _worker_state() -> dict:
+    """Whether a background worker answers, and how much work waits for one."""
+    from app.core.celery_app import celery_app
+    from app.core.security import get_redis
+    state = {"workers": 0, "waiting": None}
+    try:
+        state["workers"] = len(celery_app.control.ping(timeout=1.0) or [])
+    except Exception as e:
+        logger.error(f"Worker check: ping failed: {e}")
+    try:
+        state["waiting"] = int(get_redis().llen("celery"))
+    except Exception as e:
+        logger.error(f"Worker check: queue length unavailable: {e}")
+    return state
+
+
+@app.get("/health/worker", tags=["Health"])
+def worker_check():
+    """
+    Background work is being done: a worker answers. 503 when none does,
+    which is when uploads stay unread and analyses never start. Also says
+    how many tasks wait, for an alert on a queue that only grows.
+    """
+    state = _worker_state()
+    ok = state["workers"] > 0
+    return JSONResponse(
+        status_code=status.HTTP_200_OK if ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={"status": "working" if ok else "no worker", **state},
     )
 
 

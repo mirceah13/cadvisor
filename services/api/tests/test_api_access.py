@@ -13,6 +13,8 @@ pytest.importorskip("sqlalchemy")
 # Reachable without signing in, by design
 PUBLIC = {
     ("GET", "/"), ("GET", "/health"), ("GET", "/health/ready"),
+    # For monitoring: says only whether a worker answers and how many tasks wait
+    ("GET", "/health/worker"),
     ("POST", "/api/v1/auth/register"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/refresh"),
     ("POST", "/api/v1/auth/verify-email"), ("POST", "/api/v1/auth/forgot-password"),
     ("POST", "/api/v1/auth/reset-password"),
@@ -50,7 +52,11 @@ WRITES_WITHOUT_ROLE_CHECK = {
 def routes():
     from app.main import app
     out = []
+    declared = []
     for route in app.routes:
+        # A router included under a prefix is one entry holding its routes; older versions list them flat
+        declared.extend(route.effective_route_contexts() if hasattr(route, "effective_route_contexts") else [route])
+    for route in declared:
         if not hasattr(route, "dependant"):
             continue
         calls = []

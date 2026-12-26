@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { getMessages } from '@/lib/i18n/server'
 import { messages } from './messages'
 
-export function generateMetadata(): Metadata {
-  const m = getMessages(messages)
+export async function generateMetadata(): Promise<Metadata> {
+  const m = await getMessages(messages)
   return { title: m.metaTitle, description: m.metaDescription }
 }
 

@@ -119,8 +119,8 @@ async def list_projects(
     limit: int = Query(default=50, le=100),
     search: Optional[str] = Query(default=None),
     building_type: Optional[str] = Query(default=None),
-    sort: str = Query(default="updated_at", regex="^(updated_at|created_at|name|submissions)$"),
-    order: str = Query(default="desc", regex="^(asc|desc)$"),
+    sort: str = Query(default="updated_at", pattern="^(updated_at|created_at|name|submissions)$"),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

@@ -22,6 +22,8 @@ from app.services.file import FileService
 from app.services.storage import StorageService
 from app.tasks.cad import process_cad_file
 
+from app.core.hardening import throttle
+
 router = APIRouter(redirect_slashes=False)
 
 # What the product reads: drawings, and the documents a regulation or a submission comes as.
@@ -29,14 +31,30 @@ router = APIRouter(redirect_slashes=False)
 UPLOAD_EXTENSIONS = {"dwg", "dxf", "ifc", "pdf", "doc", "docx", "txt", "md", "png", "jpg", "jpeg"}
 
 
-def _require_supported_type(filename: Optional[str]) -> None:
-    """415 unless the file is of a kind the product reads."""
+def _require_supported_type(filename: Optional[str]) -> str:
+    """The file's extension; 415 unless it is of a kind the product reads."""
     extension = (filename or "").rsplit(".", 1)[-1].lower() if "." in (filename or "") else ""
     if extension not in UPLOAD_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="This file type is not supported. Upload " + ", ".join(sorted(UPLOAD_EXTENSIONS)).upper() + ".",
         )
+    return extension
+
+
+def _require_safe_content(extension: str, head: bytes, data) -> dict:
+    """The scan record of a file whose content fits its name and is clean; the refusal otherwise."""
+    from app.services import upload_safety
+    try:
+        return upload_safety.check(extension, head, data)
+    except upload_safety.Refused as refused:
+        raise HTTPException(status_code=refused.status_code, detail=refused.detail)
+
+
+def _record_scan(db: Session, file_record, scan: dict) -> None:
+    file_record.scan_status = scan["status"]
+    file_record.scan_result = {"detail": scan["detail"]} if scan.get("detail") else None
+    db.commit()
 
 
 def _safe_filename(filename: Optional[str]) -> str:
@@ -178,7 +196,7 @@ class DownloadUrlResponse(BaseModel):
     expires_in: int = 900
 
 
-@router.post("/presign-upload", dependencies=[Depends(require("submission:update"))], response_model=PreSignUploadResponse)
+@router.post("/presign-upload", dependencies=[Depends(throttle("upload", 60)), Depends(require("submission:update"))], response_model=PreSignUploadResponse)
 def presign_upload(
     request: PreSignUploadRequest,
     current_user: User = Depends(get_current_user),
@@ -225,7 +243,7 @@ def presign_upload(
     )
 
 
-@router.post("/upload", dependencies=[Depends(require("submission:update"))])
+@router.post("/upload", dependencies=[Depends(throttle("upload", 60)), Depends(require("submission:update"))])
 async def upload_file(
     file: UploadFile = File(...),
     submission_id: Optional[str] = Form(None),
@@ -261,7 +279,7 @@ async def upload_file(
     replaced = _file_to_replace(db, replaces, submission_uuid, org_id)
 
     safe_name = _safe_filename(file.filename)
-    _require_supported_type(safe_name)
+    extension = _require_supported_type(safe_name)
 
     # Read file content, refusing anything over the configured limit
     from app.core.config import settings
@@ -274,7 +292,9 @@ async def upload_file(
             detail="File exceeds the maximum upload size"
         )
     enforce_upload_limits(db, org_id, file_size)
-    
+    # A name is only a claim: the content must be that kind of file, and clean
+    scan = _require_safe_content(extension, content, content)
+
     # Calculate SHA256
     sha256_hash = hashlib.sha256(content).hexdigest()
     
@@ -313,6 +333,7 @@ async def upload_file(
         uploaded_by=current_user.id,
         sha256=sha256_hash
     )
+    _record_scan(db, file_record, scan)
     _record_upload(db, org_id, current_user, file_record)
     _replace(db, org_id, current_user, file_record, replaced)
     
@@ -370,7 +391,7 @@ def complete_upload(
         )
     _require_submission_in_org(db, request.submission_id, org_id)
     replaced = _file_to_replace(db, request.replaces, request.submission_id, org_id)
-    _require_supported_type(request.filename)
+    extension = _require_supported_type(request.filename)
     try:
         storage_service = StorageService()
         stored = storage_service.client.stat_object(storage_service.bucket_name, request.storage_key)
@@ -387,6 +408,23 @@ def complete_upload(
         # Over the plan's limits: do not keep the object
         storage_service.delete_file(request.storage_key)
         raise
+    # The browser put this object in storage itself: read it back before trusting it
+    body = storage_service.get_object_stream(request.storage_key)
+    try:
+        chunks = body.stream(1 << 20)
+        first = next(chunks, b"")
+
+        def whole():
+            yield first
+            yield from chunks
+
+        scan = _require_safe_content(extension, first, whole())
+    except HTTPException:
+        storage_service.delete_file(request.storage_key)
+        raise
+    finally:
+        body.close()
+        body.release_conn()
 
     # Create file record
     file_service = FileService(db)
@@ -400,6 +438,7 @@ def complete_upload(
         uploaded_by=current_user.id,
         sha256=request.sha256
     )
+    _record_scan(db, file_record, scan)
     _record_upload(db, org_id, current_user, file_record)
     _replace(db, org_id, current_user, file_record, replaced)
     
@@ -655,7 +694,7 @@ def delete_file(
     
     return None
 
-@router.post("/{file_id}/retry", dependencies=[Depends(require("submission:update"))])
+@router.post("/{file_id}/retry", dependencies=[Depends(throttle("file-retry", 10)), Depends(require("submission:update"))])
 def retry_file_processing(
     file_id: UUID,
     current_user: User = Depends(get_current_user),

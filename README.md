@@ -17,7 +17,7 @@
 
 ## Tech Stack
 
-- **Frontend**: Next.js 14.2 (App Router), TypeScript, TailwindCSS, shadcn/ui
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript, TailwindCSS, shadcn/ui
 - **API**: Python FastAPI
 - **Drawing readers**: IfcOpenShell, ezdxf, PyMuPDF (DWG through Autodesk APS or a bundled converter)
 - **Database**: PostgreSQL + pgvector

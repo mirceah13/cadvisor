@@ -11,6 +11,7 @@ type Section = { title: string; body: ReactNode[] }
 const en = {
   privacyTitle: 'Privacy notice',
   termsTitle: 'Terms of use',
+  helpTitle: 'Help',
   signIn: 'Sign in',
   updated: 'Last updated: 26 December 2026',
   draft:
@@ -121,6 +122,7 @@ export const legal = defineMessages({
   ro: {
     privacyTitle: 'Notă de confidențialitate',
     termsTitle: 'Termeni de utilizare',
+    helpTitle: 'Ajutor',
     signIn: 'Autentificare',
     updated: 'Ultima actualizare: 26 decembrie 2026',
     draft:

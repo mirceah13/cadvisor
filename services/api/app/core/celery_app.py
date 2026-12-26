@@ -49,9 +49,23 @@ celery_app.conf.update(
 
 # Jobs on a clock. They run only where a worker is started with --beat (-B),
 # and only one worker should be: see docs/PRODUCTION.md.
-if settings.PURGE_DELETED_FILES:
-    from celery.schedules import crontab
+from celery.schedules import crontab
+from celery.signals import task_failure
 
-    celery_app.conf.beat_schedule = {
-        "purge-deleted-files": {"task": "purge_deleted_files", "schedule": crontab(hour=3, minute=15)},
+celery_app.conf.beat_schedule = {
+    # Work whose worker died mid-way would otherwise show as running for ever
+    "fail-stuck-work": {"task": "fail_stuck_work", "schedule": crontab(minute="*/15")},
+}
+if settings.PURGE_DELETED_FILES:
+    celery_app.conf.beat_schedule["purge-deleted-files"] = {
+        "task": "purge_deleted_files", "schedule": crontab(hour=3, minute=15),
     }
+
+
+@task_failure.connect
+def _report_task_failure(sender=None, task_id=None, exception=None, **_):
+    """A task that ends in an error nobody caught is reported like a failed request."""
+    if exception is None:
+        return
+    from app.core import errors
+    errors.report(exception, f"task {getattr(sender, 'name', 'unknown')}", task_id)

@@ -3,10 +3,12 @@ const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
 
-  eslint: {
-    ignoreDuringBuilds: true,
+  // Next.js would otherwise write an AGENTS.md into the project on every start
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
   },
-  
+
   env: {
     NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL,
     NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME,

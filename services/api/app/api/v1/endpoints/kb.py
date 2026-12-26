@@ -21,6 +21,8 @@ from app.models import User, KnowledgeSource, KBChunk, KBImage
 from app.services.knowledge_base import KnowledgeBaseService
 from app.tasks.kb import ingest_knowledge_source
 
+from app.core.hardening import throttle
+
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -85,7 +87,7 @@ class SemanticSearchResponse(BaseModel):
 
 
 # Endpoints
-@router.post("/sources", dependencies=[Depends(require("kb:create", limit="kb_sources"))], response_model=KnowledgeSourceResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/sources", dependencies=[Depends(throttle("kb-index", 10)), Depends(require("kb:create", limit="kb_sources"))], response_model=KnowledgeSourceResponse, status_code=status.HTTP_201_CREATED)
 def create_knowledge_source(
     request: CreateKnowledgeSourceRequest,
     current_user: User = Depends(get_current_user),
@@ -362,7 +364,7 @@ def delete_knowledge_source(
     return {"message": "Knowledge source deleted successfully"}
 
 
-@router.post("/search", response_model=SemanticSearchResponse)
+@router.post("/search", dependencies=[Depends(throttle("kb-search", 60))], response_model=SemanticSearchResponse)
 async def semantic_search(
     request: SemanticSearchRequest,
     current_user: User = Depends(get_current_user),
@@ -415,7 +417,7 @@ async def semantic_search(
         )
 
 
-@router.post("/sources/{source_id}/reingest", dependencies=[Depends(require("kb:update"))])
+@router.post("/sources/{source_id}/reingest", dependencies=[Depends(throttle("kb-index", 10)), Depends(require("kb:update"))])
 def reingest_source(
     source_id: UUID,
     current_user: User = Depends(get_current_user),

@@ -53,10 +53,12 @@ def test_the_same_settings_are_fine_in_development():
 
 def test_production_warns_about_choices_an_operator_should_have_made_on_purpose():
     warnings = " ".join(settings().production_warnings())
-    for name in ("ALLOWED_HOSTS", "SMTP_ENABLED", "BILLING_PROVIDER", "PURGE_DELETED_FILES"):
+    for name in ("ALLOWED_HOSTS", "SMTP_ENABLED", "BILLING_PROVIDER", "PURGE_DELETED_FILES",
+                 "ENABLE_FILE_SCANNING", "ERROR_WEBHOOK_URL"):
         assert name in warnings
     paid = dict(ALLOWED_HOSTS=["api.example.com"], SMTP_ENABLED=True, BILLING_PROVIDER="stripe", PURGE_DELETED_FILES=True,
-                STRIPE_WEBHOOK_SECRET="whsec_example", STRIPE_PRICE_PRO="price_pro")
+                STRIPE_WEBHOOK_SECRET="whsec_example", STRIPE_PRICE_PRO="price_pro",
+                ENABLE_FILE_SCANNING=True, ERROR_WEBHOOK_URL="https://hooks.example.com/x")
     assert settings(**paid, STRIPE_SECRET_KEY="sk_live_example").production_warnings() == []
     assert "not set" in " ".join(settings(**paid).production_warnings())                      # no secret key
     assert "test payments" in " ".join(settings(**paid, STRIPE_SECRET_KEY="sk_test_example").production_warnings())

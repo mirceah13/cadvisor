@@ -150,6 +150,13 @@ def of_run(config: Optional[dict]) -> str:
 
 # English sentence → Romanian. Grouped by where the sentence is written.
 RO = {
+    "The analysis stopped before it finished. Start it again.": "Analiza s-a oprit înainte de a se încheia. Pornește-o din nou.",
+    # --- hardening (app.core.hardening, app.services.upload_safety) ---
+    "Too many requests. Wait a minute and try again.": "Prea multe cereri. Așteaptă un minut și încearcă din nou.",
+    "The file's content does not match its type ({type}).": "Conținutul fișierului nu corespunde tipului său ({type}).",
+    "The file was refused: the antivirus scan found {name}.": "Fișierul a fost refuzat: scanarea antivirus a găsit {name}.",
+    "The file could not be checked for viruses right now. Try again in a few minutes.":
+        "Fișierul nu a putut fi verificat de viruși acum. Încearcă din nou peste câteva minute.",
     # --- accessibility rules (app.services.accessibility_analyzer) ---
     "the building is a dwelling": "clădirea este de locuit",
     "the building is not a dwelling": "clădirea nu este de locuit",

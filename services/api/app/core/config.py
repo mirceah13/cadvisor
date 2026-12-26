@@ -184,6 +184,16 @@ class Settings(BaseSettings):
     AUDIT_LOG_RETENTION_DAYS: int = Field(default=365, env="AUDIT_LOG_RETENTION_DAYS")
     # How long a deleted organization can still be restored by an owner before it is removed for good
     ORG_DELETION_GRACE_DAYS: int = Field(default=30, env="ORG_DELETION_GRACE_DAYS")
+
+    # Hardening (app.core.hardening)
+    # The largest request body a route that is not an upload accepts
+    MAX_JSON_BODY_BYTES: int = Field(default=1024 * 1024, env="MAX_JSON_BODY_BYTES")
+    # Multiplies the per-minute limits on expensive actions; 0 is read as "one a minute"
+    THROTTLE_FACTOR: float = Field(default=1.0, env="THROTTLE_FACTOR")
+    # Where unhandled errors are announced (a chat webhook), besides the log
+    ERROR_WEBHOOK_URL: Optional[str] = Field(default=None, env="ERROR_WEBHOOK_URL")
+    # Minutes after which work that never finished is marked failed
+    STUCK_WORK_MINUTES: int = Field(default=90, env="STUCK_WORK_MINUTES")
     
     @model_validator(mode="after")
     def refuse_insecure_production(self):
@@ -234,7 +244,12 @@ class Settings(BaseSettings):
             elif not str(self.STRIPE_SECRET_KEY).startswith(("sk_live_", "rk_live_")):
                 warnings.append("STRIPE_SECRET_KEY is not a live key: payments are test payments.")
         if not self.PURGE_DELETED_FILES:
-            warnings.append("PURGE_DELETED_FILES is false: files of deleted items stay in storage indefinitely.")
+            warnings.append("PURGE_DELETED_FILES is false: files of deleted items and deleted organizations "
+                            "stay in storage indefinitely, past the dates the product promises.")
+        if not self.ENABLE_FILE_SCANNING:
+            warnings.append("ENABLE_FILE_SCANNING is false: uploads are checked against their type but not scanned for malware.")
+        if not self.ERROR_WEBHOOK_URL:
+            warnings.append("ERROR_WEBHOOK_URL is not set: unhandled errors are only written to the log.")
         return warnings
 
     @validator("ALLOWED_MIME_TYPES", pre=True)

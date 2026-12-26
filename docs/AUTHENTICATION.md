@@ -308,7 +308,7 @@ curl -X GET http://localhost:8000/api/v1/auth/me \
 - `axios` - HTTP client
 
 ### Backend
-- `python-jose[cryptography]` - JWT handling
+- `PyJWT` - JWT handling
 - `passlib[argon2]` - Password hashing
 - `argon2-cffi` - Argon2 implementation
 - `email-validator` - Email validation

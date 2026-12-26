@@ -12,6 +12,7 @@ import { LanguageSwitcher } from '@/components/language-switcher'
 import { useMessages } from '@/lib/i18n'
 import { common } from '@/lib/i18n/common'
 import {
+  HelpCircle,
   LogOut,
   User,
 } from 'lucide-react'
@@ -33,7 +34,7 @@ export function DashboardNav() {
   const courseRef = useRef<HTMLElement>(null)
   const m = useMessages(common).nav
 
-  // Keep the current page's brick in view in the scrollable course below lg
+  // Keep the current page's brick in view in the scrollable course below xl
   useEffect(() => {
     const course = courseRef.current
     const active = course?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -71,35 +72,68 @@ export function DashboardNav() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-plate-foreground/60 bg-plate shadow-[inset_0_1px_0_0_hsl(0_0%_100%/0.35),0_4px_0_0_hsl(var(--plate-deep))]">
+      {/* First stop for a keyboard: past the bar, to the page's own heading */}
+      <a
+        href="#content"
+        onClick={(event) => {
+          const heading = document.querySelector<HTMLElement>('h1')
+          if (!heading) return
+          event.preventDefault()
+          heading.setAttribute('tabindex', '-1')
+          heading.focus()
+        }}
+        className="sr-only rounded-[4px] bg-background px-3 py-2 text-sm font-semibold text-foreground focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50"
+      >
+        {m.skip}
+      </a>
       <div className="container flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
-        <LoadingLink href="/dashboard" className="flex shrink-0 items-center rounded-[4px] focus-visible:outline-plate-foreground lg:mr-4">
-          <Logo width={30} height={30} showText={true} tone="plate" />
+        <LoadingLink href="/dashboard" className="flex shrink-0 items-center rounded-[4px] focus-visible:outline-plate-foreground xl:mr-4">
+          {/* A phone has room for the mark, not the name beside it */}
+          <span className="sm:hidden">
+            <Logo width={30} height={30} showText={false} tone="plate" />
+          </span>
+          <span className="hidden sm:inline-flex">
+            <Logo width={30} height={30} showText={true} tone="plate" />
+          </span>
         </LoadingLink>
-        <nav aria-label={m.main} className="hidden flex-1 items-center gap-1 lg:flex">
+        <nav aria-label={m.main} className="no-scrollbar hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-1 pt-1.5 xl:flex">
           {links}
         </nav>
         <div className="ml-auto flex items-center gap-0.5">
           <LanguageSwitcher tone="plate" className="mr-1" />
           <ThemeToggle className={plateButton} />
-          <Button variant="ghost" size="sm" asChild className={cn('max-w-[11rem] gap-2 text-sm', plateButton)}>
-            <LoadingLink href="/profile">
-              <User className="h-4 w-4" />
-              <span className="hidden truncate sm:inline">{user?.name || user?.email}</span>
-              <span className="sr-only sm:hidden">{m.profile}</span>
+          <Button variant="ghost" size="sm" asChild title={m.help} className={cn('px-2', plateButton)}>
+            <LoadingLink href="/help">
+              <HelpCircle className="h-4 w-4" />
+              <span className="sr-only">{m.help}</span>
             </LoadingLink>
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => signOut()} className={cn('gap-2 text-sm', plateButton)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            title={user?.name || user?.email || m.profile}
+            className={cn('max-w-[11rem] gap-2 text-sm', plateButton)}
+          >
+            <LoadingLink href="/profile">
+              <User className="h-4 w-4" />
+              {/* The name shows where the links have a row of their own; beside them there is no room for it */}
+              <span className="hidden truncate sm:inline xl:hidden">{user?.name || user?.email}</span>
+              <span className="sr-only sm:hidden xl:block">{m.profile}</span>
+            </LoadingLink>
+          </Button>
+          {/* The label is long in Romanian and the bar is full: the icon carries a name for screen readers and a tooltip */}
+          <Button variant="ghost" size="sm" onClick={() => signOut()} title={m.signOut} className={cn('px-2', plateButton)}>
             <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">{m.signOut}</span>
-            <span className="sr-only sm:hidden">{m.signOut}</span>
+            <span className="sr-only">{m.signOut}</span>
           </Button>
         </div>
       </div>
-      {/* Below lg the links move to their own scrollable course */}
+      {/* Below xl the links move to their own scrollable course */}
       <nav
         ref={courseRef}
         aria-label={m.main}
-        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-plate-foreground/25 bg-plate-deep/25 px-4 pb-1.5 pt-2.5 sm:px-6 lg:hidden"
+        className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-plate-foreground/25 bg-plate-deep/25 px-4 pb-1.5 pt-2.5 sm:px-6 xl:hidden"
       >
         {links}
       </nav>

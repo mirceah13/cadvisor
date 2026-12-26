@@ -26,6 +26,7 @@ from app.core import audit, i18n
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.email import send_account_deleted_email, send_organization_deleted_email
+from app.core.hardening import throttle
 from app.core.i18n import tr
 from app.core.org import get_current_membership
 from app.core.rbac import require
@@ -282,7 +283,7 @@ def transfer_ownership(
 # ---------------------------------------------------------------------------
 # Export
 # ---------------------------------------------------------------------------
-@org_router.get("/current/export")
+@org_router.get("/current/export", dependencies=[Depends(throttle("export", 3))])
 def export_current_organization(
     current_user: User = Depends(get_current_user),
     org_id: UUID = Depends(require("org:export")),

@@ -52,17 +52,17 @@ const displayExt = localFont({
   preload: false,
 })
 
-export function generateMetadata(): Metadata {
-  return { title: 'CADVisor', description: getMessages(common).appTagline }
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: 'CADVisor', description: (await getMessages(common)).appTagline }
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
   // The visitor's chosen language, or the one their browser asks for
-  const lang = getLang()
+  const lang = await getLang()
   return (
     <html lang={lang} suppressHydrationWarning>
       <body className={`${sans.variable} ${sansExt.variable} ${display.variable} ${displayExt.variable} font-sans antialiased`}>

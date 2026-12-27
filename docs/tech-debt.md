@@ -92,8 +92,9 @@ Figures of a regulation are stored and given an image embedding by Jina
   - Two-step verification is not built.
   - A person cannot change their own name or email address.
   - Sessions show the browser but not the network address: sign-in goes
-    through the web server, so the API sees that server's address. Showing the
-    real one needs a trusted-proxy setting (launch hardening).
+    through the web server, so the API sees that server's address. The web
+    server would have to pass the visitor's address on, and the API to
+    believe it only from the web server.
   - The export is built while the request waits. For an organization with
     gigabytes of drawings it should become a background job with a download
     link by email.
@@ -103,6 +104,21 @@ Figures of a regulation are stored and given an image embedding by Jina
   - Sign-up records agreement to the terms when the web form sends it, but
     the API does not refuse a sign-up without it.
 
-## Planned work not started
-
-From the current list of ten: launch hardening.
+- **Launch hardening** (see [launch-hardening.md](launch-hardening.md)).
+  - **Run the dependency audits again before launch.** The packages were
+    upgraded on 26 December 2026 (Next.js 16, React 19, FastAPI 0.168,
+    PyJWT in place of python-jose). One advisory is left, in `pillow`
+    13.0.0, with no fixed release yet; new ones will have appeared by launch.
+  - No error-tracking service and no metrics endpoint; errors go to the log
+    and to a chat webhook.
+  - No ClamAV container in the stack, and the scan was tested against a
+    stand-in, not a real ClamAV.
+  - The web pages have no full Content-Security-Policy (needs script nonces).
+  - `restore.sh` has not been run end to end against a stack.
+  - No screen-reader pass, contrast audit, or keyboard-only pass of the
+    drawing viewer.
+  - Uploads are read into memory whole (up to the 2 GB limit) before being
+    stored. Stream them.
+  - No database statement timeout: one slow query can hold a connection.
+  - The load test covers reads on a laptop; measure on production hardware,
+    and measure analyses.

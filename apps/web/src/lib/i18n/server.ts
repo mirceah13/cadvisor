@@ -5,15 +5,15 @@ import { detectLang, formatter, isLang, LANG_COOKIE, pick, type Bundle, type For
  * The language for a server-rendered page: the visitor's choice if they made
  * one, otherwise what their browser asks for.
  */
-export function getLang(): Lang {
-  const chosen = cookies().get(LANG_COOKIE)?.value
-  return isLang(chosen) ? chosen : detectLang(headers().get('accept-language'))
+export async function getLang(): Promise<Lang> {
+  const chosen = (await cookies()).get(LANG_COOKIE)?.value
+  return isLang(chosen) ? chosen : detectLang((await headers()).get('accept-language'))
 }
 
-export function getMessages<T>(bundle: Bundle<T>): T {
-  return pick(bundle, getLang())
+export async function getMessages<T>(bundle: Bundle<T>): Promise<T> {
+  return pick(bundle, await getLang())
 }
 
-export function getFormat(): Formatter {
-  return formatter(getLang())
+export async function getFormat(): Promise<Formatter> {
+  return formatter(await getLang())
 }

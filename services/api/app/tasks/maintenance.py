@@ -109,6 +109,60 @@ def purge_organizations(db, storage: StorageService, *, dry_run: bool, now: Opti
     return result
 
 
+def fail_stuck(db, *, now: Optional[datetime] = None, minutes: Optional[int] = None) -> Dict[str, Any]:
+    """
+    Mark as failed the work that has been "running" longer than any task is
+    allowed to run. That happens when a worker dies mid-task (out of memory,
+    a restart during a release): nothing is left to record the failure, and
+    the screen would show "running" for ever, with no way to start again.
+
+    A task is stopped after an hour at most (task_time_limit), so anything
+    older than STUCK_WORK_MINUTES is not being worked on.
+    """
+    from app.core.i18n import tr_in
+    from app.models import AnalysisRun, AnalysisRunStatus, KnowledgeSource, KBSourceStatus, Organization
+
+    now = now or datetime.now(timezone.utc)
+    limit = now - timedelta(minutes=minutes or settings.STUCK_WORK_MINUTES)
+    runs = (
+        db.query(AnalysisRun)
+        .filter(AnalysisRun.status.in_([AnalysisRunStatus.PENDING, AnalysisRunStatus.RUNNING]),
+                func.coalesce(AnalysisRun.started_at, AnalysisRun.created_at) < limit)
+        .all()
+    )
+    for run in runs:
+        organization = db.get(Organization, run.org_id)
+        run.status = AnalysisRunStatus.FAILED
+        run.finished_at = now
+        run.error_message = tr_in(
+            getattr(organization, "language", None),
+            "The analysis stopped before it finished. Start it again.",
+        )
+    # Indexing a regulation is several tasks one after another: allow it twice as long
+    sources = (
+        db.query(KnowledgeSource)
+        .filter(KnowledgeSource.status == KBSourceStatus.PROCESSING,
+                KnowledgeSource.updated_at < now - 2 * (now - limit))
+        .all()
+    )
+    for source in sources:
+        source.status = KBSourceStatus.FAILED
+    db.commit()
+    result = {"analysis_runs": len(runs), "regulations": len(sources)}
+    if runs or sources:
+        logger.warning(f"Stuck work marked as failed: {result}")
+    return result
+
+
+@celery_app.task(name="fail_stuck_work")
+def fail_stuck_work() -> Dict[str, Any]:
+    db = SessionLocal()
+    try:
+        return fail_stuck(db)
+    finally:
+        db.close()
+
+
 @celery_app.task(name="purge_deleted_files")
 def purge_deleted_files(dry_run: bool = False) -> Dict[str, Any]:
     """The daily job. Does nothing unless PURGE_DELETED_FILES is on."""

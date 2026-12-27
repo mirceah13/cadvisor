@@ -51,8 +51,8 @@ const chips = [
   { key: 'issued', pos: 'left-[8%] top-[10%] sm:left-[14%]', delay: '2.6s', face: terracotta },
 ] as const
 
-export default function Home() {
-  const m = getMessages(messages)
+export default async function Home() {
+  const m = await getMessages(messages)
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">
       {/* Header */}

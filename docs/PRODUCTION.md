@@ -107,7 +107,10 @@ scripts/restore.sh <backup> --replace-everything
   With a managed database, use its own point-in-time recovery and keep
   `storage.tar`, or turn on versioning in the storage service.
 
-Nothing schedules backups yet: run `scripts/backup.sh` from cron or the host's scheduler.
+Put `scripts/backup_scheduled.sh` on the host's clock: it takes a backup,
+verifies it, copies it elsewhere if `BACKUP_COPY_CMD` is set, removes backups
+older than `BACKUP_KEEP_DAYS`, and writes `LAST_OK` for monitoring. See
+[launch-hardening.md](launch-hardening.md#backups).
 
 ## Deleted data
 
@@ -123,6 +126,8 @@ python -m app.tasks.maintenance --purge    # remove it now
 ```
 
 The scheduled jobs run on the worker started with `--beat`. Run exactly one such worker.
+Besides the purge, it runs `fail_stuck_work` every 15 minutes, which marks as
+failed the analyses a dead worker left "running".
 
 ## Behind a proxy
 
@@ -136,6 +141,13 @@ visitor. Terminate TLS at the proxy; the containers speak http to each other.
 - **Email**: an SMTP account, and `SMTP_FROM` on a domain you control.
 - **The sign-in page pre-fills a test account** for convenience during
   development. Remove it before the product is reachable by anyone else.
-- **Scheduled backups** and where they are stored.
-- **Error tracking and metrics**: none yet.
+- **Run the dependency audits again** (`npm audit --omit=dev`, `pip-audit`):
+  the packages were upgraded on 26 December 2026 and one `pillow` advisory
+  had no fix then. See [launch-hardening.md](launch-hardening.md#dependency-audit-and-upgrade-26-december-2026).
+- **Scheduled backups**: put `scripts/backup_scheduled.sh` in cron and decide
+  where the copies go (`BACKUP_COPY_CMD`).
+- **Monitoring**: point a monitor at `/health/ready` and `/health/worker`,
+  set `ERROR_WEBHOOK_URL`, and alert on the age of the backup's `LAST_OK`.
+  There is no error-tracking service or metrics endpoint.
+- **Antivirus**: run a ClamAV daemon and set `ENABLE_FILE_SCANNING=true`.
 - **API image size**: about 1.6 GB, mostly CAD and PDF libraries.

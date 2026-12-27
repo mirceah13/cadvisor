@@ -6,7 +6,8 @@ from typing import Optional
 import uuid as uuid_module
 import redis as redis_lib
 import logging
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError as JWTError
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials

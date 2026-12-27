@@ -3,10 +3,10 @@ import fs from 'fs'
 import path from 'path'
 
 // Pages anyone may open without signing in. A new one is added here on purpose.
-// The privacy notice and the terms are read before signing up
-const PUBLIC = ['auth', 'privacy', 'terms']
+// The privacy notice, the terms and the help page are read before signing up
+const PUBLIC = ['auth', 'privacy', 'terms', 'help']
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'middleware.ts'), 'utf8')
+const source = fs.readFileSync(path.join(__dirname, '..', 'proxy.ts'), 'utf8')
 const guarded = Array.from(source.matchAll(/'\/([\w-]+)\/:path\*'/g)).map((m) => m[1])
 const appDir = path.join(__dirname, '..', 'app')
 const sections = fs

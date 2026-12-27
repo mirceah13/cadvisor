@@ -30,6 +30,8 @@ from app.tasks.report import generate_batch_reports, generate_compliance_report
 
 logger = logging.getLogger(__name__)
 
+from app.core.hardening import throttle
+
 router = APIRouter(redirect_slashes=False)
 
 
@@ -165,7 +167,7 @@ def list_reports(
     return {"reports": reports, "count": len(reports)}
 
 
-@router.post("/generate")
+@router.post("/generate", dependencies=[Depends(throttle("report", 20))])
 def generate_report(
     request: ReportGenerateRequest,
     current_user: User = Depends(get_current_user),
@@ -229,7 +231,7 @@ def get_report_task_status(
     return {"task_id": task_id, "status": task.state.lower(), "message": f"Task state: {task.state}"}
 
 
-@router.post("/batch-generate")
+@router.post("/batch-generate", dependencies=[Depends(throttle("report", 20))])
 def batch_generate_reports(
     request: BatchReportRequest,
     org_id: UUID = Depends(get_current_org_id),

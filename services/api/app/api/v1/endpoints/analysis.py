@@ -24,6 +24,8 @@ from app.core import i18n
 from app.rules.library import reword
 
 from app.services import review as review_state
+from app.core.hardening import throttle
+
 router = APIRouter()
 
 
@@ -158,7 +160,7 @@ class UpdateFindingRequest(BaseModel):
 
 
 # Endpoints
-@router.post("/start", dependencies=[Depends(require("submission:analyze", limit="analysis_per_day"))], response_model=StartAnalysisResponse)
+@router.post("/start", dependencies=[Depends(throttle("analysis", 10)), Depends(require("submission:analyze", limit="analysis_per_day"))], response_model=StartAnalysisResponse)
 def start_analysis(
     request: StartAnalysisRequest,
     current_user: User = Depends(get_current_user),
@@ -634,7 +636,7 @@ def update_finding(
     )
 
 
-@router.post("/submissions/{submission_id}/reanalyze", dependencies=[Depends(require("submission:analyze", limit="analysis_per_day"))])
+@router.post("/submissions/{submission_id}/reanalyze", dependencies=[Depends(throttle("analysis", 10)), Depends(require("submission:analyze", limit="analysis_per_day"))])
 def trigger_reanalysis(
     submission_id: UUID,
     current_user: User = Depends(get_current_user),

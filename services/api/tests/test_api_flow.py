@@ -75,6 +75,13 @@ def test_an_uploaded_drawing_is_read_and_listed(world):
     assert image.text.lstrip().startswith("<") and "<svg" in image.text[:400]
 
 
+def db_scan(file_id):
+    from app.core.database import SessionLocal
+    from app.models import File
+    with SessionLocal() as db:
+        return db.get(File, file_id).scan_status
+
+
 def test_an_upload_must_be_a_file_the_product_reads(world, outside):
     target = {"submission_id": world.submission_id}
     stored = len(outside.bucket.objects)
@@ -82,11 +89,13 @@ def test_an_upload_must_be_a_file_the_product_reads(world, outside):
         bad = world.owner.post("/api/v1/files/upload", files={"file": (name, b"MZ", "application/dxf")}, data=target)
         assert bad.status_code == 415, f"{name}: {bad.status_code}"
     assert len(outside.bucket.objects) == stored                    # nothing refused was kept
-    for name in ("Plan.DWG", "notes.pdf", "memoriu.docx"):
-        assert world.owner.post("/api/v1/files/upload", files={"file": (name, b"0", "application/octet-stream")},
-                                data=target).status_code == 200, name
+    real = {"Plan.DWG": b"AC1027\0\0\0", "notes.pdf": b"%PDF-1.7\n", "memoriu.docx": b"PK\x03\x04rest"}
+    for name, content in real.items():
+        kept = world.owner.post("/api/v1/files/upload", files={"file": (name, content, "application/octet-stream")}, data=target)
+        assert kept.status_code == 200, name
+        assert db_scan(kept.json()["id"]) == "not_scanned"          # no scanner is configured here
     # a name cannot climb out of the organization's folder in storage
-    sneaky = world.owner.post("/api/v1/files/upload", files={"file": ("../../x.dxf", b"0", "application/dxf")}, data=target)
+    sneaky = world.owner.post("/api/v1/files/upload", files={"file": ("../../x.dxf", b"0\nSECTION\n", "application/dxf")}, data=target)
     assert sneaky.status_code == 200 and sneaky.json()["filename"] == "x.dxf"
     assert all(key.startswith(f"orgs/{world.org_id}/uploads/") and ".." not in key for key in outside.bucket.objects)
 
